@@ -151,6 +151,16 @@ Primitivas para el rediseño visual (`docs/definiciones/rediseno-visual.md`, D3)
 
 Las consumen los tickets 018–024 conforme se migra el arte.
 
+### Guerrero serpiente (ticket 022, `sprites.rs`)
+
+Quetzalcóatl ya no tiene cara humana: `serpent_face` dibuja una cabeza de serpiente emplumada con hocico, mandíbula con colmillos, ojo de pupila rasgada y escamas. El color sale del set de la cabeza, y Jade, Ehécatl y Xiuhcóatl agregan sus propios adornos.
+
+- **Tocado:** `crown` pone una diadema con medallón, o el sombrero cónico en el set de Ehécatl.
+- **Piel:** brazos y piernas usan `serpent_skin`, una piel de escamas verde azulada. Los guerreros jaguar y águila enemigos conservan `hair_and_face` y `serpent_helm`.
+- **Acabado:** `outline_lit` y brillo de borde.
+- **Muerte:** al morir cae de espaldas y se apaga (`render::death_fall`).
+- **Depuración:** `QZ_EQUIP=quetzal|viento|fuego|jade` viste las 3 ranuras con un set.
+
 ### Terreno horneado (ticket 018, `terrain.rs`)
 
 **Cuándo se hornea:** el terreno sólido ya no se dibuja bloque a bloque. Cuando cambia de nivel (`Level::serial`), `Game::ensure_terrain` hornea la sala en texturas de 16 bloques de ancho; tarda 14–43 ms por sala, solo en el cambio.

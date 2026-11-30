@@ -397,6 +397,18 @@ impl Spr {
             DrawTextureParams { dest_size: Some(vec2(self.w * scale, self.h * scale)), flip_x: flip, ..Default::default() },
         );
     }
+    /// Como `draw_rot`, pero puede voltear en horizontal (caída del jugador, ticket 022).
+    pub fn draw_rot_flip(&self, x: f32, y: f32, rot: f32, scale: f32, tint: Color, flip: bool) {
+        let (w, h) = (self.w * scale, self.h * scale);
+        let ax = if flip { self.w - self.ax } else { self.ax };
+        draw_texture_ex(
+            &self.tex,
+            x - ax * scale,
+            y - self.ay * scale,
+            tint,
+            DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: rot, pivot: Some(vec2(x, y)), flip_x: flip, ..Default::default() },
+        );
+    }
     pub fn draw_rot(&self, x: f32, y: f32, rot: f32, scale: f32, tint: Color) {
         let w = self.w * scale;
         let h = self.h * scale;

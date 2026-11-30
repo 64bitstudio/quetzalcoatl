@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 
 use macroquad::prelude::*;
 
-use crate::art::hex;
+use crate::art::{hex, mix};
 use crate::canvas::{dir, polar, shade, Canvas, Ramp, Spr};
 use crate::items::{Equip, Set, Slot, SETS, SLOTS};
 
@@ -279,6 +279,7 @@ fn loincloth(cv: &mut Canvas, pl: &Pal, hip: Vec2, sway: f32, front: bool) {
     cv.blit(&t, 0, 0, true);
 }
 
+/// Cara humana de los guerreros jaguar y águila (enemigos). Quetzalcóatl usa `serpent_face`.
 fn hair_and_face(cv: &mut Canvas, pl: &Pal, hc: Vec2, set: Set) {
     let o = |x: f32, y: f32| hc + vec2(x, y);
     let mut hair = Canvas::new(cv.w, cv.h);
@@ -340,6 +341,7 @@ fn hair_and_face(cv: &mut Canvas, pl: &Pal, hc: Vec2, set: Set) {
     }
 }
 
+/// Yelmo de serpiente de los guerreros enemigos.
 fn serpent_helm(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, fire: bool) {
     let o = |x: f32, y: f32| hc + vec2(x, y);
     let mut h = Canvas::new(cv.w, cv.h);
@@ -401,6 +403,90 @@ fn serpent_helm(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, fire: bool) {
     }
     j.line_on(o(-2.5, 5.8), o(8.6, 5.2), pl.gold.m());
     cv.blit(&j, 0, 0, true);
+}
+
+/// Piel de escamas de Quetzalcóatl (brazos y piernas del guerrero serpiente, ticket 022).
+fn serpent_skin() -> Ramp {
+    Ramp::hex4(0x081e1e, 0x103e36, 0x1b6450, 0x3ea482)
+}
+
+/// Cabeza de serpiente emplumada (ticket 022, HU-5): hocico largo hacia el frente, mandíbula con
+/// colmillos, ojo de reptil con pupila rasgada y escamas. El color de la cabeza es el del set de la
+/// cabeza (`hp.hood`), así cada tocado cambia el aspecto.
+fn serpent_face(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, set: Set) {
+    let o = |x: f32, y: f32| hc + vec2(x, y);
+    let skin = &hp.hood;
+    // mandíbula inferior (detrás)
+    let mut j = Canvas::new(cv.w, cv.h);
+    j.poly(&[o(-2.0, 2.6), o(9.4, 2.4), o(9.6, 3.6), o(8.0, 4.8), o(1.0, 6.2), o(-2.6, 5.4)], skin.s());
+    j.bevel(&skin.dim(0.85));
+    // vientre claro de la mandíbula
+    j.line_on(o(0.0, 5.6), o(7.5, 4.4), mix(skin.l(), hex(0xf0d890), 0.5));
+    cv.blit(&j, 0, 0, true);
+    // interior de la boca
+    cv.line(o(2.5, 2.6), o(9.0, 2.4), hex(0x8a1a22));
+    cv.line(o(3.0, 3.2), o(8.0, 3.0), hex(0x5a0c14));
+    // cráneo y hocico
+    let mut h = Canvas::new(cv.w, cv.h);
+    h.ellipse(hc.x, hc.y - 0.6, 5.2, 5.0, skin.m());
+    h.poly(&[o(0.5, -4.4), o(6.5, -3.6), o(10.8, -1.8), o(11.8, 0.2), o(11.0, 2.0), o(2.0, 2.4), o(-1.0, 1.0)], skin.m());
+    volume(&mut h, hc.x + 2.0, hc.y - 1.6, 9.0, 5.0, skin);
+    scales(&mut h, (hc.y - 6.0) as i32, 3, 2);
+    cv.blit(&h, 0, 0, true);
+    // ceja ósea y ojo de reptil
+    cv.line_on(o(1.0, -4.6), o(5.6, -3.8), skin.d());
+    cv.line_on(o(1.2, -5.2), o(5.0, -4.6), skin.l());
+    cv.ellipse(hc.x + 3.4, hc.y - 2.4, 1.7, 1.4, hp.eye);
+    cv.set((hc.x + 3.4) as i32, (hc.y - 3.2) as i32, hex(0x101010));
+    cv.set((hc.x + 3.4) as i32, (hc.y - 2.4) as i32, hex(0x101010));
+    cv.set((hc.x + 3.4) as i32, (hc.y - 1.6) as i32, hex(0x101010));
+    cv.set((hc.x + 2.5) as i32, (hc.y - 3.2) as i32, WHITE);
+    // fosa nasal y labio dorado
+    cv.set((hc.x + 10.2) as i32, (hc.y - 0.8) as i32, skin.d());
+    cv.line_on(o(2.0, 2.2), o(11.0, 1.8), pl.gold.m());
+    // colmillos
+    for (fx, len) in [(9.4, 2.4), (6.4, 1.8)] {
+        let a = o(fx, 2.0);
+        cv.line(a, a + vec2(0.2, len), pl.white.l());
+    }
+    cv.set((hc.x + 8.6) as i32, (hc.y + 3.6) as i32, pl.white.m());
+    // orejera de jade
+    cv.ellipse_shaded(hc.x - 2.2, hc.y + 0.8, 1.8, 1.8, &pl.jade);
+    cv.set((hc.x - 2.2) as i32, (hc.y + 0.8) as i32, pl.gold.l());
+    match set {
+        Set::Jade => {
+            // placas de jade incrustadas en el hocico
+            for (x, y) in [(5.0, -2.4), (7.6, -1.4), (9.6, -0.4)] {
+                cv.ellipse_shaded(hc.x + x, hc.y + y, 1.2, 1.0, &pl.jade);
+            }
+            cv.set((hc.x + 4.0) as i32, (hc.y - 5.0) as i32, pl.gold.l());
+        }
+        Set::Viento => {
+            // máscara bucal roja en forma de pico (Ehécatl)
+            let mut b = Canvas::new(cv.w, cv.h);
+            b.poly(&[o(6.0, -2.6), o(13.5, -0.2), o(13.0, 2.6), o(6.0, 2.8)], pl.red.m());
+            volume(&mut b, hc.x + 9.5, hc.y, 4.0, 3.0, &pl.red);
+            cv.blit(&b, 0, 0, true);
+        }
+        Set::Fuego => {
+            // cuerno curvo de la xiuhcóatl en la punta del hocico
+            cv.taper(o(10.0, -1.6), o(12.6, -5.4), 1.2, 0.8, skin);
+            cv.taper(o(12.6, -5.4), o(11.2, -7.6), 0.8, 0.5, skin);
+            for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)] {
+                cv.set((hc.x + 3.4) as i32 + dx, (hc.y - 2.4) as i32 + dy, hex(0xfff4a0));
+            }
+        }
+        Set::Quetzal => {}
+    }
+}
+
+/// Diadema dorada con medallón sobre el cráneo de la serpiente (los tocados que no son sombrero).
+fn crown(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, fire: bool) {
+    let o = |x: f32, y: f32| hc + vec2(x, y);
+    cv.line(o(-5.0, -3.4), o(1.5, -5.6), pl.gold.m());
+    cv.line(o(-5.0, -2.6), o(1.5, -4.8), pl.gold.s());
+    cv.ellipse_shaded(hc.x - 1.4, hc.y - 4.6, 1.6, 1.6, if fire { &hp.tip } else { &pl.jade });
+    cv.set((hc.x - 1.4) as i32, (hc.y - 4.6) as i32, pl.gold.l());
 }
 
 fn conical_hat(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, sway: f32) {
@@ -680,7 +766,9 @@ pub const P_AX: f32 = 40.0;
 pub const P_AY: f32 = 60.0;
 
 pub fn player_canvas(eq: &Equip, p: &P, plume_god: Option<crate::boons::God>) -> Canvas {
-    let pl = pal();
+    // guerrero serpiente: piel de escamas en brazos y piernas (los guerreros humanos siguen con `pal()`)
+    let mut pl = pal();
+    pl.skin = serpent_skin();
     let mut hp = head_pal(eq.head);
     if let Some(g) = plume_god {
         // el penacho toma el color del dios dominante de la build
@@ -720,11 +808,11 @@ pub fn player_canvas(eq: &Equip, p: &P, plume_god: Option<crate::boons::God>) ->
     loincloth(&mut cv, &pl, hip, (p.lf.0 * 2.0).clamp(-1.5, 1.5), true);
 
     let mut l = Canvas::new(PW_C, PH_C);
-    hair_and_face(&mut l, &pl, hc, eq.head);
+    serpent_face(&mut l, &pl, hc, &hp, eq.head);
     match eq.head {
         Set::Viento => conical_hat(&mut l, &pl, hc, &hp, p.plume),
-        Set::Fuego => serpent_helm(&mut l, &pl, hc, &hp, true),
-        _ => serpent_helm(&mut l, &pl, hc, &hp, false),
+        Set::Fuego => crown(&mut l, &pl, hc, &hp, true),
+        _ => crown(&mut l, &pl, hc, &hp, false),
     }
     cv.blit(&l, 0, 0, true);
 
@@ -740,7 +828,9 @@ pub fn player_canvas(eq: &Equip, p: &P, plume_god: Option<crate::boons::God>) ->
     arm(&mut l, &pl, shf, p.af.0, p.af.1, 1.0, &pl.skin, &pl.gold, &pl.jade);
     cv.blit(&l, 0, 0, true);
 
-    cv.outline();
+    // acabado del kit de estilo (ticket 017): contorno con luz y brillo de borde arriba
+    cv.outline_lit();
+    cv.rim(vec2(0.0, -1.0), Color::new(1.0, 0.95, 0.75, 1.0), 0.3);
     cv
 }
 
@@ -1715,11 +1805,13 @@ fn item_icon(slot: Slot, set: Set) -> Canvas {
             let hp = head_pal(set);
             let hc = vec2(12.0, if set == Set::Viento { 21.0 } else { 18.0 });
             plume(&mut cv, hc, set, &hp, 0.0, 0.0);
-            hair_and_face(&mut cv, &pl, hc, set);
+            let mut pl = pl;
+            pl.skin = serpent_skin();
+            serpent_face(&mut cv, &pl, hc + vec2(-3.0, 0.0), &hp, set);
             match set {
-                Set::Viento => conical_hat(&mut cv, &pl, hc, &hp, 0.0),
-                Set::Fuego => serpent_helm(&mut cv, &pl, hc, &hp, true),
-                _ => serpent_helm(&mut cv, &pl, hc, &hp, false),
+                Set::Viento => conical_hat(&mut cv, &pl, hc + vec2(-3.0, 0.0), &hp, 0.0),
+                Set::Fuego => crown(&mut cv, &pl, hc + vec2(-3.0, 0.0), &hp, true),
+                _ => crown(&mut cv, &pl, hc + vec2(-3.0, 0.0), &hp, false),
             }
         }
         Slot::Capa => {
@@ -2103,5 +2195,45 @@ impl Bank {
     }
     pub fn icon(&self, slot: Slot, set: Set) -> &Spr {
         &self.icons[slot as usize * 4 + set as usize]
+    }
+}
+
+#[cfg(test)]
+mod hero_tests {
+    use super::*;
+
+    fn fingerprint(cv: &Canvas) -> u64 {
+        cv.data.iter().enumerate().fold(1469598103934665603u64, |h, (i, c)| {
+            let v = ((c.r * 255.0) as u64) << 24 | ((c.g * 255.0) as u64) << 16 | ((c.b * 255.0) as u64) << 8 | (c.a * 255.0) as u64;
+            (h ^ v.wrapping_add(i as u64)).wrapping_mul(1099511628211)
+        })
+    }
+
+    #[test]
+    fn all_64_outfits_of_the_serpent_warrior_look_different() {
+        let mut seen = std::collections::HashSet::new();
+        for head in SETS {
+            for cape in SETS {
+                for weapon in SETS {
+                    let eq = Equip { head, cape, weapon };
+                    let cv = player_canvas(&eq, &pose_idle(weapon, 0), None);
+                    assert!(seen.insert(fingerprint(&cv)), "{head:?}/{cape:?}/{weapon:?} se ve igual que otra combinación");
+                }
+            }
+        }
+        assert_eq!(seen.len(), 64);
+    }
+
+    #[test]
+    fn the_head_is_a_serpent_not_a_human_face() {
+        // ningún píxel del jugador usa la piel humana de `pal()` (los guerreros enemigos sí)
+        let human = pal().skin;
+        let cv = player_canvas(&Equip::default(), &pose_idle(Set::Quetzal, 0), None);
+        let close = |a: Color, b: Color| (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < 0.02;
+        let skin_px = cv.data.iter().filter(|c| c.a > 0.5 && human.0.iter().any(|h| close(**c, *h))).count();
+        assert_eq!(skin_px, 0, "quedan {skin_px} píxeles de piel humana");
+        // y sí hay escamas de serpiente
+        let scales = serpent_skin();
+        assert!(cv.data.iter().any(|c| scales.0.iter().any(|h| close(*c, *h))));
     }
 }
