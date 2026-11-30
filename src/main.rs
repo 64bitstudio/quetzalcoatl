@@ -241,6 +241,11 @@ async fn main() {
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     if let Ok(scene) = std::env::var("QZ_SCENE") {
         setup_scene(&mut g, &scene);
+        // las escenas que saltan de nivel dejan el letrero del nivel 1 encimado: solo el último vale
+        if g.notices.len() > 1 {
+            let last = g.notices.len() - 1;
+            g.notices.drain(..last);
+        }
     }
     // QZ_EQUIP=quetzal|viento|fuego|jade: viste las 3 ranuras con un set (capturas del ticket 022)
     if let Ok(e) = std::env::var("QZ_EQUIP") {

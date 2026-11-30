@@ -15,8 +15,14 @@ use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 /// Panel con doble borde y esquinas escalonadas (motivo de greca).
 /// Marco de códice (ticket 012): ver `codice::frame`.
 fn panel(x: f32, y: f32, w: f32, h: f32, border: Color) {
-    crate::codice::frame(x, y, w, h, border);
+    crate::codice::ornate_frame(x, y, w, h, border);
 }
+
+/// Placa del HUD (ticket 025): casi opaca para que el texto se lea sobre cualquier bioma.
+pub const HUD_PLATE: Color = Color { r: 0.03, g: 0.01, b: 0.06, a: 0.86 };
+/// Colores de texto del HUD (se comprueba su contraste en las pruebas).
+#[cfg(test)]
+pub const HUD_TEXT: [u32; 5] = [0xffd23f, 0xe8e2cc, 0xff6a5a, 0x3ec9a0, 0xf0dcb0];
 
 fn bar(x: f32, y: f32, w: f32, h: f32, frac: f32, c: Color) {
     // barra de códice: contorno de negro de humo y filete ocre
@@ -58,6 +64,18 @@ impl Game {
             draw_circle(x, y, 2.6, with_alpha(c, 0.9));
             px_rect(x - 1.0, y - 1.5, 1.0, 0.5, with_alpha(hex(0x9affc8), 0.8));
         }
+        // marco de la pantalla de título (ticket 025): banda roja, greca turquesa y cráneos
+        let ocre = hex(crate::codice::OCRE);
+        for (x, y, w, h) in [(0.0, 0.0, VW, 2.0), (0.0, VH - 2.0, VW, 2.0), (0.0, 0.0, 2.0, VH), (VW - 2.0, 0.0, 2.0, VH)] {
+            px_rect(x, y, w, h, hex(crate::codice::ROJO));
+        }
+        for (x, y, w, h) in [(2.5, 2.5, VW - 5.0, 0.5), (2.5, VH - 3.0, VW - 5.0, 0.5), (2.5, 2.5, 0.5, VH - 5.0), (VW - 3.0, 2.5, 0.5, VH - 5.0)] {
+            px_rect(x, y, w, h, ocre);
+        }
+        crate::codice::greca_band(12.0, VH - 8.0, VW - 24.0, with_alpha(hex(crate::codice::TURQUESA), 0.85));
+        for (x, y) in [(4.0, 4.0), (VW - 9.0, 4.0), (4.0, VH - 9.0), (VW - 9.0, VH - 9.0)] {
+            crate::codice::skull(x, y);
+        }
         font::draw_centered("QUETZALCÓATL", VW / 2.0 + 1.0, 23.0, 3.0, hex(0x6a3a0c));
         font::draw_centered("QUETZALCÓATL", VW / 2.0, 22.0, 3.0, hex(0xffd23f));
         font::draw_centered("LA SERPIENTE EMPLUMADA", VW / 2.0, 46.0, 1.0, hex(0x9ff0c0));
@@ -73,16 +91,21 @@ impl Game {
         if ((self.time * 2.0) as i32) % 2 == 0 {
             font::draw_centered("PRESIONA ENTER", TX, 124.0, 1.0, WHITE);
         }
-        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L", VW / 2.0, VH - 37.0, 1.0, hex(0xcccccc));
-        font::draw_centered("Abajo+Z: lanzar/clavado  F: frenesí  Q: Xólotl  Poderes: X/K V/U B/I", VW / 2.0, VH - 29.0, 1.0, hex(0xaaaaaa));
-        font::draw_centered("Menú: Tab   Silencio: M   Salir: Esc", VW / 2.0, VH - 21.0, 1.0, hex(0x888888));
+        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L", VW / 2.0, VH - 40.0, 1.0, hex(0xcccccc));
+        font::draw_centered("Abajo+Z: lanzar/clavado  F: frenesí  Q: Xólotl  Poderes: X/K V/U B/I", VW / 2.0, VH - 32.0, 1.0, hex(0xaaaaaa));
+        font::draw_centered("Menú: Tab   Silencio: M   Salir: Esc", VW / 2.0, VH - 24.0, 1.0, hex(0x888888));
         self.draw_save_msg();
     }
 
     pub fn draw_hud(&self) {
         let st = self.stats();
         let p = &self.player;
-        draw_rectangle(2.0, 2.0, 96.0, 32.0, Color::new(0.03, 0.01, 0.06, 0.45));
+        draw_rectangle(2.0, 2.0, 96.0, 32.0, HUD_PLATE);
+        px_rect(2.0, 34.0, 96.0, 0.5, with_alpha(hex(crate::codice::OCRE), 0.8));
+        // placa del letrero de nivel y sala
+        if self.run.depth > 0 {
+            draw_rectangle(VW / 2.0 - 46.0, 2.0, 92.0, 9.0, HUD_PLATE);
+        }
         for i in 0..st.max_hp {
             let s = if i < p.hp { &self.bank.heart_full } else { &self.bank.heart_empty };
             s.draw(4.0 + i as f32 * 9.0, 3.5, false, 0.5, WHITE, false);
@@ -117,7 +140,7 @@ impl Game {
         }
         // frenesí
         let full = p.frenzy >= 100.0 && p.frenzy_t <= 0.0;
-        let fc = if p.frenzy_t > 0.0 || (full && ((self.time * 6.0) as i32) % 2 == 0) { hex(0xffd23f) } else { hex(0xd8343a) };
+        let fc = if p.frenzy_t > 0.0 || (full && ((self.time * 6.0) as i32) % 2 == 0) { hex(0xffd23f) } else { hex(0xff6a5a) };
         bar(5.0, 27.5, 58.0, 2.0, p.frenzy / 100.0, fc);
         let label = if full { "F: ¡FRENESÍ!" } else if p.frenzy_t > 0.0 { "¡FRENESÍ!" } else { "FRENESÍ" };
         font::draw_s(label, 67.0, 26.0, 1.0, fc);
@@ -151,9 +174,15 @@ impl Game {
             self.bank.icon(*slot, set).draw(x + 8.0, 11.0, false, 0.5, WHITE, false);
         }
         // avisos
-        for (i, n) in self.notices.iter().rev().enumerate() {
-            let a = (n.t / 0.6).min(1.0);
-            font::draw_centered(&n.text, VW / 2.0, 30.0 + i as f32 * 9.0, 1.0, with_alpha(n.color, a));
+        // (se ocultan detrás de la elección de puertas o bendiciones, que tienen su propio título)
+        if self.state != State::Choice {
+            for (i, n) in self.notices.iter().rev().enumerate() {
+                let a = (n.t / 0.6).min(1.0);
+                let w = font::text_width(&n.text, 1.0) + 8.0;
+                let y = 30.0 + i as f32 * 9.0;
+                draw_rectangle(VW / 2.0 - w / 2.0, y - 1.5, w, 8.0, Color::new(HUD_PLATE.r, HUD_PLATE.g, HUD_PLATE.b, 0.6 * a));
+                font::draw_centered(&n.text, VW / 2.0, y, 1.0, with_alpha(n.color, a));
+            }
         }
         // barra del jefe
         if self.boss_active {
@@ -166,8 +195,10 @@ impl Game {
                         let t = format!("Huesos sagrados: {}/{} (recupéralos)", crate::boss::SACRED_BONES - self.sacred_left, crate::boss::SACRED_BONES);
                         font::draw_centered(&t, VW / 2.0, VH - 24.0, 1.0, hex(0xfff2c0));
                     }
-                    bar(60.0, VH - 9.0, 200.0, 4.0, e.hp as f32 / e.max_hp as f32, hex(0xb02a2a));
-                    draw_rectangle_lines(59.0, VH - 10.0, 202.0, 6.0, 1.0, hex(0xffd23f));
+                    bar(VW / 2.0 - 100.0, VH - 9.0, 200.0, 4.0, e.hp as f32 / e.max_hp as f32, hex(0xb02a2a));
+                    draw_rectangle_lines(VW / 2.0 - 101.0, VH - 10.0, 202.0, 6.0, 1.0, hex(0xffd23f));
+                    crate::codice::skull(VW / 2.0 - 108.0, VH - 10.0);
+                    crate::codice::skull(VW / 2.0 + 103.0, VH - 10.0);
                 }
             }
         }
@@ -359,4 +390,23 @@ impl Game {
     }
 
 
+}
+
+#[cfg(test)]
+mod hud_tests {
+    use super::*;
+    use crate::codice::{contrast, over};
+
+    #[test]
+    fn hud_text_reads_over_the_brightest_and_darkest_biome() {
+        // peor caso: la placa del HUD sobre un fondo blanco (nubes del prólogo) y sobre negro (nivel 8)
+        let plate = Color::new(HUD_PLATE.r, HUD_PLATE.g, HUD_PLATE.b, 1.0);
+        for bg in [WHITE, BLACK, hex(0xf4b070), hex(0xff8a1a)] {
+            let under = over(plate, HUD_PLATE.a, bg);
+            for c in HUD_TEXT {
+                let k = contrast(hex(c), under);
+                assert!(k >= 4.5, "texto {c:06x} sobre placa con fondo {bg:?}: contraste {k:.2} < 4.5");
+            }
+        }
+    }
 }

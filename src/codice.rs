@@ -8,7 +8,7 @@
 
 use macroquad::prelude::*;
 
-use crate::art::{hex, px_rect};
+use crate::art::{hex, px_rect, with_alpha};
 
 pub const ROJO: u32 = 0xb8322e;
 pub const OCRE: u32 = 0xd89a3a;
@@ -170,6 +170,68 @@ pub fn frame(x: f32, y: f32, w: f32, h: f32, accent: Color) {
             px_rect(px, py, 1.0, 1.0, turq);
         }
     }
+}
+
+/// Cráneo de 5×4 unidades en (x, y) (esquina superior izquierda), para las esquinas de los marcos.
+pub fn skull(x: f32, y: f32) {
+    let bone = hex(HUESO);
+    let dark = hex(NEGRO);
+    px_rect(x + 0.5, y, 4.0, 3.0, bone);
+    px_rect(x, y + 0.5, 5.0, 2.0, bone);
+    px_rect(x + 1.0, y + 3.0, 3.0, 1.0, bone);
+    px_rect(x + 1.0, y + 1.0, 1.0, 1.0, dark);
+    px_rect(x + 3.0, y + 1.0, 1.0, 1.0, dark);
+    px_rect(x + 2.0, y + 2.0, 1.0, 0.5, dark);
+    px_rect(x + 1.5, y + 3.5, 0.5, 0.5, dark);
+    px_rect(x + 3.0, y + 3.5, 0.5, 0.5, dark);
+}
+
+/// Greca escalonada continua (xicalcoliuhqui) en una banda horizontal de 3 unidades de alto.
+pub fn greca_band(x: f32, y: f32, w: f32, c: Color) {
+    // módulo de 6 unidades: escalón que sube y gancho que baja
+    let pattern: [(f32, f32, f32, f32); 5] = [(0.0, 2.0, 1.0, 1.0), (1.0, 1.0, 1.0, 1.0), (2.0, 0.0, 2.0, 1.0), (3.0, 1.0, 1.0, 1.0), (4.0, 2.0, 1.0, 1.0)];
+    let mut m = x;
+    while m + 6.0 <= x + w {
+        for (dx, dy, pw, ph) in pattern {
+            px_rect(m + dx, y + dy, pw, ph, c);
+        }
+        m += 6.0;
+    }
+}
+
+/// Marco ornamental del rediseño (ticket 025, moodboard): el marco de códice más una greca continua
+/// arriba y abajo y cráneos en las esquinas.
+pub fn ornate_frame(x: f32, y: f32, w: f32, h: f32, accent: Color) {
+    frame(x, y, w, h, accent);
+    if w >= 40.0 {
+        let gw = ((w - 20.0) / 6.0).floor() * 6.0;
+        let gx = x + (w - gw) / 2.0;
+        // en los paneles altos (menús) la greca de arriba chocaría con el título del panel
+        if h <= 140.0 {
+            greca_band(gx, y + 3.0, gw, with_alpha(accent, 0.75));
+        }
+        if h >= 30.0 {
+            greca_band(gx, y + h - 6.0, gw, with_alpha(accent, 0.75));
+        }
+    }
+    for (cx, cy) in [(x - 1.5, y - 1.5), (x + w - 3.5, y - 1.5), (x - 1.5, y + h - 2.5), (x + w - 3.5, y + h - 2.5)] {
+        skull(cx, cy);
+    }
+}
+
+/// Contraste WCAG entre dos colores opacos (1 a 21).
+#[cfg(test)]
+pub fn contrast(a: Color, b: Color) -> f32 {
+    let lin = |c: f32| if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let lum = |c: Color| 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    let (la, lb) = (lum(a), lum(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Color de un velo semitransparente sobre un fondo.
+#[cfg(test)]
+pub fn over(top: Color, alpha: f32, bg: Color) -> Color {
+    Color::new(top.r * alpha + bg.r * (1.0 - alpha), top.g * alpha + bg.g * (1.0 - alpha), top.b * alpha + bg.b * (1.0 - alpha), 1.0)
 }
 
 #[cfg(test)]
