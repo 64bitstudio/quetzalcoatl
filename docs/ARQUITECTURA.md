@@ -132,7 +132,7 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
 1. `main.rs` crea el `Game`, lee las escenas de depuración y llama cada frame a `update(dt)` y `draw()`.
 2. `update` despacha según la escena. En Partida: jugador → enemigos → jefe → proyectiles → combate → objetos →
    daño recibido → combo → emboscadas → efectos → cámara (`run.rs::update_play`).
-3. `draw` pinta en un render target de 640×360 (lógica en 320×180) y lo escala en enteros a la ventana.
+3. `draw` pinta en un render target de 768×432 (lógica en 384×216, 2 píxeles de arte por unidad; ticket 015) y lo escala a la ventana con `fit_scale`: entero si casi la llena, fraccionario si la escala entera dejaría mucho borde (la ventana por defecto de 1280×720). La cámara pasa por `run::clamp_cam`: centra las salas angostas y alinea al piso las bajas (las salas miden 12 bloques = 192 px, menos que los 216 de la vista).
 
 ## Módulos
 

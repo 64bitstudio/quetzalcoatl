@@ -957,7 +957,7 @@ impl Scenery {
         Scenery {
             deco_chance,
             water: [0, 7].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
-            darkness: crate::biomes::darkness(320, 180, 70.0).to_texture(),
+            darkness: crate::biomes::darkness(VW as i32, VH as i32, 70.0).to_texture(),
             top,
             fill: fills,
             plat,
@@ -973,7 +973,7 @@ impl Scenery {
         for l in &self.bg[zone] {
             let off = cam_x * l.factor + time * l.drift;
             if l.factor == 0.0 && l.drift == 0.0 {
-                draw_texture_ex(&l.tex, 0.0, l.y, tint, DrawTextureParams { dest_size: Some(vec2(l.w, l.h)), ..Default::default() });
+                draw_texture_ex(&l.tex, 0.0, l.y, tint, DrawTextureParams { dest_size: Some(static_size(l)), ..Default::default() });
                 continue;
             }
             let start = -(off.rem_euclid(l.w));
@@ -984,6 +984,11 @@ impl Scenery {
             }
         }
     }
+}
+
+/// Las capas fijas (cielo) se pintaron para 320x180: se estiran a la vista para que no quede hueco.
+pub fn static_size(l: &Layer) -> Vec2 {
+    vec2(l.w.max(VW), if l.y <= 0.0 { l.h.max(VH) } else { l.h })
 }
 
 /// Elige variante determinista por tile.

@@ -210,8 +210,8 @@ impl Game {
         px_rect(tc.x - 4.0, tc.y - 46.0, 8.0, 36.0, hex(0x6a5a40));
         px_rect(tc.x - 10.0, tc.y - 56.0, 20.0, 10.0, hex(0xa83a2a));
         px_rect(tc.x - 12.0, tc.y - 58.0, 24.0, 3.0, hex(0x22c77a));
-        px_rect(0.0, ground, 156.0, 6.0, hex(0x4a3a24));
-        px_rect(0.0, ground, 156.0, 1.0, hex(crate::codice::OCRE));
+        px_rect(0.0, ground, VW - 168.0, 6.0, hex(0x4a3a24));
+        px_rect(0.0, ground, VW - 168.0, 1.0, hex(crate::codice::OCRE));
         // casas de los habitantes
         let spots = [12.0, 140.0, 30.0, 122.0, 48.0, 104.0, 4.0, 148.0, 64.0];
         for (i, id) in self.save.habitantes.iter().enumerate().take(spots.len()) {
@@ -273,7 +273,7 @@ impl Game {
         font::draw_s(&format!("Mejor combo {}  Habitantes {}", e.mejor_combo, self.save.habitantes.len()), 8.0, 36.0, 1.0, hex(0xaaaaaa));
         self.draw_village();
         // panel derecho
-        let (px, py, pw, ph) = (160.0, 6.0, 154.0, 152.0);
+        let (px, py, pw, ph) = (VW - 164.0, 6.0, 154.0, 152.0);
         crate::codice::frame(px, py, pw, ph, hex(crate::codice::OCRE));
         let ctx = self.dialogue_ctx();
         let seen = |id: &str| self.save.dialogos_vistos.contains(id);

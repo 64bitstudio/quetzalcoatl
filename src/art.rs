@@ -3,12 +3,12 @@
 
 use macroquad::prelude::*;
 
-/// Tamaño lógico de la pantalla (unidades de mundo/UI). Se renderiza al doble: 640x360.
-pub const VW: f32 = 320.0;
-pub const VH: f32 = 180.0;
+/// Tamaño lógico de la pantalla (unidades de mundo/UI). Se renderiza al doble: 768x432.
+pub const VW: f32 = 384.0;
+pub const VH: f32 = 216.0;
 /// Resolución real del render target (cada unidad lógica = 2 píxeles de arte).
-pub const RW: u32 = 640;
-pub const RH: u32 = 360;
+pub const RW: u32 = 768;
+pub const RH: u32 = 432;
 
 pub fn hex(c: u32) -> Color {
     Color::from_rgba(((c >> 16) & 255) as u8, ((c >> 8) & 255) as u8, (c & 255) as u8, 255)
