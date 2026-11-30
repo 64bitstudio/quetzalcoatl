@@ -58,6 +58,8 @@ sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** c
   Tezcatlipoca** con maldición. El penacho toma el color de tu dios dominante.
 - **Códices:** reliquias que cambian una regla del juego (13).
 - **Pluma de quetzal:** sube la rareza de una bendición. **Huesos:** se ganan con cada baja (el combo los multiplica).
+- **Tamoanchan:** al caer conservas la mitad de los huesos; con ellos creas habitantes que abren armas, atavíos y
+  opciones. Habla con Cihuacóatl, Xólotl, el eco de Ehécatl y los primeros humanos.
 - La primera vez se juega un **prólogo** con letreros de tutorial (P para saltarlo).
 
 ## Estructura
@@ -68,6 +70,7 @@ sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** c
 | `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
 | `src/meta.rs` | Guardado persistente en JSON versionado |
 | `src/codex.rs` | Códices que cambian reglas del juego |
+| `src/village.rs` / `src/dialogue.rs` / `src/refuge.rs` | Aldea de Tamoanchan, diálogos y su pantalla |
 | `src/boons.rs` / `src/choice.rs` | Bendiciones de los dioses, pactos de Tezcatlipoca y su pantalla de elección |
 | `src/rooms.rs` / `src/descent.rs` | Generador de salas y puertas del descenso; carga de salas y recompensas |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
@@ -91,6 +94,6 @@ cargo test                                            # salas, bendiciones, Cód
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

@@ -14,6 +14,10 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **CI/Jenkins:** decidido "sin CI ni infra" por ahora; reconsiderar `bootstrap-project-branches.sh` + Jenkinsfile más adelante.
 - **Mejora de hook (regla 10):** el QA post-merge avisa "no hay CI en main" en cada PR aunque no tener CI fue decisión del PO.
   Propuesta: que el hook lea un indicador del repo (p. ej. archivo `.no-ci`) y omita ese aviso. Es infra compartida, no se tocó.
+- **Mejora de hook (regla 10):** `qa-review-pr-create.sh` es PostToolUse y **no corre si el comando de Bash termina con error**,
+  aunque `gh pr create` sí haya creado el PR (pasó con el PR #7, encadenado a un script que falló). Se detectó y se corrió a
+  mano. Propuesta: registrarlo también en PostToolUseFailure, o que `qa-review-pr-merge.sh` bloquee el merge si el PR no
+  tiene comentario de QA.
 
 ## Alcance diferido (planeado en otros tickets)
 
@@ -22,7 +26,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Jefes 6 y 9:** las salas de jefe de los niveles 6 y 9 usan a Tezcatlipoca hasta el ticket 010 (Itzpapálotl, Mictlantecuhtli).
 - **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).
 - **Nivel lineal anterior:** convertido en prólogo (006); el mapa completo sigue para escenas de depuración.
-- **Armas y atavíos bloqueados:** en el 006 las 4 armas y los atavíos están disponibles desde el inicio; el 007 los vuelve desbloqueos de la aldea.
+- **Armas y atavíos:** desde el 007 se desbloquean con habitantes de la aldea (costos 20–150 huesos; revisar en el balance 013).
 - **Biomas:** los 9 niveles reutilizan el arte de las 4 zonas actuales hasta el ticket 009.
 
 ## Juego (detectado en sesiones anteriores)

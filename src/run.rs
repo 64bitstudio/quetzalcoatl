@@ -79,6 +79,8 @@ pub struct RunSummary {
     pub best_combo: u32,
     pub boons: usize,
     pub codices: usize,
+    /// Huesos que se conservan para la aldea.
+    pub kept: u32,
     pub seed: u64,
 }
 
@@ -108,6 +110,7 @@ impl Game {
             best_combo: self.best_combo.max(self.combo),
             boons: self.build.owned.len(),
             codices: self.codices.owned.len(),
+            kept: 0,
             seed: self.run.seed,
         }
     }
@@ -139,7 +142,16 @@ impl Game {
     /// Arma y atavíos guardados en Tamoanchan.
     pub(crate) fn saved_equip(&self) -> Equip {
         let set = |i: u8| SETS[(i as usize).min(3)];
-        Equip { weapon: set(self.save.equipo[0]), head: set(self.save.equipo[1]), cape: set(self.save.equipo[2]) }
+        let v = self.village();
+        let w = set(self.save.equipo[0]);
+        let h = set(self.save.equipo[1]);
+        let c = set(self.save.equipo[2]);
+        // lo que la aldea aún no abre vuelve al set de Quetzal
+        Equip {
+            weapon: if v.weapon_ok(w) { w } else { Set::Quetzal },
+            head: if v.outfit_ok(h) { h } else { Set::Quetzal },
+            cape: if v.outfit_ok(c) { c } else { Set::Quetzal },
+        }
     }
 
     pub(crate) fn reset_world_with(&mut self, level: crate::level::Level) {

@@ -3,12 +3,10 @@
 use macroquad::prelude::*;
 
 use crate::art::{hex, px_rect, with_alpha, VH, VW};
-use crate::audio::Sfx;
 use crate::font;
 use crate::game::{Game, State, EK};
 use crate::items::*;
 use crate::boons;
-use crate::items::{item_desc, item_name, Slot};
 use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 
 /// Panel con doble borde y esquinas escalonadas (motivo de greca).
@@ -219,35 +217,9 @@ impl Game {
         font::draw_centered("Tu tonalli regresa al último altar...", VW / 2.0, 96.0, 1.0, with_alpha(hex(0xf0dcb0), a));
     }
 
-    /// Tamoanchan provisional (ticket 001): el refugio entre partidas. La aldea real llega en el ticket 007.
-    pub fn draw_tamoanchan(&self) {
-        self.scenery.draw_bg(0, self.time * 6.0, self.time, 1.0);
-        draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.04, 0.02, 0.08, 0.45));
-        font::draw_centered("TAMOANCHAN", VW / 2.0 + 1.0, 17.0, 3.0, hex(0x6a3a0c));
-        font::draw_centered("TAMOANCHAN", VW / 2.0, 16.0, 3.0, hex(0xffd23f));
-        font::draw_centered("El refugio de los dioses", VW / 2.0, 38.0, 1.0, hex(0x9ff0c0));
-        if let Some(set) = self.bank.player.get(&self.equip, None) {
-            set.idle[((self.time * 3.0) as usize) % 4].draw(78.0, 148.0, false, 1.5, WHITE, false);
-        }
-        panel(140.0, 54.0, 168.0, 74.0, hex(0xb07a1a));
-        let mut lines = font::wrap("Abajo espera el Mictlán y los huesos de la humanidad que guarda Mictlantecuhtli.", 38);
-        lines.push(String::new());
-        let est = &self.save.estadisticas;
-        lines.push(format!("Descensos: {}   Victorias: {}", est.partidas, est.victorias));
-        lines.push(format!("Mejor combo: {}   Bajas: {}", est.mejor_combo, est.bajas_totales));
-        for (i, l) in lines.iter().enumerate() {
-            font::draw_centered(l, 224.0, 60.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
-        }
-        if ((self.time * 2.0) as i32) % 2 == 0 {
-            font::draw_centered("ENTER: DESCENDER AL MICTLÁN", 224.0, 116.0, 1.0, WHITE);
-        }
-        self.draw_outfit();
-        font::draw_centered("Arriba/abajo: elegir   Izq/der: cambiar   Esc: título   M: silencio", VW / 2.0, 168.0, 1.0, hex(0xaaaaaa));
-        self.draw_save_msg();
-    }
 
     /// Aviso de problemas con el guardado (archivo dañado respaldado o error al escribir).
-    fn draw_save_msg(&self) {
+    pub(crate) fn draw_save_msg(&self) {
         if let Some(m) = &self.save_msg {
             let lines = font::wrap(m, 74);
             let h = 6.0 + lines.len() as f32 * 7.0;
@@ -269,13 +241,17 @@ impl Game {
             ("HAS CAÍDO", hex(0xd8343a), "Tu tonalli regresa a Tamoanchan.")
         };
         font::draw_centered(title, VW / 2.0, 22.0, 3.0, col);
-        font::draw_centered(sub, VW / 2.0, 46.0, 1.0, hex(0xf0dcb0));
+        font::draw_centered(sub, VW / 2.0, 44.0, 1.0, hex(0xf0dcb0));
+        if !r.victory {
+            let t = format!("Mictlantecuhtli: \"{}\"", crate::dialogue::death_taunt(r.depth));
+            font::draw_centered(&t, VW / 2.0, 51.0, 1.0, hex(0xd08aff));
+        }
         panel(70.0, 56.0, 180.0, 90.0, col);
         let mins = (r.time / 60.0) as i32;
         let secs = (r.time % 60.0) as i32;
         let rows = [
             ("Llegaste a", r.place.clone()),
-            ("Huesos rescatados", format!("{}", r.bones)),
+            ("Huesos rescatados / conservados", format!("{} / {}", r.bones, r.kept)),
             ("Tiempo", format!("{mins}:{secs:02}")),
             ("Enemigos derrotados", format!("{}", r.kills)),
             ("Combo máximo", format!("{}", r.best_combo)),
@@ -342,43 +318,5 @@ impl Game {
         }
     }
 
-    /// Tamoanchan: elegir arma sagrada (cambia el combate) y atavíos (cabeza y capa, cosméticos).
-    pub(crate) fn update_outfit(&mut self) {
-        let up = is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W);
-        let down = is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S);
-        let left = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A);
-        let right = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D);
-        if up {
-            self.outfit_sel = (self.outfit_sel + 2) % 3;
-        }
-        if down {
-            self.outfit_sel = (self.outfit_sel + 1) % 3;
-        }
-        if left || right {
-            let i = self.outfit_sel;
-            let d: u8 = if right { 1 } else { 3 };
-            self.save.equipo[i] = (self.save.equipo[i] + d) % 4;
-            self.equip = self.saved_equip();
-            self.audio.play(Sfx::Pickup);
-            self.persist();
-        }
-    }
 
-    fn draw_outfit(&self) {
-        let rows = [(Slot::Arma, self.equip.weapon, "Arma sagrada"), (Slot::Cabeza, self.equip.head, "Cabeza"), (Slot::Capa, self.equip.cape, "Capa")];
-        let y0 = 132.0;
-        for (i, (slot, set, label)) in rows.iter().enumerate() {
-            let y = y0 + i as f32 * 10.0;
-            let sel = self.outfit_sel == i;
-            if sel {
-                draw_rectangle(140.0, y - 1.5, 168.0, 9.0, Color::new(0.2, 0.12, 0.25, 0.8));
-            }
-            font::draw(label, 144.0, y, 1.0, if sel { WHITE } else { hex(0x999999) });
-            let name = format!("< {} >", item_name(*slot, *set));
-            font::draw(&name, 304.0 - font::text_width(&name, 1.0), y, 1.0, set.color());
-        }
-        let (slot, set, _) = rows[self.outfit_sel];
-        let desc = font::wrap(item_desc(slot, set), 74).into_iter().next().unwrap_or_default();
-        font::draw_centered(&desc, VW / 2.0, 161.0, 1.0, hex(0xcccccc));
-    }
 }

@@ -539,6 +539,7 @@ pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    pub refuge: crate::refuge::RefugeUi,
     /// Fila elegida en el selector de atavíos de Tamoanchan.
     pub outfit_sel: usize,
     /// Letreros del prólogo: posición e índice de texto.
@@ -647,6 +648,7 @@ impl Game {
             doors: Vec::new(),
             signs: Vec::new(),
             outfit_sel: 0,
+            refuge: crate::refuge::RefugeUi::default(),
             build: Build::default(),
             codices: crate::codex::Codices::default(),
             choice: None,
@@ -710,6 +712,7 @@ impl Game {
     pub fn stats(&self) -> Stats {
         let mut s = compute_stats(&self.equip, &self.build.stat_mods(self.run.depth));
         s.max_hp += self.run.maize; // Códice del Maíz
+        s.max_hp += self.village().vida_extra(); // Ticitl, la curandera (tope +1)
         s
     }
 
@@ -772,10 +775,12 @@ impl Game {
                 if self.run.prologue {
                     self.finish_prologue();
                 }
-                let s = self.make_summary(e == Event::Vencio);
+                let mut s = self.make_summary(e == Event::Vencio);
+                s.kept = crate::village::bones_kept(s.bones, s.victory);
                 self.record_run(&s);
                 self.summary = Some(s);
             }
+            Scene::Tamoanchan => self.refuge = crate::refuge::RefugeUi::default(),
             _ => {}
         }
         // volver al refugio guarda el progreso
@@ -807,6 +812,9 @@ impl Game {
         st.mejor_combo = st.mejor_combo.max(s.best_combo);
         st.bajas_totales += s.kills;
         st.zona_max = st.zona_max.max(s.depth);
+        st.codices += s.codices as u32;
+        // huesos que sobreviven a la partida (la mitad al caer)
+        self.save.huesos += s.kept;
     }
 
     pub fn update(&mut self, dt: f32) {
@@ -827,12 +835,7 @@ impl Game {
             }
             Scene::Tamoanchan => {
                 self.update_fx(dt);
-                self.update_outfit();
-                if self.state_t > 0.3 && confirm_pressed() {
-                    self.go(Event::EntrarPortal);
-                } else if is_key_pressed(KeyCode::Escape) {
-                    self.go(Event::Salir);
-                }
+                self.update_refuge();
             }
             Scene::Resumen => {
                 if self.state_t > 1.0 && confirm_pressed() {
