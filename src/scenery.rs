@@ -88,7 +88,8 @@ fn earth(cv: &mut Canvas, v: i32, y0: i32) {
 fn selva_top(v: i32) -> Canvas {
     let mut cv = Canvas::new(32, 40);
     earth(&mut cv, v, 8);
-    let grass = Ramp::hex4(0x14401c, 0x2a7a32, 0x4caf50, 0x9ae070);
+    // pasto de códice: jade y turquesa, no el verde de siempre (ticket 012)
+    let grass = Ramp::hex4(0x0e3a34, 0x1d6a5a, 0x2aa18a, 0x8ae0c8);
     for x in 0..32 {
         let depth = 6 + (h01(x, v, 11) * 4.0) as i32 + if x % 7 == 3 { 3 } else { 0 };
         for y in 8..8 + depth {
@@ -703,19 +704,20 @@ pub(crate) fn layer(cv: Canvas, factor: f32, y: f32, drift: f32) -> Layer {
 
 fn bg_selva() -> Vec<Layer> {
     let mut s = Canvas::new(640, 360);
-    sky(&mut s, &[(0.0, 0x1e5a9a), (0.35, 0x4aa8d8), (0.62, 0x9ad0e0), (0.82, 0xf3d98a), (1.0, 0xf6c88a)]);
+    // amanecer de códice: papel amate encendido, nada de cielo azul (ticket 012)
+    sky(&mut s, &[(0.0, 0x6a2a22), (0.35, 0xb8543a), (0.62, 0xe0965a), (0.82, 0xf0c888), (1.0, 0xf4dcae)]);
     s.ellipse(470.0, 92.0, 46.0, 46.0, Color::new(1.0, 0.97, 0.8, 0.18));
     s.ellipse(470.0, 92.0, 34.0, 34.0, Color::new(1.0, 0.97, 0.8, 0.3));
     s.ellipse_shaded(470.0, 92.0, 24.0, 24.0, &Ramp::hex4(0xffe8a0, 0xfff2b0, 0xfff8d0, 0xffffff));
     let mut cl = Canvas::wrapped(640, 200);
-    let cr = Ramp::hex4(0x8aa8c8, 0xc8dcec, 0xf4f8ff, 0xffffff);
+    let cr = Ramp::hex4(0x9a5a3a, 0xd89a6a, 0xf0d0a0, 0xfff0d0);
     for (x, y, w) in [(80.0, 60.0, 120.0), (300.0, 40.0, 90.0), (420.0, 110.0, 150.0), (590.0, 70.0, 100.0)] {
         cloud(&mut cl, x, y, w, &cr);
     }
     let mut m = Canvas::wrapped(640, 220);
-    let haze = hex(0xb8d4e8);
-    mountain(&mut m, 200.0, 40.0, 210.0, 220.0, mix(hex(0x8aa0c0), haze, 0.3), mix(hex(0x5a6a90), haze, 0.3), Some(0.28), 3);
-    mountain(&mut m, 500.0, 90.0, 240.0, 220.0, mix(hex(0x9ab0cc), haze, 0.35), mix(hex(0x6a7aa0), haze, 0.35), Some(0.22), 7);
+    let haze = hex(0xe8b88a);
+    mountain(&mut m, 200.0, 40.0, 210.0, 220.0, mix(hex(0xa8604a), haze, 0.3), mix(hex(0x6a3a3a), haze, 0.3), Some(0.28), 3);
+    mountain(&mut m, 500.0, 90.0, 240.0, 220.0, mix(hex(0xb8704e), haze, 0.35), mix(hex(0x7a4440), haze, 0.35), Some(0.22), 7);
     for k in 0..9 {
         let f = k as f32;
         let a = 0.55 - f * 0.05;
@@ -726,14 +728,15 @@ fn bg_selva() -> Vec<Layer> {
     for x in 0..640 {
         let top = 110.0 + (fbm(x as f32 / 60.0, 0.0, 21, 640 / 60) - 0.5) * 50.0;
         for y in top as i32..180 {
-            p.set(x, y, mix(hex(0x3f7a6a), hex(0x2a5a4a), ((y as f32 - top) / 40.0).min(1.0)));
+            p.set(x, y, mix(hex(0x2a8a7a), hex(0x1a5a52), ((y as f32 - top) / 40.0).min(1.0)));
         }
     }
     pyramid(&mut p, 150.0, 130.0, 150.0, 5, 14.0, hex(0x7a9a80), hex(0x4a6a5a), None);
     pyramid(&mut p, 450.0, 140.0, 110.0, 4, 13.0, hex(0x7a9a80), hex(0x4a6a5a), None);
     let mut j = Canvas::wrapped(640, 200);
-    let lr = Ramp::hex4(0x0a2a18, 0x154a28, 0x22663a, 0x3a8a4a);
-    let tr = Ramp::of(0x4a3020);
+    // follaje turquesa-jade de códice
+    let lr = Ramp::hex4(0x0c2a2a, 0x135048, 0x1e7a68, 0x3aa890);
+    let tr = Ramp::of(0x5a2a1a);
     for k in 0..9 {
         let x = k as f32 * 71.0 + h01(k, 1, 33) * 30.0;
         if k % 3 == 1 {
@@ -743,7 +746,7 @@ fn bg_selva() -> Vec<Layer> {
         }
     }
     let mut f = Canvas::wrapped(640, 90);
-    let fr = Ramp::hex4(0x05140a, 0x0a2412, 0x12341c, 0x1e4a2a);
+    let fr = Ramp::hex4(0x061414, 0x0a2424, 0x123a36, 0x1e5a50);
     for k in 0..22 {
         let x = k as f32 * 30.0 + h01(k, 4, 34) * 14.0;
         for l in 0..5 {

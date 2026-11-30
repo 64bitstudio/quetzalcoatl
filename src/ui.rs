@@ -10,31 +10,16 @@ use crate::boons;
 use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 
 /// Panel con doble borde y esquinas escalonadas (motivo de greca).
+/// Marco de códice (ticket 012): ver `codice::frame`.
 fn panel(x: f32, y: f32, w: f32, h: f32, border: Color) {
-    draw_rectangle(x, y, w, h, Color::new(0.05, 0.03, 0.08, 0.93));
-    px_rect(x, y, w, 0.5, border);
-    px_rect(x, y + h - 0.5, w, 0.5, border);
-    px_rect(x, y, 0.5, h, border);
-    px_rect(x + w - 0.5, y, 0.5, h, border);
-    let inner = with_alpha(border, 0.35);
-    px_rect(x + 1.5, y + 1.5, w - 3.0, 0.5, inner);
-    px_rect(x + 1.5, y + h - 2.0, w - 3.0, 0.5, inner);
-    px_rect(x + 1.5, y + 1.5, 0.5, h - 3.0, inner);
-    px_rect(x + w - 2.0, y + 1.5, 0.5, h - 3.0, inner);
-    for (cx, cy, sx, sy) in [(x, y, 1.0, 1.0), (x + w, y, -1.0, 1.0), (x, y + h, 1.0, -1.0), (x + w, y + h, -1.0, -1.0)] {
-        for (dx, dy) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.5, 0.0), (0.0, 0.5), (0.0, 1.0), (0.0, 1.5), (1.0, 1.0), (1.5, 1.0), (1.0, 1.5)] {
-            let px = if sx > 0.0 { cx + dx } else { cx - 0.5 - dx };
-            let py = if sy > 0.0 { cy + dy } else { cy - 0.5 - dy };
-            px_rect(px, py, 0.5, 0.5, hex(0xfff28a));
-        }
-    }
+    crate::codice::frame(x, y, w, h, border);
 }
 
-/// Barra con marco dorado y brillo superior.
 fn bar(x: f32, y: f32, w: f32, h: f32, frac: f32, c: Color) {
-    px_rect(x - 1.0, y - 1.0, w + 2.0, h + 2.0, hex(0x6a3a0c));
-    px_rect(x - 0.5, y - 0.5, w + 1.0, h + 1.0, hex(0xb07a1a));
-    px_rect(x, y, w, h, hex(0x140a18));
+    // barra de códice: contorno de negro de humo y filete ocre
+    px_rect(x - 1.0, y - 1.0, w + 2.0, h + 2.0, hex(crate::codice::NEGRO));
+    px_rect(x - 0.5, y - 0.5, w + 1.0, h + 1.0, hex(crate::codice::OCRE));
+    px_rect(x, y, w, h, hex(crate::codice::NEGRO));
     let fw = ((w * frac.clamp(0.0, 1.0)) * 2.0).round() / 2.0;
     px_rect(x, y, fw, h, c);
     if h >= 1.5 {
@@ -44,6 +29,15 @@ fn bar(x: f32, y: f32, w: f32, h: f32, frac: f32, c: Color) {
 }
 
 impl Game {
+    /// Un número de la interfaz: arábigo, o con numerales de códice si así se eligió (N).
+    pub fn draw_count(&self, n: u32, x: f32, y: f32, c: Color) {
+        if self.save.opciones.numerales {
+            crate::codice::draw_glyphs(n, x, y - 0.5);
+        } else {
+            font::draw_s(&n.to_string(), x, y, 1.0, c);
+        }
+    }
+
     pub fn update_menu(&mut self) {
         if is_key_pressed(KeyCode::Tab) || is_key_pressed(KeyCode::Escape) {
             self.state = State::Playing;
@@ -92,7 +86,8 @@ impl Game {
         }
         bar(5.0, 13.5, 58.0, 3.0, p.energy / 100.0, hex(0xffb020));
         font::draw_s("TONALLI", 67.0, 12.5, 1.0, hex(0xffd23f));
-        font::draw_s(&format!("HUESOS {}", self.run.bones), 4.0, 19.5, 1.0, hex(0xe8e2cc));
+        font::draw_s("HUESOS", 4.0, 19.5, 1.0, hex(0xe8e2cc));
+        self.draw_count(self.run.bones, 30.0, 19.5, hex(0xe8e2cc));
         // Sol y signo del día
         let mut tag = String::new();
         if self.run.sun > 1 {
@@ -294,7 +289,16 @@ impl Game {
         for (i, (k, v)) in rows.iter().enumerate() {
             let y = 62.0 + i as f32 * 10.0;
             font::draw(k, 78.0, y, 1.0, hex(0xaaaaaa));
-            font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE);
+            // con numerales de códice, las cifras simples (bajas y combo) se escriben con glifos
+            let glyph = match i {
+                3 => Some(r.kills),
+                4 => Some(r.best_combo),
+                _ => None,
+            };
+            match glyph {
+                Some(n) if self.save.opciones.numerales => crate::codice::draw_glyphs(n, 242.0 - crate::codice::glyphs_width(n), y - 1.0),
+                _ => font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE),
+            }
         }
         if self.state_t > 1.0 && ((self.time * 2.0) as i32) % 2 == 0 {
             font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, if r.daily_line.is_some() { 172.0 } else { 156.0 }, 1.0, WHITE);

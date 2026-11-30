@@ -45,6 +45,8 @@ pub struct RecordDiario {
 #[serde(default)]
 pub struct Opciones {
     pub silencio: bool,
+    /// Mostrar cifras con numerales de códice (barras, puntos, banderas…) en vez de arábigos.
+    pub numerales: bool,
 }
 
 /// Todo lo que sobrevive entre partidas. Los campos de tickets futuros (huesos, habitantes, desbloqueos,

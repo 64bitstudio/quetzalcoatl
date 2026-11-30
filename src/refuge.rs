@@ -59,6 +59,11 @@ impl Game {
 
     pub(crate) fn update_refuge(&mut self) {
         let esc = is_key_pressed(KeyCode::Escape);
+        if is_key_pressed(KeyCode::N) {
+            // numerales de códice o arábigos
+            self.save.opciones.numerales = !self.save.opciones.numerales;
+            self.persist();
+        }
         // diálogo abierto: avanzar líneas
         if let Some((npc, d, line)) = self.refuge.talk {
             if confirm_pressed() || esc {
@@ -256,16 +261,15 @@ impl Game {
         self.scenery.draw_bg(0, self.time * 6.0, self.time, 1.0);
         draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.04, 0.02, 0.08, 0.35));
         font::draw_s("TAMOANCHAN", 8.0, 6.0, 2.0, hex(0xffd23f));
-        font::draw_s(&format!("Huesos: {}", self.save.huesos), 8.0, 20.0, 1.0, hex(0xe8e2cc));
+        font::draw_s("Huesos:", 8.0, 20.0, 1.0, hex(0xe8e2cc));
+        self.draw_count(self.save.huesos, 40.0, 20.0, hex(0xe8e2cc));
         let e = &self.save.estadisticas;
         font::draw_s(&format!("Descensos {}  Victorias {}", e.partidas, e.victorias), 8.0, 28.0, 1.0, hex(0xaaaaaa));
         font::draw_s(&format!("Mejor combo {}  Habitantes {}", e.mejor_combo, self.save.habitantes.len()), 8.0, 36.0, 1.0, hex(0xaaaaaa));
         self.draw_village();
         // panel derecho
         let (px, py, pw, ph) = (160.0, 6.0, 154.0, 152.0);
-        draw_rectangle(px, py, pw, ph, Color::new(0.05, 0.03, 0.08, 0.9));
-        px_rect(px, py, pw, 0.5, hex(0xb07a1a));
-        px_rect(px, py + ph - 0.5, pw, 0.5, hex(0xb07a1a));
+        crate::codice::frame(px, py, pw, ph, hex(crate::codice::OCRE));
         let ctx = self.dialogue_ctx();
         let seen = |id: &str| self.save.dialogos_vistos.contains(id);
         match self.refuge.mode {
@@ -311,7 +315,7 @@ impl Game {
                     _ => "Cada hueso rescatado del Mictlán se vuelve gente nueva. Al caer, la mitad de los huesos se rompe.".to_string(),
                 };
                 for (i, l) in font::wrap(&info, 36).iter().enumerate().take(7) {
-                    font::draw(l, px + 6.0, py + 82.0 + i as f32 * 8.0, 1.0, hex(0x999999));
+                    font::draw(l, px + 6.0, py + 82.0 + i as f32 * 8.0, 1.0, hex(crate::codice::AMATE));
                 }
             }
             Mode::Habitantes => {
@@ -369,7 +373,7 @@ impl Game {
             }
         }
         let hint = match self.refuge.mode {
-            Mode::Main => "Arriba/abajo: elegir   Enter: aceptar   Esc: título",
+            Mode::Main => "Arriba/abajo: elegir   Enter: aceptar   N: numerales   Esc: título",
             Mode::Atavios => "Arriba/abajo: ranura   Izq/der: cambiar   Esc: volver",
             _ => "Arriba/abajo: elegir   Enter: aceptar   Esc: volver",
         };
