@@ -140,6 +140,37 @@ impl Game {
                     }
                 }
             }
+            4 => {
+                // ráfagas de viento y polvo de obsidiana
+                for i in 0..12 {
+                    let y = (art::hash(i, 13) % (VH as u32)) as f32;
+                    let x = ((art::hash(i, 14) % 900) as f32 - cam_x * 1.1 - t * (160.0 + (art::hash(i, 15) % 80) as f32)).rem_euclid(VW + 80.0) - 40.0;
+                    draw_rectangle(x, y, 18.0 + (art::hash(i, 16) % 20) as f32, 0.5, Color::new(0.85, 0.9, 1.0, 0.25));
+                }
+                for i in 0..10 {
+                    let x = ((art::hash(i, 17) % 600) as f32 - cam_x - t * 120.0).rem_euclid(VW);
+                    let y = (art::hash(i, 18) % (VH as u32)) as f32 + (t * 4.0 + i as f32).sin() * 3.0;
+                    px_rect(x, y, 0.5, 0.5, hex(0x7a7aa0));
+                }
+            }
+            5 => {
+                // papel de amate y ceniza que cae revoloteando
+                for i in 0..16 {
+                    let life = (t * 0.12 + (art::hash(i, 19) % 100) as f32 / 100.0).fract();
+                    let x = ((art::hash(i, 20) % 700) as f32 - cam_x * 0.9 + (t * 1.5 + i as f32).sin() * 10.0).rem_euclid(VW);
+                    let c = if i % 3 == 0 { Color::new(0.95, 0.85, 0.6, 0.8) } else { Color::new(0.85, 0.3, 0.2, 0.7) };
+                    let w = if ((t * 6.0 + i as f32).sin()) > 0.0 { 1.5 } else { 0.5 };
+                    draw_rectangle(x, life * VH, w, 1.0, c);
+                }
+            }
+            6 => {
+                // polvo de la fortaleza flotando en la luz
+                for i in 0..18 {
+                    let x = ((art::hash(i, 21) % 800) as f32 - cam_x * 0.5 + t * 3.0).rem_euclid(VW);
+                    let y = ((art::hash(i, 22) % (VH as u32)) as f32 - t * 2.0).rem_euclid(VH);
+                    px_rect(x, y, 0.5, 0.5, Color::new(0.8, 0.85, 0.9, 0.35));
+                }
+            }
             _ => {}
         }
     }
@@ -219,6 +250,19 @@ impl Game {
                     let fy = 30.0 + (art::hash(i, 8) % 110) as f32 + (self.time * 1.3 + i as f32).sin() * 6.0;
                     draw_circle(fx, fy, 2.5, with_alpha(hex(0x5affc8), alpha * 0.18));
                     px_rect(fx - 0.5, fy - 0.5, 1.0, 1.0, with_alpha(hex(0xc8fff0), alpha * 0.9));
+                }
+            }
+            // nivel 4: cráneos que flotan entre las nubes (moodboard 2)
+            7 => {
+                for i in 0..5 {
+                    let x = ((art::hash(i, 30) % 500) as f32 - self.cam.x * 0.15 + self.time * 2.0).rem_euclid(VW + 40.0) - 20.0;
+                    let y = 24.0 + (art::hash(i, 31) % 70) as f32 + (self.time * 0.8 + i as f32).sin() * 4.0;
+                    let r = 5.0 + (art::hash(i, 32) % 4) as f32;
+                    draw_circle(x, y, r, with_alpha(hex(0xd8d4e4), alpha * 0.85));
+                    draw_rectangle(x - r * 0.55, y + r * 0.5, r * 1.1, r * 0.6, with_alpha(hex(0xc0bcd0), alpha * 0.85));
+                    for ex in [-0.4, 0.4] {
+                        draw_circle(x + ex * r, y + 0.5, r * 0.28, with_alpha(hex(0x10122a), alpha));
+                    }
                 }
             }
             3 => {
@@ -841,6 +885,9 @@ pub fn deco_light(zone: usize, i: usize) -> Option<(Color, f32, f32, f32)> {
         (5, 2) => Some((Color::new(1.0, 0.45, 0.1, 1.0), 30.0, 0.42, -2.0)),
         // nivel 3: cristales de obsidiana con reflejo de jade
         (6, _) => Some((Color::new(0.25, 1.0, 0.65, 1.0), 20.0, 0.26, -10.0)),
+        // nivel 5: braseros; nivel 6: antorchas de fuego frío
+        (8, 2) => Some((Color::new(1.0, 0.55, 0.2, 1.0), 32.0, 0.42, -6.0)),
+        (9, 2) => Some((Color::new(0.4, 0.8, 1.0, 1.0), 30.0, 0.4, -12.0)),
         _ => None,
     }
 }
@@ -861,6 +908,7 @@ mod scene_light_tests {
     fn glowing_decorations_light_the_biomes_of_the_moodboard() {
         assert!(deco_light(5, 2).is_some(), "lava del nivel 2");
         assert!((0..3).all(|i| deco_light(6, i).is_some()), "cristales del nivel 3");
+        assert!(deco_light(8, 2).is_some() && deco_light(9, 2).is_some(), "braseros y antorchas de 5 y 6");
         assert!(deco_light(4, 0).is_none());
     }
 }
