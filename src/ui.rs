@@ -63,7 +63,7 @@ impl Game {
             s.draw(78.0, 148.0, false, 1.5, WHITE, false);
         }
         panel(140.0, 62.0, 168.0, 66.0, hex(0xb07a1a));
-        let story = "Tezcatlipoca robó el fuego del Quinto Sol. Cruza la selva, el templo y el Mictlán, forja tu build con plumas, jade, viento y fuego, y recupéralo.";
+        let story = "Los cuatro soles cayeron. Desciende los nueve niveles del Mictlán con Xólotl, roba a Mictlantecuhtli los huesos de la humanidad y llévalos a Tamoanchan para que nazca el Quinto Sol.";
         for (i, l) in font::wrap(story, 38).iter().enumerate() {
             font::draw_centered(l, 224.0, 69.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
         }

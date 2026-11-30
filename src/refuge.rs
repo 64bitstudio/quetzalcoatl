@@ -206,7 +206,7 @@ impl Game {
         px_rect(tc.x - 10.0, tc.y - 56.0, 20.0, 10.0, hex(0xa83a2a));
         px_rect(tc.x - 12.0, tc.y - 58.0, 24.0, 3.0, hex(0x22c77a));
         px_rect(0.0, ground, 156.0, 6.0, hex(0x4a3a24));
-        px_rect(0.0, ground, 156.0, 1.0, hex(0x7ccf5a));
+        px_rect(0.0, ground, 156.0, 1.0, hex(crate::codice::OCRE));
         // casas de los habitantes
         let spots = [12.0, 140.0, 30.0, 122.0, 48.0, 104.0, 4.0, 148.0, 64.0];
         for (i, id) in self.save.habitantes.iter().enumerate().take(spots.len()) {
