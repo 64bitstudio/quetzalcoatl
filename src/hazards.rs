@@ -45,6 +45,7 @@ pub fn timing(k: HazardKind) -> (f32, f32, f32) {
         HazardKind::Viento => (6.5, 1.2, 2.0),
         HazardKind::Flechas => (3.6, 1.0, 0.4),
         HazardKind::Humo => (4.5, 1.0, 1.4),
+        HazardKind::Meteoros => (4.2, 1.0, 0.4),
         HazardKind::Corriente(_) | HazardKind::Bandera => (1.0, 0.0, 1.0),
     }
 }
@@ -247,6 +248,23 @@ impl Game {
                         }
                     }
                 }
+                HazardKind::Meteoros => {
+                    if entered && ph == Phase::Aviso {
+                        // cae cerca de ti, no siempre encima
+                        let x = (pc.x + gen_range(-70.0, 70.0)).clamp(d.x + 16.0, d.x + d.w - 16.0);
+                        let mut y = pc.y - 40.0;
+                        let lvl = &self.level;
+                        while y < lvl.height_px() && lvl.tile_at(x, y) != SOLID {
+                            y += 2.0;
+                        }
+                        h.aim = vec2(x, y);
+                    }
+                    if entered && ph == Phase::Activo {
+                        let from = vec2(h.aim.x - 60.0, cam.y - 12.0);
+                        let v = (h.aim - from).normalize_or_zero() * 300.0;
+                        spawn.push(Proj::new(PK::Fire, from, v, 6.0, 1, 3.0, false, false, true));
+                    }
+                }
                 HazardKind::Cerros => {
                     if ph == Phase::Aviso && gen_range(0, 3) == 0 {
                         for x in [d.x + 2.0, d.x + d.w - 2.0] {
@@ -375,6 +393,13 @@ impl Game {
                         px_rect(pole.x - 0.5, pole.y - 6.0, 1.5, 6.0, hex(0x4a2410));
                     }
                 }
+                HazardKind::Meteoros => {
+                    if ph == Phase::Aviso && h.aim != Vec2::ZERO {
+                        let a = if blink { 0.9 } else { 0.45 };
+                        draw_circle_lines(h.aim.x, h.aim.y - 2.0, 10.0 - h.t.rem_euclid(1.0) * 4.0, 0.5, with_alpha(hex(0xff7a30), a));
+                        px_rect(h.aim.x - 10.0, h.aim.y - 1.0, 20.0, 1.0, with_alpha(hex(0xff7a30), a));
+                    }
+                }
                 HazardKind::Flechas => {
                     if ph == Phase::Aviso && h.aim != Vec2::ZERO {
                         let a = if blink { 0.8 } else { 0.4 };
@@ -447,7 +472,7 @@ mod tests {
 
     #[test]
     fn every_cyclic_hazard_warns_before_hurting() {
-        for k in [HazardKind::Cerros, HazardKind::Navajas, HazardKind::Viento, HazardKind::Flechas, HazardKind::Humo] {
+        for k in [HazardKind::Cerros, HazardKind::Navajas, HazardKind::Viento, HazardKind::Flechas, HazardKind::Humo, HazardKind::Meteoros] {
             let (p, w, a) = timing(k);
             assert!(w >= 0.8, "{k:?}: aviso de al menos 0.8 s");
             assert!(p > w + a + 0.5, "{k:?}: hay calma entre ciclos");

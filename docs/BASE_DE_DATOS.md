@@ -27,7 +27,8 @@ La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`
 | `huesos` | número | Huesos acumulados para la aldea: al caer se conserva la mitad (redondeo hacia arriba) de los rescatados; al ganar, todos. |
 | `habitantes` | lista de texto | Ids de los habitantes creados (`amanteca`, `ehecatzin`, `tlacuilo`, `tlatlauhqui`, `pochteca`, `chalchiuhtli`, `tlamatini`, `ticitl`, `xoloitzcuintli`). |
 | `desbloqueos` | conjunto de texto | Desbloqueos horizontales. `"prologo"` = el prólogo ya se jugó. |
-| `soles_vencidos` | número | Cuántos de los Cinco Soles se han vencido (ticket 011). |
+| `soles_vencidos` | número | Sol más alto en que se ganó (0 = ninguna victoria). Abre el siguiente: `max_sun = soles_vencidos + 1` (tope 5). |
+| `sol` | número (1–5) | Sol elegido en Tamoanchan para el próximo descenso (0 en guardados viejos se toma como 1). |
 | `dialogos_vistos` | conjunto de texto | Ids de diálogos ya leídos (`c01`…, `x01`…, `e01`…, `m01`…). |
 | `estadisticas.partidas` | número | Partidas terminadas. |
 | `estadisticas.muertes` / `victorias` | número | Cómo terminaron. |
@@ -35,7 +36,7 @@ La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`
 | `estadisticas.bajas_totales` | número | Enemigos derrotados en total. |
 | `estadisticas.zona_max` | número | Nivel del Mictlán más profundo alcanzado (1–9). |
 | `estadisticas.codices` | número | Códices encontrados en total (abre diálogos). |
-| `diario` | mapa `AAAA-MM-DD` → récord | Récord del Tonalli del día: `nivel_alcanzado`, `tiempo_s`, `combo_max`, `oficial` (ticket 011). |
+| `diario` | mapa `AAAA-MM-DD` → récord | Tonalli del día (fecha del centro de México): resultado del intento oficial (`nivel_alcanzado` 1–9 o 10 = victoria, `tiempo_s`, `combo_max`, `oficial`) y `mejor_practica` (mejor nivel en intentos de práctica). |
 | `opciones.silencio` | sí/no | Si el audio está silenciado (tecla M). |
 | `equipo` | 3 números (0–3) | Arma sagrada, cabeza y capa elegidas en Tamoanchan (0 Quetzal, 1 Ehécatl, 2 Xiuhcóatl, 3 Jade). |
 

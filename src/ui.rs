@@ -93,6 +93,21 @@ impl Game {
         bar(5.0, 13.5, 58.0, 3.0, p.energy / 100.0, hex(0xffb020));
         font::draw_s("TONALLI", 67.0, 12.5, 1.0, hex(0xffd23f));
         font::draw_s(&format!("HUESOS {}", self.run.bones), 4.0, 19.5, 1.0, hex(0xe8e2cc));
+        // Sol y signo del día
+        let mut tag = String::new();
+        if self.run.sun > 1 {
+            tag = format!("SOL {}", self.run.sun);
+        }
+        if let Some((jdn, official)) = self.run.daily {
+            let t = crate::calendar::Tonalli::of(jdn);
+            tag = format!("{}{}{}", tag, if tag.is_empty() { "" } else { " · " }, t.name().to_uppercase());
+            if !official {
+                tag.push_str(" (PRÁCTICA)");
+            }
+        }
+        if !tag.is_empty() {
+            font::draw_s(&tag, VW / 2.0 - font::text_width(&tag, 1.0) / 2.0, 11.0, 1.0, hex(0xf2c14e));
+        }
         if self.xolotl_active() {
             // Xólotl: reviviciones que le quedan en este nivel
             let c = if self.xolotl.revives_left > 0 { hex(0xc8a070) } else { hex(0x555555) };
@@ -258,6 +273,12 @@ impl Game {
             font::draw_centered(&t, VW / 2.0, 51.0, 1.0, hex(0xd08aff));
         }
         panel(70.0, 56.0, 180.0, 90.0, col);
+        if let Some(line) = &r.daily_line {
+            for (i, l) in font::wrap(line, 70).iter().enumerate() {
+                font::draw_centered(l, VW / 2.0, 140.0 + i as f32 * 7.0, 1.0, hex(0xffd23f));
+            }
+            font::draw_centered("C: copiar resultado", VW / 2.0, 164.0, 1.0, hex(0xaaaaaa));
+        }
         let mins = (r.time / 60.0) as i32;
         let secs = (r.time % 60.0) as i32;
         let rows = [
@@ -267,6 +288,7 @@ impl Game {
             ("Enemigos derrotados", format!("{}", r.kills)),
             ("Combo máximo", format!("{}", r.best_combo)),
             ("Bendiciones / Códices", format!("{} / {}", r.boons, r.codices)),
+            ("Sol", format!("{} · {}", r.sun, crate::calendar::SUNS[(r.sun.clamp(1, 5) - 1) as usize].0)),
             ("Semilla", format!("{:016X}", r.seed)),
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
@@ -275,7 +297,7 @@ impl Game {
             font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE);
         }
         if self.state_t > 1.0 && ((self.time * 2.0) as i32) % 2 == 0 {
-            font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, 156.0, 1.0, WHITE);
+            font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, if r.daily_line.is_some() { 172.0 } else { 156.0 }, 1.0, WHITE);
         }
     }
 

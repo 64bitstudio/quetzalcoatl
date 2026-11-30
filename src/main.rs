@@ -2,6 +2,7 @@ mod art;
 mod boons;
 mod biomes;
 mod boss;
+mod calendar;
 mod audio;
 mod canvas;
 mod choice;
@@ -51,7 +52,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, xolotl, nivel1..nivel9, jefe6, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, diario, xolotl, nivel1..nivel9, jefe6, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let place = |g: &mut Game, tx: f32, ty: f32| {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
@@ -122,6 +123,11 @@ fn setup_scene(g: &mut Game, scene: &str) {
             g.run.depth = 4;
             let god = if scene == "pacto" { boons::God::Tezcatlipoca } else { boons::God::Tlaloc };
             g.open_choice(god);
+        }
+        "diario" => {
+            g.scene = Scene::Tamoanchan;
+            g.pending_daily = true;
+            g.go(flow::Event::EntrarPortal);
         }
         "jefe6" | "jefe9" => {
             let depth = if scene == "jefe6" { 6 } else { 9 };

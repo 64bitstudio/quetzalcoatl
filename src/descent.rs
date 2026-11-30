@@ -36,9 +36,23 @@ impl Game {
     pub(crate) fn load_room(&mut self, depth: u8, idx: usize, reward: Option<Reward>) {
         let idx = idx.min(rooms::level_rooms(self.run.seed, depth).len() - 1);
         let v = self.village();
+        use crate::calendar::DayMod;
+        let day = self.day_mod();
+        let sun = self.sun_mods();
         let opts = rooms::RoomOpts {
             three_doors: v.has(crate::village::Unlock::TresPuertas),
             more_codices: v.has(crate::village::Unlock::MasCodices),
+            wind: sun.wind || day == Some(DayMod::Rafagas),
+            arrows: day == Some(DayMod::Flechas),
+            blades: day == Some(DayMod::Pedernal),
+            water: day == Some(DayMod::Crecida),
+            floods: sun.floods,
+            meteors: sun.meteors,
+            extra_spawn: match day {
+                Some(DayMod::Jaguares) => Some(crate::level::SpawnKind::Jaguar),
+                Some(DayMod::Aguilas) => Some(crate::level::SpawnKind::Eagle),
+                _ => None,
+            },
         };
         let plan = rooms::build_room(self.run.seed, depth, idx, opts);
         let new_level = depth != self.run.depth;
@@ -89,7 +103,7 @@ impl Game {
         self.cam = vec2(0.0, self.level.height_px() - VH);
         self.place_xolotl();
         if new_level {
-            let bonus = self.village().xolotl_revives();
+            let bonus = self.village().xolotl_revives() + u32::from(self.day_mod() == Some(crate::calendar::DayMod::Guia));
             self.xolotl.reset_level(bonus);
             let biome = crate::biomes::BIOMES[(depth - 1) as usize].name;
             self.notice(format!("Nivel {depth}: {} · {biome}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));
@@ -113,6 +127,17 @@ impl Game {
         self.run.cleared = true;
         for d in self.doors.iter_mut() {
             d.open = true;
+        }
+        match self.day_mod() {
+            Some(crate::calendar::DayMod::Remedio) => {
+                let max = self.stats().max_hp;
+                self.heal(1, max);
+            }
+            Some(crate::calendar::DayMod::Travesura) => {
+                let c = self.player.center();
+                self.pickups.push(Pickup { kind: PickK::Cacao, pos: c - vec2(0.0, 12.0), base_y: c.y, vy: -160.0, t: 0.0, taken: false });
+            }
+            _ => {}
         }
         if let Some(rw) = self.run.reward.take() {
             // la recompensa aparece al centro de la sala, sobre el piso

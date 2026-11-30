@@ -35,6 +35,10 @@ pub struct RunState {
     pub mirror: bool,
     /// La partida es el prólogo (tutorial).
     pub prologue: bool,
+    /// Sol de dificultad (1–5).
+    pub sun: u8,
+    /// Partida del Tonalli del día: día juliano y si es el intento oficial.
+    pub daily: Option<(i64, bool)>,
 }
 
 impl RunState {
@@ -53,6 +57,8 @@ impl RunState {
             maize: 0,
             mirror: false,
             prologue: false,
+            sun: 1,
+            daily: None,
         }
     }
 }
@@ -82,13 +88,27 @@ pub struct RunSummary {
     /// Huesos que se conservan para la aldea.
     pub kept: u32,
     pub seed: u64,
+    pub sun: u8,
+    /// Línea para compartir (solo en el Tonalli del día).
+    pub daily_line: Option<String>,
 }
 
 impl Game {
     /// Arranca una partida nueva con semilla fresca.
     pub(crate) fn new_run(&mut self) {
         self.reset_world();
-        self.run = RunState::new(fresh_seed());
+        let daily = std::mem::take(&mut self.pending_daily);
+        if daily {
+            // Tonalli del día: misma semilla y modificador para todos; Sol 1; el primer intento es el oficial
+            let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
+            let seed = std::env::var("QZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| crate::calendar::daily_seed(jdn));
+            let official = !self.save.diario.get(&crate::calendar::date_key(jdn)).is_some_and(|r| r.oficial);
+            self.run = RunState::new(seed);
+            self.run.daily = Some((jdn, official));
+        } else {
+            self.run = RunState::new(fresh_seed());
+            self.run.sun = self.save.sol.clamp(1, crate::calendar::max_sun(self.save.soles_vencidos));
+        }
         self.xolotl = crate::xolotl::Xolotl::default();
         self.state = State::Playing;
         self.runs += 1;
@@ -105,7 +125,7 @@ impl Game {
             } else {
                 ZONE_NAMES[self.level.zone_at_tile((self.player.center().x / TS) as i32)].to_string()
             },
-            bones: self.run.bones,
+            bones: crate::calendar::bones_with_day(self.run.bones, self.day_mod()),
             time: self.play_time,
             kills: self.kills,
             best_combo: self.best_combo.max(self.combo),
@@ -113,6 +133,11 @@ impl Game {
             codices: self.codices.owned.len(),
             kept: 0,
             seed: self.run.seed,
+            sun: self.run.sun,
+            daily_line: self.run.daily.map(|(jdn, official)| {
+                let t = crate::calendar::Tonalli::of(jdn);
+                crate::calendar::result_line(t, &crate::calendar::date_key(jdn), victory, self.run.depth, self.play_time, self.best_combo.max(self.combo), official)
+            }),
         }
     }
 

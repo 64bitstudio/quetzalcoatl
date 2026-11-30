@@ -331,6 +331,8 @@ impl Game {
         let pc = self.player.center();
         let mut new_projs = Vec::new();
         let mut portals = Vec::new();
+        // Sol de Jaguar: los enemigos atacan más seguido
+        let aggr = if self.sun_mods().aggressive { 1.4 } else { 1.0 };
         let level = &self.level;
         for e in self.enemies.iter_mut() {
             if e.dead || e.kind == EK::Boss {
@@ -352,7 +354,7 @@ impl Game {
             }
             e.t += dt;
             e.flash -= dt;
-            e.cd -= dt;
+            e.cd -= dt * aggr;
             e.stun -= dt;
             e.timer -= dt;
             e.wet -= dt;
@@ -999,7 +1001,7 @@ impl Game {
                 self.ftext(c - vec2(0.0, 18.0), "¡Esquiva perfecta!", hex(0x9ad8ff));
                 self.burst(c, 20, hex(0xdff4ff), 70.0, 0.5, 0.0);
                 self.audio.play(Sfx::Shield);
-                self.player.frenzy = (self.player.frenzy + 8.0 * self.build.frenzy_gain()).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 8.0 * self.frenzy_gain()).min(100.0);
             }
         }
         self.perfect_cd -= dt;
@@ -1125,11 +1127,11 @@ impl Game {
         if hit.player {
             let prev = self.combo;
             self.combo += 1;
-            self.combo_t = COMBO_TIME;
+            self.combo_t = COMBO_TIME * if self.day_mod() == Some(crate::calendar::DayMod::Enroscado) { 1.5 } else { 1.0 };
             self.combo_pop = 0.15;
             if self.player.frenzy_t <= 0.0 {
                 let before = self.player.frenzy;
-                self.player.frenzy = (self.player.frenzy + 3.0 * self.build.frenzy_gain()).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 3.0 * self.frenzy_gain()).min(100.0);
                 if before < 100.0 && self.player.frenzy >= 100.0 && self.frenzy_ready_note <= 0.0 {
                     self.frenzy_ready_note = 6.0;
                     self.notice("¡Frenesí listo! Presiona F", hex(0xffd23f));
@@ -1169,7 +1171,7 @@ impl Game {
             let gained = (xp as f32 * xp_mult(self.combo) / 3.0).round().max(1.0) as u32;
             self.run.bones += gained * self.codices.bones_mult();
             if self.player.frenzy_t <= 0.0 {
-                self.player.frenzy = (self.player.frenzy + 8.0 * self.build.frenzy_gain()).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 8.0 * self.frenzy_gain()).min(100.0);
             }
             if self.power(Ability::SangrePreciosa) {
                 self.player.energy = (self.player.energy + 10.0).min(100.0);
@@ -1428,6 +1430,14 @@ impl Game {
         let total = self.level.ambushes[k].waves.len();
         for (n, s) in wave.iter().enumerate() {
             if let Some(mut e) = spawn_enemy(s.kind, s.x, s.y) {
+                match self.day_mod() {
+                    Some(crate::calendar::DayMod::Escamas) => {
+                        e.max_hp = e.max_hp * 5 / 4;
+                        e.hp = e.max_hp;
+                    }
+                    Some(crate::calendar::DayMod::Aguacero) => e.wet = 9999.0,
+                    _ => {}
+                }
                 e.awake = true;
                 e.amb = true;
                 e.spawn_t = 0.55 + n as f32 * 0.15;
@@ -1458,7 +1468,7 @@ impl Game {
         }
         self.audio.play(Sfx::LevelUp);
         self.run.bones += 5;
-        self.player.frenzy = (self.player.frenzy + 40.0 * self.build.frenzy_gain()).min(100.0);
+        self.player.frenzy = (self.player.frenzy + 40.0 * self.frenzy_gain()).min(100.0);
         let c = self.player.center();
         for dx in [-10.0, 10.0] {
             self.pickups.push(Pickup { kind: PickK::Cacao, pos: c + vec2(dx, -10.0), base_y: c.y, vy: -150.0, t: 0.0, taken: false });
