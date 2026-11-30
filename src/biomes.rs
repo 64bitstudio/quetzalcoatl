@@ -3,7 +3,6 @@
 //! decoraciones y fondo propios; ninguno usa pasto ni cielo azul (eso queda para el prólogo).
 //! Se generan al arrancar y se agregan a `Scenery` como zonas 4..=12 (`rooms::zone_for_level`).
 
-use std::f32::consts::PI;
 
 use macroquad::prelude::*;
 
@@ -76,7 +75,7 @@ pub const BIOMES: [Biome; 9] = [
     },
     Biome {
         name: "Viento de obsidiana",
-        sky: [(0.0, 0x14141c), (0.4, 0x2a2a38), (0.75, 0x46465a), (1.0, 0x6a6a80)],
+        sky: [(0.0, 0x03040e), (0.4, 0x0a0e2a), (0.75, 0x182252), (1.0, 0x2e3a72)],
         rock: [0x1e1e26, 0x34343e, 0x4e4e5a, 0x76768a],
         top: [0x2a2a34, 0x484856, 0x6a6a7c, 0xa8a8bc],
         accent: 0xd8e0f0,
@@ -86,7 +85,7 @@ pub const BIOMES: [Biome; 9] = [
     },
     Biome {
         name: "Donde ondean las banderas",
-        sky: [(0.0, 0x100404), (0.4, 0x2e0a08), (0.75, 0x5a1a10), (1.0, 0x9a3c18)],
+        sky: [(0.0, 0x120818), (0.4, 0x3a1430), (0.75, 0x7a2a30), (1.0, 0xc0582a)],
         rock: [0x24100a, 0x441c12, 0x6a2e1c, 0x98482c],
         top: [0x5a1a10, 0x8a2a18, 0xb84020, 0xe8a040],
         accent: 0xf2c14e,
@@ -96,9 +95,9 @@ pub const BIOMES: [Biome; 9] = [
     },
     Biome {
         name: "Lugar de las flechas",
-        sky: [(0.0, 0x0c0a08), (0.4, 0x241c14), (0.75, 0x4a3a26), (1.0, 0x7e6440)],
-        rock: [0x2a2218, 0x4a3e2c, 0x6e5e44, 0x9e8a68],
-        top: [0x6a5a40, 0x9a8660, 0xc8b48a, 0xf0e4c0],
+        sky: [(0.0, 0x06080a), (0.4, 0x10161a), (0.75, 0x1c262c), (1.0, 0x2e3c42)],
+        rock: [0x14181e, 0x262e38, 0x3e4856, 0x667284],
+        top: [0x384250, 0x586474, 0x8894a4, 0xc0c8d4],
         accent: 0xe8d8b0,
         rock_style: Rock::Labrada,
         plat: Plat::Hueso,
@@ -413,6 +412,13 @@ fn deco(b: &Biome, li: usize, i: usize) -> Canvas {
                 cv.line(vec2(20.0, y), vec2(20.0 + len, y + 2.0), mix(acc, hex(0x6a6a80), k as f32 * 0.3));
             }
         }
+        (4, 2) => {
+            // brasero de piedra (emite luz, ticket 020)
+            cv.rect(14, 22, 12, 10, hex(0x3a1a14));
+            cv.rect(12, 20, 16, 3, hex(0x5a2a1c));
+            cv.ellipse(20.0, 19.0, 5.0, 2.0, hex(0xff8a1a));
+            cv.ellipse(20.0, 18.0, 3.0, 1.5, hex(0xffe070));
+        }
         (4, _) => {
             // pantli: estandarte de papel en un asta
             cv.rect(19, 2, 2, 30, hex(0x4a2410));
@@ -421,6 +427,13 @@ fn deco(b: &Biome, li: usize, i: usize) -> Canvas {
                 cv.rect(22, y, 8, 1, hex(0xa83a2a));
             }
             cv.poly(&[vec2(21.0, 17.0), vec2(31.0, 17.0), vec2(26.0, 21.0)], acc);
+        }
+        (5, 2) => {
+            // antorcha de pared sobre un poste de piedra (emite luz, ticket 020)
+            cv.rect(18, 12, 4, 20, hex(0x262e38));
+            cv.rect(17, 10, 6, 3, hex(0x3e4856));
+            cv.ellipse(20.0, 8.0, 3.0, 4.0, hex(0x6ad0ff));
+            cv.ellipse(20.0, 9.0, 1.5, 2.0, hex(0xe0f8ff));
         }
         (5, _) => {
             // flechas clavadas en el suelo
@@ -580,16 +593,27 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             }
         }
         3 => {
-            // arcos de roca erosionados y vetas de viento
-            for k in 0..4 {
-                let x = k as f32 * 160.0 + 40.0;
-                far.rect(x as i32, 90, 18, 130, far_dark);
-                far.rect(x as i32 + 80, 110, 18, 110, far_dark);
-                for a in 0..40 {
-                    let t = a as f32 / 39.0 * PI;
-                    let p = vec2(x + 49.0 - t.cos() * 40.0, 100.0 - t.sin() * 34.0);
-                    far.ellipse(p.x, p.y, 9.0, 7.0, far_dark);
+            // noche estrellada y mar de nubes (moodboard 2)
+            for k in 0..140 {
+                let x = h01(k, 1, 432) * 640.0;
+                let y = h01(k, 2, 432) * 230.0;
+                let c = if k % 9 == 0 { Color::new(1.0, 1.0, 0.9, 1.0) } else { Color::new(0.7, 0.75, 1.0, 0.5 + h01(k, 3, 432) * 0.5) };
+                s.set(x as i32, y as i32, c);
+                if k % 13 == 0 {
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        s.set(x as i32 + dx, y as i32 + dy, Color::new(0.8, 0.85, 1.0, 0.5));
+                    }
                 }
+            }
+            let cloud = Ramp::hex4(0x2a3260, 0x4a5490, 0x8a92c8, 0xd8dcf4);
+            for k in 0..7 {
+                let x = k as f32 * 95.0 + h01(k, 4, 433) * 40.0;
+                let y = 120.0 + h01(k, 5, 433) * 50.0;
+                for b in 0..4 {
+                    let bx = x + b as f32 * 14.0 - 20.0;
+                    far.ellipse_shaded(bx, y - (b % 2) as f32 * 6.0, 16.0, 11.0, &cloud);
+                }
+                far.rect((x - 36.0) as i32, y as i32 + 4, 80, 220 - y as i32, cloud.d());
             }
             for k in 0..30 {
                 let y = 20.0 + h01(k, 1, 431) * 180.0;
@@ -598,6 +622,23 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             }
         }
         4 => {
+            // pirámides lejanas al atardecer, con el portal encendido (moodboard 6): en el cielo fijo,
+            // para que asomen por encima de los muros
+            let pyr = mix(hex(b.sky[1].1), hex(0x10040c), 0.55);
+            for (cx, w, h) in [(210.0, 300.0, 150.0), (520.0, 170.0, 90.0)] {
+                let tiers = 7;
+                let base = 300.0;
+                for t in 0..tiers {
+                    let tw = w * (1.0 - t as f32 / tiers as f32 * 0.82);
+                    let y = base - (t + 1) as f32 * h / tiers as f32;
+                    s.rect((cx - tw / 2.0) as i32, y as i32, tw as i32, (h / tiers as f32) as i32 + 1, pyr);
+                    s.rect((cx - tw / 2.0) as i32, y as i32, tw as i32, 1, mix(pyr, acc, 0.3));
+                }
+                let (dw, dh) = (w * 0.06, h * 0.3);
+                s.ellipse(cx, base - dh / 2.0, dw * 2.5, dh, Color::new(1.0, 0.6, 0.2, 0.25));
+                s.rect((cx - dw / 2.0) as i32, (base - dh) as i32, dw as i32, dh as i32, hex(0xffb040));
+                s.rect((cx - dw / 4.0) as i32, (base - dh) as i32 + 3, (dw / 2.0) as i32, dh as i32 - 3, hex(0xfff0b0));
+            }
             // filas de estandartes en lo alto de muros
             for k in 0..10 {
                 let x = k as f32 * 64.0 + 10.0;
@@ -605,17 +646,37 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
                 far.rect(x as i32 + 3, 44, 22, 34, mix(acc, far_dark, 0.45));
                 far.poly(&[vec2(x + 3.0, 78.0), vec2(x + 25.0, 78.0), vec2(x + 14.0, 90.0)], mix(acc, far_dark, 0.45));
             }
+            // llanura oscura con pasto seco
             for x in 0..640 {
-                for y in 150..200 {
-                    near.set(x, y, if (x / 16 + y / 8) % 2 == 0 { hex(b.rock[1]) } else { hex(b.rock[0]) });
+                let top = 150 + (fbm(x as f32 / 30.0, 0.0, 441, 21) * 14.0) as i32;
+                for y in top..200 {
+                    near.set(x, y, if y < top + 2 { hex(b.rock[1]) } else { hex(b.rock[0]) });
+                }
+                if x % 3 == 0 {
+                    near.line(vec2(x as f32, top as f32), vec2(x as f32 + 1.0, top as f32 - 3.0 - h01(x, 1, 442) * 4.0), hex(b.rock[1]));
                 }
             }
         }
         5 => {
-            // muralla acribillada de flechas
+            // muralla de sillares acribillada de flechas, con pilares de cráneos (moodboard 4)
             for x in 0..640 {
-                for y in 100..220 {
-                    far.set(x, y, if (y / 12 + (x / 24) % 2) % 2 == 0 { far_dark } else { mix(far_dark, far_lit, 0.3) });
+                for y in 60..220 {
+                    let row = y / 14;
+                    let mortar = y % 14 == 0 || (x + row * 13) % 30 == 0;
+                    far.set(x, y, if mortar { mix(far_dark, BLACK, 0.4) } else if (row + x / 30) % 3 == 0 { mix(far_dark, far_lit, 0.25) } else { far_dark });
+                }
+            }
+            let skull_c = Ramp::hex4(0x2a3038, 0x4a5460, 0x7a8490, 0xb0b8c0);
+            for k in 0..4 {
+                let px = k as f32 * 160.0 + 70.0;
+                far.rect(px as i32 - 12, 40, 24, 180, mix(far_dark, far_lit, 0.15));
+                for row in 0..6 {
+                    let y = 52.0 + row as f32 * 26.0;
+                    far.ellipse_shaded(px, y, 8.0, 7.0, &skull_c);
+                    for ex in [-3.0, 3.0] {
+                        far.ellipse(px + ex, y + 1.0, 2.0, 2.2, hex(0x05070a));
+                    }
+                    far.rect(px as i32 - 3, y as i32 + 6, 6, 2, skull_c.s());
                 }
             }
             for k in 0..70 {
