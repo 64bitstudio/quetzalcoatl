@@ -89,6 +89,7 @@ impl Game {
     pub(crate) fn new_run(&mut self) {
         self.reset_world();
         self.run = RunState::new(fresh_seed());
+        self.xolotl = crate::xolotl::Xolotl::default();
         self.state = State::Playing;
         self.runs += 1;
         let first = rooms::first_reward(self.run.seed);
@@ -241,6 +242,7 @@ impl Game {
         self.run.room_time += dt;
         self.update_player(dt, &st);
         self.update_enemies(dt);
+        self.update_xolotl(dt, &st);
         self.update_boss(dt);
         self.update_projs(dt);
         self.combat(dt, &st);

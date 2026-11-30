@@ -74,6 +74,16 @@ en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una
 - `refuge.rs`: pantalla de Tamoanchan con la aldea dibujada (templo, una casa por habitante, fogata, milpa, mercado)
   y menú Descender / Crear habitantes / Hablar / Arma y atavíos (solo lo desbloqueado).
 
+## Xólotl (xolotl.rs)
+
+Compañero automático con una tecla de orden (decisión P5). Cada cuadro, `update_xolotl` (llamado desde `update_play`
+después de los enemigos) decide su tarea: **Seguir** (a un lado del jugador; si se queda a más de 230 px o cae, reaparece
+junto a él), **Traer** (cacao o huesos a menos de 110 px: los acerca al jugador) o **Atacar** (muerde con 1 + daño/2 a los
+enemigos aturdidos, manteniendo el malabar). La orden **Q** marca al enemigo más cercano al frente (`pick_target`, pura y
+probada) o, si no hay, un objeto. Física con `move_body`: salta paredes, huecos y desniveles.
+Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` gasta una revivición del nivel
+(`Xolotl::reset_level(1 + aldea)` al cargar un nivel nuevo; el criador de xolos da +1, topado). No actúa en el prólogo.
+
 ## Aleatoriedad
 
 - `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
@@ -100,6 +110,7 @@ en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una
 | `choice.rs` | Pantalla de elección de bendición o pacto |
 | `codex.rs` | Códices: reglas puras que el juego consulta |
 | `village.rs` / `dialogue.rs` / `refuge.rs` | Aldea, diálogos y pantalla de Tamoanchan |
+| `xolotl.rs` | Compañero Xólotl |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |

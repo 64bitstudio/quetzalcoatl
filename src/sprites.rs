@@ -1117,6 +1117,56 @@ fn bat_canvas(i: usize) -> Canvas {
     cv
 }
 
+/// Xólotl, xoloitzcuintle: piel gris pizarra sin pelo, orejas de murciélago, collar de jade.
+/// Cuadros: 0–3 correr, 4 salto, 5 mordida, 6 quieto. Mira a la derecha; ancla en las patas.
+fn xolotl_canvas(i: usize) -> Canvas {
+    let mut cv = Canvas::new(32, 24);
+    let skin = Ramp::hex4(0x24202c, 0x433d4c, 0x615a6e, 0x8a8298);
+    let jade = Ramp::of(0x22c77a);
+    let ph = i as f32 / 4.0 * TAU;
+    let (run, air, bite) = (i < 4, i == 4, i == 5);
+    let bob = if run { -(ph * 2.0).sin().abs() } else { 0.0 };
+    let body = vec2(15.0, 14.0 + bob);
+    // patas (traseras más oscuras)
+    let legs: [(f32, f32); 4] = [(-5.0, 0.0), (-3.0, 1.6), (4.0, 3.2), (6.0, 4.8)];
+    for (k, (dx, off)) in legs.iter().enumerate() {
+        let sw = if run { (ph + off).sin() * 2.5 } else if air { if k < 2 { -2.5 } else { 2.5 } } else { 0.0 };
+        let hip = body + vec2(*dx, 2.0);
+        let foot = vec2(hip.x + sw, if air { 20.0 } else { 22.0 });
+        let r = if k % 2 == 0 { Ramp::hex4(0x121016, 0x24202c, 0x343040, 0x4c4656) } else { skin };
+        cv.taper(hip, foot, 1.4, 0.9, &r);
+    }
+    // cola delgada
+    let tail = body + vec2(-8.0, -1.0);
+    let tip = tail + vec2(-4.0, if run { -3.0 + (ph * 2.0).sin() } else { -4.0 });
+    cv.taper(tail, tip, 1.0, 0.4, &skin);
+    // cuerpo y cuello
+    cv.ellipse_shaded(body.x, body.y, 8.0, 3.8, &skin);
+    let head = body + vec2(8.5, if bite { -2.0 } else { -4.5 });
+    cv.taper(body + vec2(5.0, -1.0), head, 2.6, 2.2, &skin);
+    cv.ellipse_shaded(head.x, head.y, 3.2, 2.6, &skin);
+    // hocico (abierto al morder)
+    let snout = head + vec2(4.0, 0.8);
+    cv.taper(head + vec2(1.0, 0.5), snout, 1.6, 1.0, &skin);
+    if bite {
+        cv.line(snout + vec2(-1.0, 1.0), snout + vec2(2.0, 3.0), skin.m());
+        cv.set(snout.x as i32, snout.y as i32 + 1, hex(0xf0e8d8));
+        cv.set(snout.x as i32 - 1, snout.y as i32 + 1, hex(0xa83a3a));
+    }
+    cv.set(snout.x as i32 + 1, snout.y as i32 - 1, hex(0x0a080c));
+    // orejas grandes y erguidas
+    cv.poly(&[head + vec2(-2.2, -1.2), head + vec2(-2.8, -6.5), head + vec2(0.2, -2.0)], skin.m());
+    cv.poly(&[head + vec2(-0.2, -1.8), head + vec2(0.6, -6.8), head + vec2(2.0, -1.6)], skin.l());
+    // ojo ámbar y mechón
+    cv.set(head.x as i32 + 1, head.y as i32 - 1, hex(0xffb020));
+    cv.set(head.x as i32 - 1, head.y as i32 - 3, hex(0xe8e2cc));
+    // collar de jade con cuenta
+    cv.line(head + vec2(-3.0, 1.0), head + vec2(-1.0, 3.0), jade.m());
+    cv.set(head.x as i32 - 2, head.y as i32 + 3, jade.l());
+    cv.outline();
+    cv
+}
+
 fn tzitzi_canvas(i: usize) -> Canvas {
     let pl = pal();
     let mut cv = Canvas::new(48, 46);
@@ -1793,6 +1843,7 @@ pub struct Bank {
     pub god_icons: Vec<Spr>,
     pub codex: Spr,
     pub bat: Vec<Spr>,
+    pub xolotl: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
     pub altar: Spr,
@@ -1867,6 +1918,7 @@ impl Bank {
             god_icons: (0..5).map(|i| Spr::new(&god_icon(i), 14.0, 14.0)).collect(),
             codex: Spr::new(&codex_canvas(), 12.0, 11.0),
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
+            xolotl: (0..7).map(|i| Spr::new(&xolotl_canvas(i), 16.0, 22.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,
             altar: Spr::new(&altar_canvas(), 20.0, 38.0),

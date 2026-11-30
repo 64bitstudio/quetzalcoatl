@@ -76,9 +76,9 @@ impl Game {
         if ((self.time * 2.0) as i32) % 2 == 0 {
             font::draw_centered("PRESIONA ENTER", 224.0, 116.0, 1.0, WHITE);
         }
-        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L  Menú: Tab", VW / 2.0, 155.0, 1.0, hex(0xcccccc));
-        font::draw_centered("Abajo+Z: lanzar al aire / clavado   F: frenesí   Habilidades: X/K V/U B/I", VW / 2.0, 163.0, 1.0, hex(0xaaaaaa));
-        font::draw_centered("Silencio: M   Salir: Esc", VW / 2.0, 171.0, 1.0, hex(0x888888));
+        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L", VW / 2.0, 155.0, 1.0, hex(0xcccccc));
+        font::draw_centered("Abajo+Z: lanzar/clavado  F: frenesí  Q: Xólotl  Poderes: X/K V/U B/I", VW / 2.0, 163.0, 1.0, hex(0xaaaaaa));
+        font::draw_centered("Menú: Tab   Silencio: M   Salir: Esc", VW / 2.0, 171.0, 1.0, hex(0x888888));
         self.draw_save_msg();
     }
 
@@ -93,6 +93,12 @@ impl Game {
         bar(5.0, 13.5, 58.0, 3.0, p.energy / 100.0, hex(0xffb020));
         font::draw_s("TONALLI", 67.0, 12.5, 1.0, hex(0xffd23f));
         font::draw_s(&format!("HUESOS {}", self.run.bones), 4.0, 19.5, 1.0, hex(0xe8e2cc));
+        if self.xolotl_active() {
+            // Xólotl: reviviciones que le quedan en este nivel
+            let c = if self.xolotl.revives_left > 0 { hex(0xc8a070) } else { hex(0x555555) };
+            self.bank.xolotl[6].draw(48.0, 25.0, false, 0.25, if self.xolotl.revives_left > 0 { WHITE } else { Color::new(0.4, 0.4, 0.4, 0.8) }, false);
+            font::draw_s(&format!("x{}", self.xolotl.revives_left), 53.0, 19.5, 1.0, c);
+        }
         if st.shield && p.shield_t <= 0.0 {
             font::draw_s("ESCUDO", 67.0, 19.5, 1.0, hex(0x3ec9a0));
         }

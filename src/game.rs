@@ -34,6 +34,7 @@ pub mod auto {
     pub const DASH: u32 = 32;
     pub const FRENZY: u32 = 64;
     pub const ENTER: u32 = 128;
+    pub const XOLOTL: u32 = 256;
     thread_local! {
         pub static DOWN_MASK: Cell<u32> = const { Cell::new(0) };
         pub static PRESS_MASK: Cell<u32> = const { Cell::new(0) };
@@ -539,6 +540,7 @@ pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    pub xolotl: crate::xolotl::Xolotl,
     pub refuge: crate::refuge::RefugeUi,
     /// Fila elegida en el selector de atavíos de Tamoanchan.
     pub outfit_sel: usize,
@@ -649,6 +651,7 @@ impl Game {
             signs: Vec::new(),
             outfit_sel: 0,
             refuge: crate::refuge::RefugeUi::default(),
+            xolotl: crate::xolotl::Xolotl::default(),
             build: Build::default(),
             codices: crate::codex::Codices::default(),
             choice: None,

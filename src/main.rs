@@ -27,6 +27,7 @@ mod sprites;
 mod tests;
 mod ui;
 mod village;
+mod xolotl;
 
 use macroquad::prelude::*;
 
@@ -48,7 +49,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, xolotl, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let place = |g: &mut Game, tx: f32, ty: f32| {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
@@ -60,6 +61,12 @@ fn setup_scene(g: &mut Game, scene: &str) {
         "title" => {}
         "refugio" => g.scene = Scene::Tamoanchan,
         "prologo" => g.go(flow::Event::Prologo),
+        "xolotl" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            g.xolotl.pos = g.player.pos + macroquad::prelude::vec2(16.0, 11.0);
+            g.xolotl.bite_t = 0.2;
+        }
         "aldea" | "habitantes" | "hablar" => {
             g.scene = Scene::Tamoanchan;
             g.save.huesos = 180;
@@ -232,8 +239,8 @@ async fn main() {
                 get_screen_data().export_png(path);
                 g.persist();
                 eprintln!(
-                    "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
-                    g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
+                    "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={} xolotl_revivio={}",
+                    g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave, g.xolotl.revived
                 );
                 break;
             }

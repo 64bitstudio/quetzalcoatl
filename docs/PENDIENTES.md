@@ -36,4 +36,4 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Jefe:** Tezcatlipoca se ve algo delgado frente al personaje; opción de hacerlo más grande y con más animación (entra en ticket 010).
 - **Fuente:** la fuente pixel 3×5 se ve gruesa; opción de una 5×7 más fina (podría entrar en ticket 012).
 - **Audio:** carga sin errores pero nunca se escuchó en una sesión de prueba.
-- **Título:** la primera línea de controles se sale de la pantalla por ambos lados (detectado en el ticket 002; viene del ticket del combate frenético). Arreglo trivial: partirla en dos líneas.
+- ~~**Título:** la primera línea de controles se salía de la pantalla.~~ Resuelto en el 008 (tres líneas, con Q: Xólotl).

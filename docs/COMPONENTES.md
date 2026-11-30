@@ -11,6 +11,8 @@
 | Puertas | `render.rs::draw_doors` | Arco con cabezas de serpiente; encima, ícono y nombre de la recompensa (o "Nivel N"); "Arriba / E: entrar" al pararse frente a una abierta |
 | Elección de bendición/pacto | `choice.rs::draw_choice` | 3 cartas (2 en pactos + "Rechazar") con ícono del dios, rareza, descripción y maldición |
 | HUD del descenso | `ui.rs::draw_hud` | "NIVEL n - SALA r/total" y huesos de la partida, arriba al centro |
+| HUD: Xólotl | `ui.rs::draw_hud` | Silueta de xolo y reviviciones que le quedan en el nivel (gris si ya no) |
+| Xólotl en el mundo | `xolotl.rs::draw_xolotl` | Xoloitzcuintle gris con collar de jade (correr, saltar, morder, quieto) detrás del jugador; círculo ámbar sobre el enemigo marcado |
 | HUD: bendiciones y Códices | `ui.rs::draw_hud` | Gemas del color de cada dios, marcas de amate por Códice y maldiciones activas en morado |
 | Aviso de guardado | `ui.rs::draw_save_msg` | En título y Tamoanchan si el guardado estaba dañado (se respaldó) o no se pudo escribir |
 | Resumen | `ui.rs::draw_resumen` | Al morir o ganar: burla de Mictlantecuhtli, lugar alcanzado, huesos rescatados/conservados, tiempo, bajas, combo, bendiciones/Códices, semilla |
