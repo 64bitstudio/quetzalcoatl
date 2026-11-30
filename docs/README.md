@@ -44,3 +44,8 @@ Escenas: `title`, `refugio`, `diario`, `xolotl`, `jefe6`, `nivel1`…`nivel9`, `
 `QZ_SEED=<n>` fija la semilla de la partida (reproducir una corrida exacta) y `QZ_SPEED=<n>` corre n actualizaciones por
 cuadro dibujado (pruebas largas más rápidas). Ejemplo: `QZ_SEED=33 QZ_SPEED=16 QZ_GOD=1 QZ_AUTO=1 QZ_SCENE=jefe9 QZ_FRAMES=30000 QZ_SHOT=shots/v.png cargo run`.
 `QZ_AUTO=1` también confirma pantallas fuera de la partida, así que recorre el ciclo completo Partida → Resumen → Tamoanchan → Partida.
+Con `QZ_SEED` fijo, el azar del combate también queda fijo. Con `QZ_SPEED>1` (paso fijo de 1/60 s), la misma corrida se repite exacta; con `QZ_SPEED=1` el paso depende del tiempo real de cada cuadro y puede variar.
+`QZ_RUNLOG=1` imprime una línea `[partida]` al terminar cada partida (victoria, nivel, tiempo de juego, bajas, combo, huesos, Sol y reviviciones de Xólotl).
+Sirve para medir la duración de las partidas (ticket 013).
+Con `QZ_AUTO=1` hay además un vigilante: si el piloto pasa 14 400 actualizaciones (unos 4 min a 60 por segundo, contando las elecciones de puerta y bendición) en la misma sala de la misma partida, imprime `TRABA` y la lista de enemigos vivos, guarda la captura si hay `QZ_SHOT` y termina con código de salida 2.
+Ejemplo de medición: `QZ_SCENE=refugio QZ_RUNLOG=1 QZ_GOD=1 QZ_AUTO=1 QZ_SEED=21 QZ_SPEED=16 QZ_FRAMES=300000 QZ_SHOT=shots/m.png QZ_SAVE=/tmp/qz.json cargo run`.
