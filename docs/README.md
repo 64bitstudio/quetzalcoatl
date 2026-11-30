@@ -33,4 +33,6 @@ QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run          # captura tras 90 frames
 QZ_AUTO=1 QZ_SCENE=ambush QZ_FRAMES=2400 QZ_SHOT=shots/a.png cargo run   # pelea sola e imprime un resumen
 ```
 
-Escenas: `title`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
+Escenas: `title`, `refugio`, `resumen`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
+
+`QZ_AUTO=1` también confirma pantallas fuera de la partida, así que recorre el ciclo completo Partida → Resumen → Tamoanchan → Partida.

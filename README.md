@@ -70,7 +70,9 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 | Archivo | Contenido |
 |---|---|
 | `src/main.rs` | Ventana, bucle principal y escenas de depuración |
-| `src/game.rs` | Estado, física, IA del jefe, objetos, cámara y render del mundo |
+| `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
+| `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
+| `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
 | `src/ui.rs` | HUD, menú de árbol/equipo, título, muerte y victoria |
 | `src/canvas.rs` | Rasterizador de pixel art: volúmenes sombreados, rampas de color, dithering, contornos |
@@ -90,6 +92,6 @@ cargo test                                            # reglas del nivel, stats 
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `resumen`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

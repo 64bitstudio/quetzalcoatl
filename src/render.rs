@@ -1,0 +1,481 @@
+//! Dibujo del mundo: fondos por capas, tiles, decoración, objetos, enemigos, jugador, proyectiles y partículas.
+
+use macroquad::prelude::*;
+use macroquad::rand::gen_range;
+
+use crate::art::{self, hex, px_rect, with_alpha, RH, RW, VH, VW};
+use crate::font;
+use crate::flow::Scene;
+use crate::game::*;
+use crate::items::*;
+use crate::level::{PLAT, SOLID, SPIKE, TS};
+use crate::scenery;
+
+impl Game {
+    pub(crate) fn draw(&mut self) {
+        self.bank.player.ensure(&self.equip);
+        let mut screen_cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        screen_cam.render_target = Some(self.rt.clone());
+        set_camera(&screen_cam);
+        clear_background(BLACK);
+        if self.scene == Scene::Titulo {
+            self.draw_title();
+        } else if self.scene == Scene::Tamoanchan {
+            self.draw_tamoanchan();
+        } else if self.scene == Scene::Resumen {
+            self.draw_resumen();
+        } else {
+            self.draw_bg();
+            let sx = if self.shake > 0.0 { gen_range(-self.shake, self.shake) } else { 0.0 };
+            let sy = if self.shake > 0.0 { gen_range(-self.shake, self.shake) } else { 0.0 };
+            let cx = ((self.cam.x + sx) * 2.0).round() / 2.0;
+            let cy = ((self.cam.y + sy) * 2.0).round() / 2.0;
+            let mut wc = Camera2D::from_display_rect(Rect::new(cx, cy, VW, VH));
+            wc.render_target = Some(self.rt.clone());
+            set_camera(&wc);
+            self.draw_world(cx, cy);
+            set_camera(&screen_cam);
+            self.draw_hud();
+            match self.state {
+                State::Menu => self.draw_menu(),
+                State::Dead => self.draw_dead(),
+                State::Playing => {}
+            }
+        }
+        set_default_camera();
+        clear_background(BLACK);
+        let fit = (screen_width() / RW as f32).min(screen_height() / RH as f32);
+        let s = if fit >= 1.0 { fit.floor() } else { fit };
+        let (w, h) = (RW as f32 * s, RH as f32 * s);
+        let ox = ((screen_width() - w) / 2.0).floor();
+        let oy = ((screen_height() - h) / 2.0).floor();
+        draw_texture_ex(&self.rt.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), flip_y: true, ..Default::default() });
+    }
+
+    /// Elementos animados del cielo (se dibujan entre el cielo y las demás capas).
+    pub(crate) fn draw_sky_fx(&self, zone: usize, alpha: f32) {
+        match zone {
+            2 => {
+                for i in 0..18 {
+                    let fx = ((art::hash(i, 7) % 400) as f32 - self.cam.x * 0.3 + self.time * 4.0).rem_euclid(360.0) - 20.0;
+                    let fy = 30.0 + (art::hash(i, 8) % 110) as f32 + (self.time * 1.3 + i as f32).sin() * 6.0;
+                    draw_circle(fx, fy, 2.5, with_alpha(hex(0x5affc8), alpha * 0.18));
+                    px_rect(fx - 0.5, fy - 0.5, 1.0, 1.0, with_alpha(hex(0xc8fff0), alpha * 0.9));
+                }
+            }
+            3 => {
+                let c = vec2(160.0, 52.0);
+                draw_circle(c.x, c.y, 30.0, with_alpha(hex(0xff8a30), alpha * 0.15));
+                draw_circle(c.x, c.y, 26.0, with_alpha(hex(0xffd080), alpha));
+                draw_circle(c.x, c.y, 24.0, with_alpha(hex(0x050204), alpha));
+                for k in 0..14 {
+                    let ang = self.time * 0.25 + k as f32 * 0.449;
+                    let r = 27.5 + (self.time * 2.0 + k as f32).sin() * 1.5;
+                    px_rect(c.x + ang.cos() * r, c.y + ang.sin() * r, 1.0, 1.0, with_alpha(hex(0xfff0c0), alpha * 0.8));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn draw_bg(&self) {
+        let center = self.cam.x + VW / 2.0;
+        let z = self.level.zone_at_tile((center / TS) as i32);
+        self.draw_zone_bg(z, 1.0);
+        if z + 1 < 4 {
+            let b = self.level.zone_starts[z + 1] as f32 * TS;
+            let fade = 200.0;
+            if center > b - fade {
+                let a = ((center - (b - fade)) / fade).clamp(0.0, 1.0);
+                self.draw_zone_bg(z + 1, a);
+            }
+        }
+    }
+
+    pub(crate) fn draw_zone_bg(&self, z: usize, alpha: f32) {
+        let layers = &self.scenery.bg[z];
+        let tint = Color::new(1.0, 1.0, 1.0, alpha);
+        for (i, l) in layers.iter().enumerate() {
+            let off = self.cam.x * l.factor + self.time * l.drift;
+            if l.factor == 0.0 && l.drift == 0.0 {
+                draw_texture_ex(&l.tex, 0.0, l.y, tint, DrawTextureParams { dest_size: Some(vec2(l.w, l.h)), ..Default::default() });
+            } else {
+                let mut x = (-(off.rem_euclid(l.w)) * 2.0).round() / 2.0;
+                while x < VW {
+                    draw_texture_ex(&l.tex, x, l.y, tint, DrawTextureParams { dest_size: Some(vec2(l.w, l.h)), ..Default::default() });
+                    x += l.w;
+                }
+            }
+            if i == 0 {
+                self.draw_sky_fx(z, alpha);
+            }
+        }
+    }
+
+    pub(crate) fn draw_world(&self, cx: f32, cy: f32) {
+        let tx0 = (cx / TS).floor() as i32 - 1;
+        let tx1 = tx0 + (VW / TS) as i32 + 3;
+        let ty0 = (cy / TS).floor() as i32 - 1;
+        let ty1 = ty0 + (VH / TS) as i32 + 3;
+        let mut decos = Vec::new();
+        for ty in ty0..ty1 {
+            for tx in tx0..tx1 {
+                if tx < 0 || tx >= self.level.w as i32 || ty < 0 || ty >= self.level.h as i32 {
+                    continue;
+                }
+                let zone = self.level.zone_at_tile(tx);
+                let t = self.level.get(tx, ty);
+                let (x, y) = (tx as f32 * TS, ty as f32 * TS);
+                match t {
+                    SOLID => {
+                        let top = self.level.get(tx, ty - 1) != SOLID;
+                        let set = if top { &self.scenery.top[zone] } else { &self.scenery.fill[zone] };
+                        // la variante 2 de relleno es un bloque especial (glifo, cráneo): que sea rara
+                        let v = if top { scenery::variant(tx, ty, 3) } else if scenery::variant(tx, ty, 9) == 0 { 2 } else { scenery::variant(tx, ty, 2) };
+                        set[v].draw(x, y, false, 0.5, WHITE, false);
+                        // sombra en los costados expuestos para dar volumen
+                        if self.level.get(tx - 1, ty) != SOLID {
+                            px_rect(x, y, 1.0, TS, Color::new(0.0, 0.0, 0.05, 0.35));
+                        }
+                        if self.level.get(tx + 1, ty) != SOLID {
+                            px_rect(x + TS - 1.5, y, 1.5, TS, Color::new(0.0, 0.0, 0.05, 0.45));
+                        }
+                        if top && self.level.get(tx, ty - 1) != PLAT {
+                            let h = art::hash(tx as i64, ty as i64 * 7 + 3);
+                            let chance = [45, 22, 38, 18][zone];
+                            if (h % 100) < chance {
+                                let d = &self.scenery.deco[zone];
+                                decos.push((zone, (h / 100) as usize % d.len(), x + TS / 2.0, y, (h / 7).is_multiple_of(2)));
+                            }
+                        }
+                    }
+                    PLAT => self.scenery.plat[zone].draw(x, y, false, 0.5, WHITE, false),
+                    SPIKE => self.scenery.spike.draw(x, y, false, 0.5, WHITE, false),
+                    _ => {}
+                }
+            }
+        }
+        if let Some((l, r)) = self.ambush_bounds() {
+            for wx in [l, r - TS] {
+                for k in 0..12 {
+                    let y = k as f32 * TS + ((self.time * 6.0 + k as f32).sin()) * 2.0;
+                    draw_rectangle(wx, y, TS, TS, with_alpha(hex(0x8a2ab8), 0.25));
+                    px_rect(wx + 7.5 + (self.time * 9.0 + k as f32).sin() * 4.0, y, 1.0, TS, with_alpha(hex(0xd08aff), 0.6));
+                }
+            }
+        }
+        for (zone, i, x, y, flip) in decos {
+            self.scenery.deco[zone][i].draw(x, y, flip, 0.5, WHITE, false);
+            if zone == 1 && i == 1 {
+                self.draw_flame(vec2(x, y - 9.0), 1.0);
+            }
+            if zone == 2 && i == 2 {
+                for dx in [-5.5, -3.0, -0.5, 1.5] {
+                    let fl = if (self.time * 9.0 + dx).sin() > 0.0 { 0.5 } else { 0.0 };
+                    px_rect(x + dx + fl, y - 8.0 + dx.abs() * 0.2, 0.5, 1.5, hex(0xffb020));
+                }
+            }
+        }
+        // altares
+        for a in &self.altars {
+            if a.lit {
+                draw_circle(a.pos.x, a.pos.y - 12.0, 14.0 + (self.time * 6.0).sin(), with_alpha(hex(0xff9a30), 0.12));
+            }
+            self.bank.altar.draw(a.pos.x, a.pos.y, false, 0.5, WHITE, false);
+        }
+        // cofres
+        for ch in &self.chests {
+            let s = if ch.opened { &self.bank.chest_open } else { &self.bank.chest };
+            s.draw(ch.pos.x, ch.pos.y, false, 0.5, WHITE, false);
+            if !ch.opened && (self.time * 3.0).sin() > 0.7 {
+                px_rect(ch.pos.x - 3.0, ch.pos.y - 9.0, 1.0, 1.0, WHITE);
+                px_rect(ch.pos.x - 3.5, ch.pos.y - 8.5, 2.0, 0.5, WHITE);
+            }
+        }
+        // objetos
+        for pk in &self.pickups {
+            let (x, y) = (pk.pos.x, pk.pos.y);
+            match pk.kind {
+                PickK::Item(slot, set) => {
+                    draw_circle(x, y, 9.0 + (self.time * 4.0).sin(), with_alpha(set.color(), 0.2));
+                    draw_circle(x, y, 6.0, with_alpha(set.color(), 0.2));
+                    self.bank.icon(slot, set).draw(x, y, false, 0.5, WHITE, false);
+                }
+                PickK::Feather => {
+                    draw_circle(x, y, 7.0 + (self.time * 4.0).sin(), with_alpha(hex(0x3fd68a), 0.2));
+                    self.bank.feather.draw(x, y, false, 0.5, WHITE, false);
+                }
+                PickK::Cacao => self.bank.cacao.draw(x, y, false, 0.5, WHITE, false),
+            }
+        }
+        for e in &self.enemies {
+            if e.dead || e.pos.x + 60.0 < cx || e.pos.x - 60.0 > cx + VW {
+                continue;
+            }
+            self.draw_enemy(e);
+        }
+        if self.state != State::Dead {
+            self.draw_player_world();
+        }
+        for pr in &self.projs {
+            let (x, y) = (pr.pos.x, pr.pos.y);
+            let flip = pr.vel.x < 0.0;
+            match pr.kind {
+                PK::Wind => {
+                    let sc = 0.5 * (pr.r / 5.0).max(1.0);
+                    self.bank.wind.draw(x, y, flip, sc, with_alpha(WHITE, 0.95), false);
+                }
+                PK::Fire => {
+                    draw_circle(x, y, 6.0, with_alpha(hex(0xff6a10), 0.25));
+                    self.bank.fire_head.draw(x, y, flip, 0.5, WHITE, false);
+                }
+                PK::Rain => {
+                    draw_circle(x, y, 7.0, with_alpha(hex(0xff6a10), 0.3));
+                    self.bank.meteor.draw(x, y, false, 0.5, WHITE, false);
+                }
+                PK::Skull => {
+                    draw_circle(x, y, 6.5, with_alpha(hex(0x8a3ab8), 0.35));
+                    self.bank.skull.draw(x, y, flip, 0.5, WHITE, false);
+                }
+                PK::Shard => self.bank.shard.draw_rot(x, y, pr.vel.y.atan2(pr.vel.x), 0.5, WHITE),
+                PK::Arrow => self.bank.arrow.draw_rot(x, y, pr.vel.y.atan2(pr.vel.x), 0.5, WHITE),
+                PK::Wave => {
+                    for k in 0..4 {
+                        let h = 4.0 + ((pr.t * 20.0 + k as f32).sin().abs()) * 7.0;
+                        let c = if pr.friendly { if k % 2 == 1 { hex(0xe0c890) } else { hex(0x8a6a48) } } else if k % 2 == 1 { hex(0x5a5078) } else { hex(0x1a1626) };
+                        px_rect(x - 3.0 + k as f32 * 1.5, y + 6.0 - h, 1.5, h, c);
+                    }
+                }
+            }
+        }
+        for p in &self.parts {
+            let a = (p.life / p.max).clamp(0.0, 1.0);
+            px_rect(p.pos.x, p.pos.y, p.size * 0.75, p.size * 0.75, with_alpha(p.color, a.sqrt()));
+        }
+        for t in &self.texts {
+            font::draw_centered(&t.text, t.pos.x, t.pos.y, 1.0, with_alpha(t.color, (t.t / 0.4).min(1.0)));
+        }
+    }
+
+    pub(crate) fn draw_flame(&self, p: Vec2, s: f32) {
+        draw_circle(p.x, p.y, 7.0 * s, with_alpha(hex(0xff8a30), 0.15));
+        for k in 0..5 {
+            let f = k as f32;
+            let h = (3.0 + ((self.time * 11.0 + f * 1.7).sin() + 1.0) * 1.8) * s;
+            let x = p.x - 2.0 * s + f * s;
+            let c = [hex(0xff3a10), hex(0xff6a10), hex(0xffb020), hex(0xff6a10), hex(0xff3a10)][k];
+            px_rect(x, p.y - h, s.max(0.5), h, c);
+            px_rect(x, p.y - h * 0.5, s.max(0.5), h * 0.5, hex(0xfff0a0));
+        }
+    }
+
+    pub(crate) fn draw_enemy(&self, e: &Enemy) {
+        let foot = vec2(e.pos.x + e.size.x / 2.0, e.pos.y + e.size.y);
+        let c = e.center();
+        if e.spawn_t > 0.0 {
+            // portal de aparición
+            let r = 4.0 + (0.6 - e.spawn_t.min(0.6)) * 18.0;
+            draw_circle(c.x, c.y, r, with_alpha(hex(0x5a1a7a), 0.5));
+            draw_circle_lines(c.x, c.y, r, 0.5, hex(0xd08aff));
+            return;
+        }
+        let tele = e.state == 1 && e.kind != EK::Boss;
+        let blink = ((self.time * 18.0) as i32) % 2 == 0;
+        let flash = e.flash > 0.0 || (tele && blink && e.timer < 0.25);
+        let tint = if e.burn > 0.0 { Color::new(1.0, 0.72, 0.55, 1.0) } else if tele { Color::new(1.0, 0.8, 0.75, 1.0) } else { WHITE };
+        let flip = e.facing < 0.0;
+        let walk = ((e.t * 8.0) as usize) % 4;
+        let b = &self.bank;
+        match e.kind {
+            EK::Skeleton => {
+                let s = match e.state {
+                    1 => &b.skel_windup,
+                    2 => &b.skel_strike,
+                    _ => &b.skeleton[if e.vel.x.abs() > 5.0 { walk } else { 0 }],
+                };
+                s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, flash);
+            }
+            EK::Shield => {
+                let s = if e.shield_hp > 0 {
+                    match e.state {
+                        1 => &b.shield_windup,
+                        2 => &b.shield_bash,
+                        _ => &b.shield[if e.vel.x.abs() > 5.0 { walk } else { 0 }],
+                    }
+                } else {
+                    match e.state {
+                        1 => &b.skel_windup,
+                        2 => &b.skel_strike,
+                        _ => &b.skeleton[if e.vel.x.abs() > 5.0 { walk } else { 0 }],
+                    }
+                };
+                s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, flash);
+            }
+            EK::Archer => {
+                if e.state == 1 {
+                    // línea de mira punteada
+                    let a = c - vec2(0.0, 3.0);
+                    let d = (self.player.center() - a).normalize_or_zero();
+                    for k in 0..12 {
+                        if (k + (self.time * 20.0) as i32) % 3 != 0 {
+                            let q = a + d * (8.0 + k as f32 * 7.0);
+                            px_rect(q.x, q.y, 1.0, 1.0, with_alpha(hex(0xff4040), 0.6));
+                        }
+                    }
+                }
+                let s = if e.state == 1 { &b.archer_draw } else { &b.archer[if e.vel.x.abs() > 5.0 { walk } else { 0 }] };
+                s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, flash);
+            }
+            EK::Jaguar | EK::Eagle => {
+                let set = if e.kind == EK::Jaguar { &b.jaguar } else { &b.eagle };
+                let s = if e.stun > 0.0 {
+                    &set.hurt
+                } else {
+                    match e.state {
+                        1 => &set.windup,
+                        2 => &set.strike,
+                        _ => {
+                            if e.kind == EK::Eagle {
+                                &set.run[((e.t * 6.0) as usize) % 4]
+                            } else if e.vel.x.abs() > 5.0 {
+                                &set.run[((e.t * 10.0) as usize) % 4]
+                            } else {
+                                &set.run[0]
+                            }
+                        }
+                    }
+                };
+                s.draw(foot.x, foot.y + 0.5, flip, 0.5, tint, flash);
+            }
+            EK::Bat => {
+                let f = if e.state == 0 { 1 } else { ((e.t * if e.state == 1 { 24.0 } else { 12.0 }) as usize) % 4 };
+                b.bat[f].draw(c.x, c.y, flip, 0.5, tint, flash);
+            }
+            EK::Tzitzimitl => {
+                let glow = if tele { 0.3 } else { 0.12 };
+                draw_circle(c.x, c.y, 14.0, with_alpha(hex(0x8a3ab8), glow + (e.t * 3.0).sin() * 0.04));
+                b.tzitzi[((e.t * 5.0) as usize) % 4].draw(foot.x, foot.y + 4.0, flip, 0.5, tint, flash);
+            }
+            EK::Boss => {
+                let bt = matches!(e.state, 1..=4) && ((e.t * 16.0) as i32) % 2 == 0;
+                let s = match e.state {
+                    1 | 11 => &b.boss.leap,
+                    2 | 4 => &b.boss.windup,
+                    3 => &b.boss.summon,
+                    41 => &b.boss.charge[((e.t * 10.0) as usize) % 2],
+                    _ => &b.boss.idle[((e.t * 2.0) as usize) % 2],
+                };
+                s.draw(foot.x, foot.y + 1.0, flip, 0.5, if bt { Color::new(1.0, 0.85, 0.85, 1.0) } else { tint }, e.flash > 0.0 || (bt && ((e.t * 32.0) as i32) % 4 == 0));
+            }
+        }
+        // aviso de ataque
+        if tele {
+            let y = e.pos.y - 12.0 - if e.kind == EK::Jaguar || e.kind == EK::Eagle { 8.0 } else { 0.0 };
+            let col = if blink { hex(0xffe040) } else { hex(0xff4040) };
+            font::draw_centered("!", c.x, y, 2.0, col);
+        }
+        // aturdido en el aire: estrellitas
+        if e.stun > 0.3 && !e.on_ground && e.kind != EK::Boss {
+            for k in 0..3 {
+                let a = self.time * 8.0 + k as f32 * 2.1;
+                px_rect(c.x + a.cos() * 6.0, e.pos.y - 4.0 + a.sin() * 2.0, 1.0, 1.0, hex(0xfff08a));
+            }
+        }
+        if e.kind != EK::Boss && e.hp < e.max_hp {
+            let w = e.size.x.max(10.0);
+            px_rect(e.pos.x - 0.5, e.pos.y - 5.5, w + 1.0, 2.5, hex(0x140810));
+            px_rect(e.pos.x, e.pos.y - 5.0, w * e.hp.max(0) as f32 / e.max_hp as f32, 1.5, hex(0xd8343a));
+        }
+        if e.kind == EK::Shield && e.shield_hp > 0 {
+            for k in 0..e.shield_hp {
+                px_rect(e.pos.x + k as f32 * 2.0, e.pos.y - 8.0, 1.5, 1.5, hex(0xd8a030));
+            }
+        }
+    }
+
+    pub(crate) fn draw_player_world(&self) {
+        let p = &self.player;
+        let st = self.stats();
+        if p.invuln > 0.0 && p.dash_t <= 0.0 && ((self.time * 20.0) as i32) % 2 == 0 && p.hurt_flash <= 0.0 {
+            return;
+        }
+        let Some(set) = self.bank.player.get(&self.equip) else { return };
+        let prog = if p.attack_dur > 0.0 { (1.0 - p.attack_t / p.attack_dur).clamp(0.0, 0.999) } else { 1.0 };
+        let f3 = (prog * 3.0) as usize;
+        let f2 = if prog < 0.35 { 0 } else { 1 };
+        let spr = if p.dash_t > 0.0 {
+            &set.dodge
+        } else if p.hurt_flash > 0.0 || (p.invuln > 0.75 && p.dash_t <= 0.0) {
+            &set.hurt
+        } else if p.mv == Move::Slam {
+            &set.slam
+        } else if p.attack_t > 0.0 {
+            match p.mv {
+                Move::G2 => &set.combo2[f3],
+                Move::G3 => &set.combo3[f3],
+                Move::Launch => &set.launch[f2],
+                Move::Air => &set.air[f2],
+                _ => &set.attack[f3],
+            }
+        } else if p.gliding {
+            &set.glide
+        } else if !p.on_ground {
+            if p.vel.y < 0.0 {
+                &set.jump
+            } else {
+                &set.fall
+            }
+        } else if p.vel.x.abs() > 10.0 {
+            &set.run[((p.anim * 9.0) as usize) % 6]
+        } else {
+            &set.idle[((self.time * 3.0) as usize) % 4]
+        };
+        let foot = vec2(p.pos.x + PW / 2.0, p.pos.y + PH);
+        let flip = p.facing < 0.0;
+        let c = p.center();
+        if p.dash_t > 0.0 {
+            for k in 1..4 {
+                spr.draw(foot.x - p.facing * k as f32 * 7.0, foot.y, flip, 0.5, with_alpha(hex(0xbfe4ff), 0.35 - k as f32 * 0.08), true);
+            }
+        }
+        if p.frenzy_t > 0.0 {
+            draw_circle(c.x, c.y, 16.0 + (self.time * 10.0).sin(), with_alpha(hex(0xffd23f), 0.12));
+            for k in 1..3 {
+                spr.draw(foot.x - p.vel.x * 0.02 * k as f32, foot.y - p.vel.y * 0.015 * k as f32, flip, 0.5, with_alpha(hex(0xffd23f), 0.3 - k as f32 * 0.1), true);
+            }
+        }
+        if p.mv == Move::Slam {
+            for k in 1..4 {
+                spr.draw(foot.x, foot.y - k as f32 * 6.0, flip, 0.5, with_alpha(hex(0xfff2c0), 0.3 - k as f32 * 0.07), true);
+            }
+        }
+        spr.draw(foot.x, foot.y, flip, 0.5, WHITE, p.hurt_flash > 0.0);
+        if st.shield && p.shield_t <= 0.0 {
+            let r = 15.0 + (self.time * 4.0).sin() * 0.5;
+            draw_circle(c.x, c.y, r, with_alpha(hex(0x3ec9a0), 0.08));
+            draw_circle_lines(c.x, c.y, r, 0.5, with_alpha(hex(0x8fe0c4), 0.6 + (self.time * 4.0).sin() * 0.2));
+        }
+        let swinging = matches!(p.mv, Move::G1 | Move::G2 | Move::G3 | Move::Air | Move::Launch) && p.attack_t > 0.0 && (0.3..0.85).contains(&prog);
+        if swinging {
+            let col = if p.crit_next || p.frenzy_t > 0.0 {
+                hex(0xffd23f)
+            } else {
+                match self.equip.weapon {
+                    Set::Fuego => hex(0xffa040),
+                    Set::Viento => hex(0xdff4ff),
+                    Set::Jade => hex(0x8fe0c4),
+                    Set::Quetzal => hex(0xfff2c0),
+                }
+            };
+            let reach = st.melee_range / 20.0;
+            match p.mv {
+                Move::G3 => self.bank.slash.draw(c.x + p.facing * 2.0, c.y, flip, 0.5 * (reach + 0.5), with_alpha(col, 0.9), false),
+                Move::Launch => {
+                    let rot = -std::f32::consts::FRAC_PI_2;
+                    self.bank.slash.draw_rot(c.x + p.facing * 8.0, c.y + 4.0, rot, 0.5 * reach.max(0.8), with_alpha(col, 0.8));
+                }
+                _ => self.bank.slash.draw(c.x + p.facing * 2.0, c.y - 1.0, flip, 0.5 * reach.max(0.8), with_alpha(col, 0.75), false),
+            }
+        }
+    }
+}

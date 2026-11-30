@@ -5,7 +5,7 @@ use macroquad::prelude::*;
 use crate::art::{hex, px_rect, with_alpha, VH, VW};
 use crate::audio::Sfx;
 use crate::font;
-use crate::game::{confirm_pressed, xp_needed, Game, State, EK};
+use crate::game::{confirm_pressed, xp_needed, Game, State, EK, ZONE_NAMES};
 use crate::items::*;
 use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 use crate::skills::{branch_color, Skill, BRANCHES, SKILLS};
@@ -107,7 +107,7 @@ impl Game {
     }
 
     pub fn draw_title(&self) {
-        self.scene.draw_bg(0, self.time * 25.0, self.time, 1.0);
+        self.scenery.draw_bg(0, self.time * 25.0, self.time, 1.0);
         draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.02, 0.0, 0.06, 0.4));
         // serpiente emplumada ondulando sobre el título
         for k in 0..60 {
@@ -352,28 +352,60 @@ impl Game {
         font::draw_centered("Tu tonalli regresa al último altar...", VW / 2.0, 96.0, 1.0, with_alpha(hex(0xf0dcb0), a));
     }
 
-    pub fn draw_victory(&self) {
-        let a = (self.state_t / 1.0).min(1.0);
-        draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, 0.6 * a));
-        font::draw_centered("¡VICTORIA!", VW / 2.0, 30.0, 3.0, with_alpha(hex(0xffd23f), a));
-        font::draw_centered("Tezcatlipoca ha sido derrotado.", VW / 2.0, 56.0, 1.0, with_alpha(WHITE, a));
-        font::draw_centered("El fuego del Quinto Sol vuelve a brillar.", VW / 2.0, 65.0, 1.0, with_alpha(hex(0xf0dcb0), a));
-        let mins = (self.play_time / 60.0) as i32;
-        let secs = (self.play_time % 60.0) as i32;
-        let stats = [
-            format!("Tiempo: {mins}:{secs:02}"),
-            format!("Enemigos derrotados: {}", self.kills),
-            format!("Caídas: {}   Combo máximo: {}", self.deaths, self.best_combo),
-            format!("Habilidades: {}/12   Plumas: {}/4", self.skills.total(), self.feathers),
-        ];
-        for (i, s) in stats.iter().enumerate() {
-            font::draw_centered(s, VW / 2.0, 82.0 + i as f32 * 9.0, 1.0, with_alpha(hex(0xdddddd), a));
-        }
+    /// Tamoanchan provisional (ticket 001): el refugio entre partidas. La aldea real llega en el ticket 007.
+    pub fn draw_tamoanchan(&self) {
+        self.scenery.draw_bg(0, self.time * 6.0, self.time, 1.0);
+        draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.04, 0.02, 0.08, 0.45));
+        font::draw_centered("TAMOANCHAN", VW / 2.0 + 1.0, 17.0, 3.0, hex(0x6a3a0c));
+        font::draw_centered("TAMOANCHAN", VW / 2.0, 16.0, 3.0, hex(0xffd23f));
+        font::draw_centered("El refugio de los dioses", VW / 2.0, 38.0, 1.0, hex(0x9ff0c0));
         if let Some(set) = self.bank.player.get(&self.equip) {
-            set.idle[((self.time * 3.0) as usize) % 4].draw(VW / 2.0, 164.0, false, 1.0, WHITE, false);
+            set.idle[((self.time * 3.0) as usize) % 4].draw(78.0, 148.0, false, 1.5, WHITE, false);
         }
-        if self.state_t > 3.0 && ((self.time * 2.0) as i32) % 2 == 0 {
-            font::draw_centered("ENTER: VOLVER AL TÍTULO", VW / 2.0, 168.0, 1.0, WHITE);
+        panel(140.0, 54.0, 168.0, 74.0, hex(0xb07a1a));
+        let mut lines = font::wrap("Abajo espera el Mictlán y los huesos de la humanidad que guarda Mictlantecuhtli.", 38);
+        lines.push(String::new());
+        lines.push(format!("Descensos: {}", self.runs));
+        lines.extend(font::wrap("La aldea crecerá con los huesos que rescates.", 38));
+        for (i, l) in lines.iter().enumerate() {
+            font::draw_centered(l, 224.0, 60.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
+        }
+        if ((self.time * 2.0) as i32) % 2 == 0 {
+            font::draw_centered("ENTER: DESCENDER AL MICTLÁN", 224.0, 112.0, 1.0, WHITE);
+        }
+        font::draw_centered("Esc: volver al título   M: silencio", VW / 2.0, 168.0, 1.0, hex(0xaaaaaa));
+    }
+
+    /// Resumen al terminar una partida (por muerte o victoria).
+    pub fn draw_resumen(&self) {
+        self.scenery.draw_bg(3, 0.0, self.time, 1.0);
+        draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.02, 0.0, 0.04, 0.55));
+        let Some(r) = &self.summary else { return };
+        let (title, col, sub) = if r.victory {
+            ("¡VICTORIA!", hex(0xffd23f), "El fuego del Quinto Sol vuelve a brillar.")
+        } else {
+            ("HAS CAÍDO", hex(0xd8343a), "Tu tonalli regresa a Tamoanchan.")
+        };
+        font::draw_centered(title, VW / 2.0, 22.0, 3.0, col);
+        font::draw_centered(sub, VW / 2.0, 46.0, 1.0, hex(0xf0dcb0));
+        panel(70.0, 58.0, 180.0, 72.0, col);
+        let mins = (r.time / 60.0) as i32;
+        let secs = (r.time % 60.0) as i32;
+        let rows = [
+            ("Llegaste a", ZONE_NAMES[r.zone.min(ZONE_NAMES.len() - 1)].to_string()),
+            ("Tiempo", format!("{mins}:{secs:02}")),
+            ("Enemigos derrotados", format!("{}", r.kills)),
+            ("Combo máximo", format!("{}", r.best_combo)),
+            ("Nivel / habilidades", format!("{} / {}", r.level, r.skills)),
+            ("Semilla", format!("{:016X}", r.seed)),
+        ];
+        for (i, (k, v)) in rows.iter().enumerate() {
+            let y = 64.0 + i as f32 * 10.0;
+            font::draw(k, 78.0, y, 1.0, hex(0xaaaaaa));
+            font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE);
+        }
+        if self.state_t > 1.0 && ((self.time * 2.0) as i32) % 2 == 0 {
+            font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, 150.0, 1.0, WHITE);
         }
     }
 

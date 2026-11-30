@@ -1068,7 +1068,7 @@ impl Game {
             if was_burning && self.skills.has(Skill::Combustion) {
                 self.explosions.push((center, 4 + st.dmg));
             }
-            if gen_range(0, 100) < 10 {
+            if self.run.rng.chance(0.10) {
                 self.pickups.push(Pickup { kind: PickK::Cacao, pos: center, base_y: center.y, vy: -120.0, t: 0.0, taken: false });
             }
         } else {
@@ -1310,20 +1310,6 @@ impl Game {
             self.pickups.push(Pickup { kind: PickK::Cacao, pos: c + vec2(dx, -10.0), base_y: c.y, vy: -150.0, t: 0.0, taken: false });
         }
         self.burst(c, 40, hex(0xffd23f), 100.0, 0.9, 0.0);
-    }
-
-    /// Al morir dentro de una emboscada se reinicia (los muros se abren).
-    pub(crate) fn reset_ambush(&mut self) {
-        if self.amb_active.take().is_some() {
-            for i in self.amb_enemies.drain(..) {
-                if self.enemies[i].amb {
-                    self.enemies[i].dead = true;
-                }
-            }
-            for (x, y, t) in std::mem::take(&mut self.amb_backup) {
-                self.level.set(x, y, t);
-            }
-        }
     }
 
     pub fn ambush_bounds(&self) -> Option<(f32, f32)> {
