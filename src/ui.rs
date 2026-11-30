@@ -265,12 +265,12 @@ impl Game {
             ("HAS CAÍDO", hex(0xd8343a), "Tu tonalli regresa a Tamoanchan.")
         };
         font::draw_centered(title, VW / 2.0, 22.0, 3.0, col);
-        font::draw_centered(sub, VW / 2.0, 44.0, 1.0, hex(0xf0dcb0));
+        font::draw_centered(sub, VW / 2.0, 41.0, 1.0, hex(0xf0dcb0));
         if !r.victory {
             let t = format!("Mictlantecuhtli: \"{}\"", crate::dialogue::death_taunt(r.depth));
-            font::draw_centered(&t, VW / 2.0, 51.0, 1.0, hex(0xd08aff));
+            font::draw_centered(&t, VW / 2.0, 49.0, 1.0, hex(0xd08aff));
         }
-        panel(70.0, 56.0, 180.0, 90.0, col);
+        panel(VW / 2.0 - 90.0, 56.0, 180.0, 90.0, col);
         if let Some(line) = &r.daily_line {
             for (i, l) in font::wrap(line, 70).iter().enumerate() {
                 font::draw_centered(l, VW / 2.0, 140.0 + i as f32 * 7.0, 1.0, hex(0xffd23f));
@@ -291,7 +291,7 @@ impl Game {
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
             let y = 62.0 + i as f32 * 10.0;
-            font::draw(k, 78.0, y, 1.0, hex(0xaaaaaa));
+            font::draw(k, VW / 2.0 - 82.0, y, 1.0, hex(0xaaaaaa));
             // con numerales de códice, las cifras simples (bajas y combo) se escriben con glifos
             let glyph = match i {
                 3 => Some(r.kills),
@@ -299,8 +299,8 @@ impl Game {
                 _ => None,
             };
             match glyph {
-                Some(n) if self.save.opciones.numerales => crate::codice::draw_glyphs(n, 242.0 - crate::codice::glyphs_width(n), y - 1.0),
-                _ => font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE),
+                Some(n) if self.save.opciones.numerales => crate::codice::draw_glyphs(n, VW / 2.0 + 82.0 - crate::codice::glyphs_width(n), y - 1.0),
+                _ => font::draw(v, VW / 2.0 + 82.0 - font::text_width(v, 1.0), y, 1.0, WHITE),
             }
         }
         if self.state_t > 1.0 && ((self.time * 2.0) as i32) % 2 == 0 {

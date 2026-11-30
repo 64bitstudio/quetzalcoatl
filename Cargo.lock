@@ -406,6 +406,7 @@ name = "quetzalcoatl"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "fontdue",
  "macroquad",
  "serde",
  "serde_json",
