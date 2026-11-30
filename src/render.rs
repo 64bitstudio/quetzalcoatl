@@ -171,7 +171,46 @@ impl Game {
                     px_rect(x, y, 0.5, 0.5, Color::new(0.8, 0.85, 0.9, 0.35));
                 }
             }
+            7 => {
+                // brasas y ceniza roja
+                for i in 0..22 {
+                    let x0 = ((art::hash(i, 40) % 700) as f32 - cam_x * 0.8).rem_euclid(VW + 40.0) - 20.0;
+                    let life = (t * (0.15 + (art::hash(i, 41) % 10) as f32 / 70.0) + (art::hash(i, 42) % 100) as f32 / 100.0).fract();
+                    let x = x0 + (t * 2.0 + i as f32).sin() * 5.0 * life;
+                    let c = if i % 4 == 0 { hex(0xff3a2a) } else { hex(0xff8a2a) };
+                    px_rect(x, VH + 4.0 - life * VH * 0.9, 0.5, 0.5, with_alpha(c, 1.0 - life));
+                }
+            }
+            9 => {
+                // humo que sube sin salida y ceniza
+                for i in 0..9 {
+                    let life = (t * 0.05 + (art::hash(i, 43) % 100) as f32 / 100.0).fract();
+                    let x = ((art::hash(i, 44) % 600) as f32 - cam_x * 0.7).rem_euclid(VW + 60.0) - 30.0 + (t * 0.7 + i as f32).sin() * 8.0;
+                    let r = 6.0 + life * 16.0;
+                    draw_circle(x, VH - life * (VH + 30.0), r, Color::new(0.55, 0.62, 0.6, 0.07 * (1.0 - life)));
+                }
+                for i in 0..14 {
+                    let x = ((art::hash(i, 45) % 700) as f32 - cam_x * 0.9 + (t + i as f32).sin() * 4.0).rem_euclid(VW);
+                    let y = ((art::hash(i, 46) % (VH as u32)) as f32 + t * 6.0).rem_euclid(VH);
+                    px_rect(x, y, 0.5, 0.5, Color::new(0.75, 0.8, 0.75, 0.5));
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Partículas que brillan por sí mismas (se dibujan después de la luz): burbujas del nivel 8.
+    pub(crate) fn draw_glow_fx(&self, depth: u8, cam_x: f32) {
+        if depth != 8 {
+            return;
+        }
+        let t = self.time;
+        for i in 0..16 {
+            let life = (t * (0.1 + (art::hash(i, 47) % 10) as f32 / 80.0) + (art::hash(i, 48) % 100) as f32 / 100.0).fract();
+            let x = ((art::hash(i, 49) % 700) as f32 - cam_x * 0.85).rem_euclid(VW) + (t * 3.0 + i as f32).sin() * 2.0;
+            let y = VH + 4.0 - life * VH;
+            let a = (1.0 - life) * 0.55;
+            draw_circle_lines(x, y, 1.0 + (i % 3) as f32 * 0.5, 0.5, Color::new(0.4, 1.0, 0.9, a));
         }
     }
 
@@ -224,6 +263,9 @@ impl Game {
             self.light.render(vec2(cx, cy), crate::light::ambient(depth, dark));
             set_camera(&screen_cam);
             self.light.composite();
+            if self.scene == Scene::Partida {
+                self.draw_glow_fx(self.run.depth, cx);
+            }
             self.draw_hud();
             match self.state {
                 State::Menu => self.draw_menu(),
@@ -888,6 +930,10 @@ pub fn deco_light(zone: usize, i: usize) -> Option<(Color, f32, f32, f32)> {
         // nivel 5: braseros; nivel 6: antorchas de fuego frío
         (8, 2) => Some((Color::new(1.0, 0.55, 0.2, 1.0), 32.0, 0.42, -6.0)),
         (9, 2) => Some((Color::new(0.4, 0.8, 1.0, 1.0), 30.0, 0.4, -12.0)),
+        // nivel 7: corazones en ofrenda; nivel 8: hongos luminosos; nivel 9: braseros de fuego fantasma
+        (10, 1) | (10, 2) => Some((Color::new(1.0, 0.25, 0.2, 1.0), 24.0, 0.35, -5.0)),
+        (11, _) => Some((Color::new(0.3, 1.0, 0.9, 1.0), 26.0, 0.55, -6.0)),
+        (12, 0) => Some((Color::new(0.5, 1.0, 0.75, 1.0), 30.0, 0.45, -12.0)),
         _ => None,
     }
 }
@@ -909,6 +955,8 @@ mod scene_light_tests {
         assert!(deco_light(5, 2).is_some(), "lava del nivel 2");
         assert!((0..3).all(|i| deco_light(6, i).is_some()), "cristales del nivel 3");
         assert!(deco_light(8, 2).is_some() && deco_light(9, 2).is_some(), "braseros y antorchas de 5 y 6");
+        assert!((0..3).all(|i| deco_light(11, i).is_some()), "hongos del nivel 8: lo único que alumbra además del aura");
+        assert!(deco_light(10, 1).is_some() && deco_light(12, 0).is_some());
         assert!(deco_light(4, 0).is_none());
     }
 }

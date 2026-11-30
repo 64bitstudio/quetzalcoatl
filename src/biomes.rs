@@ -106,10 +106,10 @@ pub const BIOMES: [Biome; 9] = [
     Biome {
         name: "Donde se comen los corazones",
         sky: [(0.0, 0x080204), (0.4, 0x1e060c), (0.75, 0x3a0c18), (1.0, 0x5e1424)],
-        rock: [0x14060a, 0x280c14, 0x3e1420, 0x62202e],
+        rock: [0x12060c, 0x260c16, 0x3e1222, 0x60202e],
         top: [0x3a0c14, 0x6a1420, 0x9a2030, 0xd84a50],
-        accent: 0xff5a6a,
-        rock_style: Rock::Labrada,
+        accent: 0xff6a3a,
+        rock_style: Rock::Natural,
         plat: Plat::Hueso,
         deco_chance: 34,
     },
@@ -125,10 +125,10 @@ pub const BIOMES: [Biome; 9] = [
     },
     Biome {
         name: "Sin salida para el humo",
-        sky: [(0.0, 0x060606), (0.4, 0x141212), (0.75, 0x262020), (1.0, 0x3e3030)],
-        rock: [0x0c0a0a, 0x1a1616, 0x2c2626, 0x4a4040],
-        top: [0x2a2422, 0x4a4240, 0x6e6460, 0xb0a498],
-        accent: 0xff7a30,
+        sky: [(0.0, 0x040606), (0.4, 0x0e1614), (0.75, 0x1a2624), (1.0, 0x2c3a36)],
+        rock: [0x0e1210, 0x1c2220, 0x30383a, 0x4e5a58],
+        top: [0x2a302c, 0x4a524c, 0x707a72, 0xb0bab0],
+        accent: 0x8affc0,
         rock_style: Rock::Labrada,
         plat: Plat::Hueso,
         deco_chance: 30,
@@ -551,29 +551,7 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             mountain(&mut far, 100.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 411);
             mountain(&mut far, 540.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 412);
             // cascadas de lava entre los cerros (moodboard 1)
-            let lava = [0x6a1406, 0xc0400c, 0xff8a1a, 0xffe070];
-            for k in 0..4 {
-                let x0 = 60.0 + k as f32 * 160.0 + h01(k, 1, 414) * 40.0;
-                let wid = 5.0 + h01(k, 2, 414) * 6.0;
-                for y in 0..220 {
-                    let sway = (y as f32 / 18.0 + k as f32).sin() * 1.5;
-                    for dx in -(wid as i32) - 3..=(wid as i32) + 3 {
-                        let d = dx as f32 - sway;
-                        let x = (x0 + dx as f32) as i32;
-                        if d.abs() <= wid {
-                            let core = 1.0 - d.abs() / wid;
-                            let n = fbm(x as f32 / 3.0, y as f32 / 9.0 - k as f32, 415, 213) * 0.4;
-                            let i = ((core + n) * 2.2).clamp(0.0, 3.0) as usize;
-                            far.set(x, y, hex(lava[i]));
-                        } else if d.abs() <= wid + 3.0 {
-                            far.set(x, y, Color::new(1.0, 0.4, 0.1, 0.25));
-                        }
-                    }
-                }
-                // charco que brilla al pie
-                far.ellipse(x0, 214.0, wid * 3.0, 5.0, hex(lava[2]));
-                far.ellipse(x0, 214.0, wid * 1.6, 2.5, hex(lava[3]));
-            }
+            lava_falls(&mut far, 4, 414, 60.0);
             mountain(&mut near, 320.0, 40.0, 180.0, 200.0, hex(b.rock[2]), hex(b.rock[0]), None, 413);
         }
         2 => {
@@ -686,19 +664,10 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             }
         }
         6 => {
-            // tzompantlis y jaguares de piedra
+            // cueva de lava y sangre (moodboard 1): cascadas entre jaguares de piedra
+            lava_falls(&mut far, 5, 461, 30.0);
             for k in 0..4 {
                 let x = k as f32 * 160.0 + 20.0;
-                for px in [x, x + 100.0] {
-                    far.rect(px as i32, 70, 5, 150, far_dark);
-                }
-                for row in 0..4 {
-                    let y = 86.0 + row as f32 * 24.0;
-                    far.rect(x as i32, y as i32, 104, 3, far_dark);
-                    for s in 0..9 {
-                        far.ellipse(x + 8.0 + s as f32 * 11.0, y + 7.0, 4.0, 3.6, mix(hex(0x8a7a7a), far_dark, 0.5));
-                    }
-                }
                 // jaguar sentado
                 let jx = x + 130.0;
                 near.ellipse(jx, 170.0, 14.0, 24.0, hex(b.rock[1]));
@@ -721,8 +690,23 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             }
         }
         _ => {
-            // palacio de Mictlantecuhtli entre columnas de humo
+            // palacio de Mictlantecuhtli entre tzompantlis y columnas de humo (moodboard 4)
             let mid = mix(far_dark, far_lit, 0.4);
+            for x in [30.0, 450.0] {
+                for px in [x, x + 140.0] {
+                    far.rect(px as i32, 60, 6, 160, far_dark);
+                }
+                for row in 0..5 {
+                    let y = 74.0 + row as f32 * 26.0;
+                    far.rect(x as i32, y as i32, 146, 3, far_dark);
+                    for k in 0..12 {
+                        let sx = x + 9.0 + k as f32 * 11.5;
+                        far.ellipse(sx, y + 8.0, 4.2, 3.8, mix(hex(0xc8d0c0), far_dark, 0.45));
+                        far.set(sx as i32 - 1, (y + 8.0) as i32, hex(0x050806));
+                        far.set(sx as i32 + 1, (y + 8.0) as i32, hex(0x050806));
+                    }
+                }
+            }
             far.rect(220, 60, 200, 160, far_dark);
             far.rect(250, 30, 140, 30, far_dark);
             far.rect(300, 140, 40, 80, hex(0x020202));
@@ -746,6 +730,34 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
         layer(mid, 0.2, VH - 104.0, 0.0),
         layer(near, 0.3, VH - 100.0, if li == 3 { 30.0 } else { 0.0 }),
     ]
+}
+
+/// Cascadas de lava con su charco brillante (moodboard 1; niveles 2 y 7).
+fn lava_falls(cv: &mut Canvas, n: i32, seed: i32, x_start: f32) {
+    let lava = [0x6a1406, 0xc0400c, 0xff8a1a, 0xffe070];
+    let hgt = cv.h;
+    let step = 640.0 / n as f32;
+    for k in 0..n {
+        let x0 = x_start + k as f32 * step + h01(k, 1, seed) * 40.0;
+        let wid = 5.0 + h01(k, 2, seed) * 6.0;
+        for y in 0..hgt {
+            let sway = (y as f32 / 18.0 + k as f32).sin() * 1.5;
+            for dx in -(wid as i32) - 3..=(wid as i32) + 3 {
+                let d = dx as f32 - sway;
+                let x = (x0 + dx as f32) as i32;
+                if d.abs() <= wid {
+                    let core = 1.0 - d.abs() / wid;
+                    let nz = fbm(x as f32 / 3.0, y as f32 / 9.0 - k as f32, seed + 1, 213) * 0.4;
+                    let i = ((core + nz) * 2.2).clamp(0.0, 3.0) as usize;
+                    cv.set(x, y, hex(lava[i]));
+                } else if d.abs() <= wid + 3.0 {
+                    cv.set(x, y, Color::new(1.0, 0.4, 0.1, 0.25));
+                }
+            }
+        }
+        cv.ellipse(x0, hgt as f32 - 6.0, wid * 3.0, 5.0, hex(lava[2]));
+        cv.ellipse(x0, hgt as f32 - 6.0, wid * 1.6, 2.5, hex(lava[3]));
+    }
 }
 
 /// Capa intermedia de paralaje (ticket 018): siluetas entre el horizonte y la capa cercana.

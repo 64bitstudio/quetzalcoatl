@@ -51,6 +51,8 @@ pub fn ambient(depth: u8, dark_level: bool) -> Color {
         4 => Color::new(0.44, 0.46, 0.56, 1.0),
         5 => Color::new(0.5, 0.42, 0.44, 1.0),
         6 => Color::new(0.42, 0.45, 0.5, 1.0),
+        7 => Color::new(0.5, 0.4, 0.4, 1.0),
+        9 => Color::new(0.42, 0.47, 0.45, 1.0),
         _ => Color::new(NEUTRAL, NEUTRAL, NEUTRAL, 1.0),
     }
 }

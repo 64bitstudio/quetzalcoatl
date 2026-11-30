@@ -3,7 +3,7 @@
 
 use macroquad::prelude::*;
 
-use crate::art::{hex, px_rect, with_alpha, VH, VW};
+use crate::art::{hex, mix, px_rect, with_alpha, VH, VW};
 use crate::audio::Sfx;
 use crate::dialogue::{self, Ctx, Dialog, Npc, NPCS};
 use crate::flow::Event;
@@ -197,25 +197,75 @@ impl Game {
     }
 
     /// La aldea: templo de Quetzalcóatl al fondo y una estructura por cada habitante.
+    /// Pirámide de Tamoanchan con el portal al Mictlán encendido al pie de la escalinata.
+    fn draw_temple(&self, base: Vec2) {
+        let t = self.time;
+        // resplandor del portal detrás de todo
+        let pulse = 0.5 + (t * 2.0).sin() * 0.15;
+        draw_circle(base.x, base.y - 10.0, 46.0, Color::new(1.0, 0.55, 0.2, 0.07 * pulse * 2.0));
+        draw_circle(base.x, base.y - 10.0, 30.0, Color::new(1.0, 0.7, 0.3, 0.1 * pulse * 2.0));
+        let tiers = 6;
+        for k in 0..tiers {
+            let w = 132.0 - k as f32 * 18.0;
+            let y = base.y - 11.0 - k as f32 * 11.0;
+            let lit = mix(hex(0x6a4a3a), hex(0xd08a4a), 0.25 + k as f32 * 0.06);
+            px_rect(base.x - w / 2.0, y, w, 11.0, hex(0x3a2630));
+            px_rect(base.x - w / 2.0, y, w / 2.0, 11.0, mix(hex(0x3a2630), lit, 0.35));
+            px_rect(base.x - w / 2.0, y, w, 1.0, lit);
+            // greca escalonada en cada cuerpo
+            let mut x = base.x - w / 2.0 + 3.0;
+            while x < base.x + w / 2.0 - 4.0 {
+                px_rect(x, y + 4.0, 2.0, 1.0, hex(0x241820));
+                px_rect(x + 2.0, y + 5.0, 2.0, 1.0, hex(0x241820));
+                x += 7.0;
+            }
+        }
+        // escalinata central
+        let top = base.y - 11.0 * tiers as f32;
+        for k in 0..(tiers * 4) {
+            let y = top + k as f32 * 2.75;
+            px_rect(base.x - 9.0, y, 18.0, 1.5, hex(0x8a6a50));
+            px_rect(base.x - 9.0, y + 1.5, 18.0, 1.25, hex(0x5a3e34));
+        }
+        // santuario en la cima con techo de plumas
+        px_rect(base.x - 14.0, top - 16.0, 28.0, 16.0, hex(0x4a2a24));
+        px_rect(base.x - 5.0, top - 11.0, 10.0, 11.0, hex(0xffb040));
+        px_rect(base.x - 17.0, top - 20.0, 34.0, 4.0, hex(0x1d7a62));
+        px_rect(base.x - 17.0, top - 20.0, 34.0, 1.0, hex(0x3ec9a0));
+        // portal al pie: arco de luz
+        let (pw, ph) = (16.0, 20.0);
+        px_rect(base.x - pw / 2.0 - 3.0, base.y - ph - 3.0, pw + 6.0, ph + 3.0, hex(0x2a1a1a));
+        px_rect(base.x - pw / 2.0, base.y - ph, pw, ph, mix(hex(0xff8a2a), hex(0xffe0a0), pulse));
+        px_rect(base.x - pw / 4.0, base.y - ph + 3.0, pw / 2.0, ph - 3.0, Color::new(1.0, 0.96, 0.8, 0.9));
+        for k in 0..6 {
+            let a = t * 0.6 + k as f32 * 1.047;
+            let r = 14.0 + (t * 3.0 + k as f32).sin() * 2.0;
+            px_rect(base.x + a.cos() * r, base.y - ph / 2.0 + a.sin() * r * 0.6, 1.0, 1.0, Color::new(1.0, 0.85, 0.5, 0.7));
+        }
+    }
+
     fn draw_village(&self) {
         let n = self.village().size();
-        let ground = 150.0;
-        // templo
-        let tc = vec2(78.0, ground);
-        for k in 0..4 {
-            let w = 70.0 - k as f32 * 14.0;
-            px_rect(tc.x - w / 2.0, tc.y - 10.0 - k as f32 * 9.0, w, 9.0, if k % 2 == 0 { hex(0x8a7a5a) } else { hex(0x9a8a68) });
-            px_rect(tc.x - w / 2.0, tc.y - 10.0 - k as f32 * 9.0, w, 1.0, hex(0xc8b890));
+        let ground = VH - 44.0;
+        let span = VW - 168.0;
+        // templo de Quetzalcóatl: pirámide escalonada con el portal encendido (moodboard 6, ticket 021)
+        let tc = vec2(span / 2.0, ground);
+        self.draw_temple(tc);
+        // plaza de piedra frente a la pirámide
+        px_rect(0.0, ground, span, VH - ground, hex(0x3a2a26));
+        let mut x = 0.0;
+        while x < span {
+            px_rect(x, ground + 6.0, 1.0, 5.0, hex(0x2a1e1c));
+            px_rect(x + 9.0, ground + 12.0, 1.0, 6.0, hex(0x2a1e1c));
+            x += 18.0;
         }
-        px_rect(tc.x - 4.0, tc.y - 46.0, 8.0, 36.0, hex(0x6a5a40));
-        px_rect(tc.x - 10.0, tc.y - 56.0, 20.0, 10.0, hex(0xa83a2a));
-        px_rect(tc.x - 12.0, tc.y - 58.0, 24.0, 3.0, hex(0x22c77a));
-        px_rect(0.0, ground, VW - 168.0, 6.0, hex(0x4a3a24));
-        px_rect(0.0, ground, VW - 168.0, 1.0, hex(crate::codice::OCRE));
+        px_rect(0.0, ground + 11.0, span, 1.0, hex(0x2a1e1c));
+        px_rect(0.0, ground, span, 1.0, hex(crate::codice::OCRE));
         // casas de los habitantes
         let spots = [12.0, 140.0, 30.0, 122.0, 48.0, 104.0, 4.0, 148.0, 64.0];
         for (i, id) in self.save.habitantes.iter().enumerate().take(spots.len()) {
-            let x = spots[i];
+            // repartidas a lo ancho de la aldea, a los lados de la pirámide
+            let x = if spots[i] < 78.0 { spots[i] * 0.55 + 6.0 } else { span - (156.0 - spots[i]) * 0.55 - 6.0 };
             let roof = match village::habitante(id).map(|h| h.unlocks[0]) {
                 Some(village::Unlock::Arma(s)) | Some(village::Unlock::Atavio(s)) => s.color(),
                 _ => hex(0xc8a060),
@@ -235,14 +285,14 @@ impl Game {
             // fogata
             for k in 0..4 {
                 let h = 3.0 + ((self.time * 9.0 + k as f32).sin() + 1.0) * 1.5;
-                px_rect(98.0 + k as f32, ground - h, 1.0, h, [hex(0xff6a10), hex(0xffb020), hex(0xffd23f), hex(0xff6a10)][k]);
+                px_rect(tc.x + 40.0 + k as f32, ground - h, 1.0, h, [hex(0xff6a10), hex(0xffb020), hex(0xffd23f), hex(0xff6a10)][k]);
             }
-            px_rect(96.0, ground - 1.0, 7.0, 1.0, hex(0x5e3618));
+            px_rect(tc.x + 38.0, ground - 1.0, 7.0, 1.0, hex(0x5e3618));
         }
         if n >= 3 {
             // milpa
             for k in 0..6 {
-                let x = 20.0 + k as f32 * 5.0;
+                let x = tc.x - 70.0 + k as f32 * 5.0;
                 px_rect(x, ground - 10.0, 1.0, 10.0, hex(0x3a8a3a));
                 px_rect(x - 1.0, ground - 7.0, 3.0, 1.0, hex(0x5aaa4a));
                 px_rect(x, ground - 12.0, 1.0, 2.0, hex(0xf2c14e));
@@ -251,14 +301,14 @@ impl Game {
         if self.village().has_habitante("pochteca") {
             // mercado (tianguis): toldos
             for (k, c) in [hex(0xa83a2a), hex(0x1d7a62), hex(0xf2c14e)].iter().enumerate() {
-                let x = 112.0 + k as f32 * 9.0;
+                let x = tc.x + 50.0 + k as f32 * 9.0;
                 px_rect(x, ground - 9.0, 8.0, 2.0, *c);
                 px_rect(x + 1.0, ground - 7.0, 1.0, 7.0, hex(0x5e3618));
                 px_rect(x + 6.0, ground - 7.0, 1.0, 7.0, hex(0x5e3618));
             }
         }
         if let Some(set) = self.bank.player.get(&self.equip, None) {
-            set.idle[((self.time * 3.0) as usize) % 4].draw(78.0, ground, false, 1.0, WHITE, false);
+            set.idle[((self.time * 3.0) as usize) % 4].draw(tc.x - 26.0, ground, false, 1.0, WHITE, false);
         }
     }
 
@@ -382,17 +432,19 @@ impl Game {
             Mode::Atavios => "Arriba/abajo: ranura   Izq/der: cambiar   Esc: volver",
             _ => "Arriba/abajo: elegir   Enter: aceptar   Esc: volver",
         };
-        font::draw_centered(hint, VW / 2.0, 170.0, 1.0, hex(0x999999));
+        font::draw_centered(hint, VW / 2.0, VH - 12.0, 1.0, hex(0xc8b8a0));
         // diálogo abierto
         if let Some((npc, d, line)) = self.refuge.talk {
-            draw_rectangle(10.0, 112.0, VW - 20.0, 52.0, Color::new(0.03, 0.02, 0.05, 0.95));
-            px_rect(10.0, 112.0, VW - 20.0, 0.5, hex(npc.color()));
-            font::draw_s(npc.name(), 16.0, 117.0, 1.0, hex(npc.color()));
+            // el cuadro de diálogo va al pie de la vista (ticket 021: la vista creció en el 015)
+            const DY: f32 = VH - 180.0 + 8.0;
+            draw_rectangle(10.0, 112.0 + DY, VW - 20.0, 52.0, Color::new(0.03, 0.02, 0.05, 0.95));
+            px_rect(10.0, 112.0 + DY, VW - 20.0, 0.5, hex(npc.color()));
+            font::draw_s(npc.name(), 16.0, 117.0 + DY, 1.0, hex(npc.color()));
             for (i, l) in font::wrap(d.lines[line], 70).iter().enumerate() {
-                font::draw(l, 16.0, 128.0 + i as f32 * 8.0, 1.0, WHITE);
+                font::draw(l, 16.0, 128.0 + DY + i as f32 * 8.0, 1.0, WHITE);
             }
             if ((self.time * 2.0) as i32) % 2 == 0 {
-                font::draw("Enter", VW - 40.0, 155.0, 1.0, with_alpha(hex(0xaaaaaa), 0.9));
+                font::draw("Enter", VW - 40.0, 155.0 + DY, 1.0, with_alpha(hex(0xaaaaaa), 0.9));
             }
         }
         self.draw_save_msg();

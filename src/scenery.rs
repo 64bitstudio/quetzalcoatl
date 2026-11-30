@@ -706,11 +706,15 @@ pub(crate) fn layer(cv: Canvas, factor: f32, y: f32, drift: f32) -> Layer {
 
 fn bg_selva() -> Vec<Layer> {
     let mut s = Canvas::new(640, 360);
-    // amanecer de códice: papel amate encendido, nada de cielo azul (ticket 012)
-    sky(&mut s, &[(0.0, 0x6a2a22), (0.35, 0xb8543a), (0.62, 0xe0965a), (0.82, 0xf0c888), (1.0, 0xf4dcae)]);
-    s.ellipse(470.0, 92.0, 46.0, 46.0, Color::new(1.0, 0.97, 0.8, 0.18));
-    s.ellipse(470.0, 92.0, 34.0, 34.0, Color::new(1.0, 0.97, 0.8, 0.3));
-    s.ellipse_shaded(470.0, 92.0, 24.0, 24.0, &Ramp::hex4(0xffe8a0, 0xfff2b0, 0xfff8d0, 0xffffff));
+    // atardecer dramático de Tamoanchan (moodboard 6, ticket 021): violeta arriba, brasa en el horizonte
+    sky(&mut s, &[(0.0, 0x1a0a2a), (0.3, 0x4a1a3e), (0.55, 0x9a3a3e), (0.78, 0xe0784a), (1.0, 0xf4b070)]);
+    for k in 0..40 {
+        let (x, y) = (h01(k, 1, 36) * 640.0, h01(k, 2, 36) * 110.0);
+        s.set(x as i32, y as i32, Color::new(1.0, 0.9, 0.95, 0.3 + h01(k, 3, 36) * 0.5));
+    }
+    s.ellipse(470.0, 118.0, 52.0, 52.0, Color::new(1.0, 0.6, 0.35, 0.16));
+    s.ellipse(470.0, 118.0, 38.0, 38.0, Color::new(1.0, 0.7, 0.45, 0.26));
+    s.ellipse_shaded(470.0, 118.0, 26.0, 26.0, &Ramp::hex4(0xff8a4a, 0xffa860, 0xffc880, 0xffe8b0));
     let mut cl = Canvas::wrapped(640, 200);
     let cr = Ramp::hex4(0x9a5a3a, 0xd89a6a, 0xf0d0a0, 0xfff0d0);
     for (x, y, w) in [(80.0, 60.0, 120.0), (300.0, 40.0, 90.0), (420.0, 110.0, 150.0), (590.0, 70.0, 100.0)] {
@@ -733,8 +737,12 @@ fn bg_selva() -> Vec<Layer> {
             p.set(x, y, mix(hex(0x2a8a7a), hex(0x1a5a52), ((y as f32 - top) / 40.0).min(1.0)));
         }
     }
-    pyramid(&mut p, 150.0, 130.0, 150.0, 5, 14.0, hex(0x7a9a80), hex(0x4a6a5a), None);
-    pyramid(&mut p, 450.0, 140.0, 110.0, 4, 13.0, hex(0x7a9a80), hex(0x4a6a5a), None);
+    // la gran pirámide con el santuario encendido y una menor (moodboard 6)
+    pyramid(&mut p, 150.0, 140.0, 190.0, 7, 15.0, hex(0x8a5a5a), hex(0x4a2a3a), Some(hex(0xffa060)));
+    p.rect(144, 26, 12, 9, hex(0x3a1a24));
+    p.rect(147, 28, 6, 7, hex(0xffd080));
+    p.ellipse(150.0, 30.0, 14.0, 8.0, Color::new(1.0, 0.7, 0.3, 0.25));
+    pyramid(&mut p, 450.0, 140.0, 110.0, 4, 13.0, hex(0x7a5a5e), hex(0x4a2a3a), Some(hex(0xffa060)));
     let mut j = Canvas::wrapped(640, 200);
     // follaje turquesa-jade de códice
     let lr = Ramp::hex4(0x0c2a2a, 0x135048, 0x1e7a68, 0x3aa890);
