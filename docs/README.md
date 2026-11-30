@@ -1,0 +1,36 @@
+# Quetzalcóatl — instalación y ejecución
+
+## Requisitos
+
+- macOS, Linux o Windows con Rust estable. Instálalo con [rustup](https://rustup.rs):
+  `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- En una terminal nueva (o tras `source ~/.cargo/env`) verifica: `cargo --version`.
+
+## Correr el juego
+
+```sh
+git clone https://github.com/64bitstudio/quetzalcoatl.git
+cd quetzalcoatl
+cargo run --release
+```
+
+La primera compilación descarga dependencias y tarda unos minutos. No hay assets: todo el arte y el audio se generan al arrancar.
+
+## Pruebas (criterio para fusionar un PR)
+
+Este proyecto **no tiene CI** por decisión del Product Owner (2026-11-29). Antes de fusionar cualquier PR se corren en local
+y se pega el resultado en el PR:
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+## Escenas de depuración y piloto automático
+
+```sh
+QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run          # captura tras 90 frames y sale
+QZ_AUTO=1 QZ_SCENE=ambush QZ_FRAMES=2400 QZ_SHOT=shots/a.png cargo run   # pelea sola e imprime un resumen
+```
+
+Escenas: `title`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
