@@ -7,6 +7,7 @@ Juego de un solo binario en Rust con [macroquad](https://macroquad.rs). No hay s
 `flow.rs` define las escenas y una función pura `transition(escena, evento)`:
 
 ```
+Título --Prologo (1.ª vez)--> Partida(prólogo) --FinPrologo / P--> Tamoanchan
 Título --Comenzar--> Tamoanchan --EntrarPortal--> Partida --Murio/Vencio--> Resumen --Continuar--> Tamoanchan
 Tamoanchan --Salir--> Título
 ```
@@ -37,8 +38,18 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 - `Build` (en `Game`) guarda las de la partida. El combate consulta **puntos de enganche puros**: `on_hit`, `on_dodge`,
   `on_kill`, `on_hurt`, `on_launch`, `on_slam`, más `stat_mods` (que entra en `compute_stats`) y `can_heal` (toda curación
   pasa por `Game::heal`, que respeta la maldición "Sin curación").
-- Las habilidades del antiguo árbol existen como bendiciones (`Build::grants`); `Game::power(Skill)` acepta ambas fuentes
-  hasta que el árbol se retire (ticket 006).
+- Ciertas bendiciones conceden habilidades (`Ability`, consultadas con `Game::power`): Ráfaga, Torbellino, Serpiente de
+  fuego, Combustión, Fuego Nuevo, Sangre preciosa, Renacer. El árbol de habilidades y la XP se retiraron (ticket 006).
+
+## Migración del ticket 006
+
+- **Armas sagradas:** el arma (Macuahuitl, Bastón de Ehécatl, Xiuhcóatl, Lanza de Jade) se elige en Tamoanchan y define
+  el combate; `compute_stats` solo mira el arma y las bendiciones.
+- **Atavíos:** cabeza y capa son cosméticos; el penacho toma el color del dios dominante durante la partida
+  (`PlayerCache` indexa por arma, cabeza, capa y dios).
+- **Economía:** cada baja da huesos (multiplicados por el combo); la pluma de quetzal mejora la rareza de una bendición.
+- **Prólogo** (`level::build_prologue`): selva y templo del nivel lineal, 7 letreros de tutorial, una emboscada y una
+  puerta a Tamoanchan. Se juega una vez (`desbloqueos: "prologo"`), se salta con P.
 - Puertas con recompensa `Bendicion(dios)` o `Pacto` → orbe → `choice.rs` pausa el juego y ofrece 3 opciones (2 en los
   pactos, que se pueden rechazar). Las ofertas son deterministas por semilla, sala y bendiciones ya tomadas.
 
@@ -86,7 +97,7 @@ en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una
 | `debug.rs` | Piloto automático `QZ_AUTO` |
 | `canvas.rs` / `sprites.rs` / `scenery.rs` | Arte procedural |
 | `level.rs` | Mapa, puntos de aparición, emboscadas |
-| `items.rs` / `skills.rs` | Equipo y árbol de habilidades (se retiran en el ticket 006) |
+| `items.rs` | Armas sagradas (definen el combate) y atavíos cosméticos (cabeza y capa) |
 | `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel |
 
 ## Hacia dónde va

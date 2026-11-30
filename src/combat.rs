@@ -11,7 +11,7 @@ use crate::game::*;
 use crate::items::Set;
 use crate::level::{PLAT, SOLID, TS};
 use crate::boons::HitKind;
-use crate::skills::Skill;
+use crate::boons::Ability;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Knock {
@@ -144,7 +144,7 @@ impl Game {
             && self.player.energy >= dash_cost
         {
             self.player.energy -= dash_cost;
-            let rafaga = self.power(Skill::Rafaga);
+            let rafaga = self.power(Ability::Rafaga);
             let p = &mut self.player;
             if !p.on_ground {
                 p.air_dash = false;
@@ -163,8 +163,8 @@ impl Game {
             let f = p.facing;
             self.audio.play(Sfx::Dash);
             let od = self.build.on_dodge(false);
-            if st.dash_gust || od.gust.is_some() {
-                let dmg = od.gust.unwrap_or(0).max(3) + st.dmg;
+            if let Some(g) = od.gust {
+                let dmg = g + st.dmg;
                 self.projs.push(Proj::new(PK::Wind, center, vec2(f * 260.0, 0.0), 8.0, dmg, 0.5, true, true, false));
             }
             if let Some(dmg) = od.storm {
@@ -257,7 +257,7 @@ impl Game {
 
         // Serpiente de fuego
         if shoot_pressed() {
-            if !self.power(Skill::SerpienteFuego) {
+            if !self.power(Ability::SerpienteFuego) {
                 if self.texts.iter().all(|t| t.text != "Requiere Serpiente de fuego") {
                     self.ftext(center - vec2(0.0, 16.0), "Requiere Serpiente de fuego", hex(0xaaaaaa));
                 }
@@ -277,13 +277,13 @@ impl Game {
             }
         }
         // Torbellino
-        if ult_pressed() && self.power(Skill::Torbellino) && self.player.tornado_t <= 0.0 && self.player.energy >= 50.0 {
+        if ult_pressed() && self.power(Ability::Torbellino) && self.player.tornado_t <= 0.0 && self.player.energy >= 50.0 {
             self.player.energy -= 50.0;
             self.player.tornado_t = 3.0;
             self.audio.play(Sfx::Dash);
         }
         // Fuego Nuevo
-        if ult2_pressed() && self.power(Skill::NuevoFuego) && self.player.ult_cd <= 0.0 && self.player.energy >= 60.0 {
+        if ult2_pressed() && self.power(Ability::NuevoFuego) && self.player.ult_cd <= 0.0 && self.player.energy >= 60.0 {
             self.player.energy -= 60.0;
             self.player.ult_cd = 1.0;
             for i in 0..16 {
@@ -876,7 +876,7 @@ impl Game {
             }
         }
         // Ráfaga cortante
-        if self.player.dash_t > 0.0 && self.power(Skill::Rafaga) {
+        if self.player.dash_t > 0.0 && self.power(Ability::Rafaga) {
             let r = self.player.rect();
             let r = Rect::new(r.x - 4.0, r.y, r.w + 8.0, r.h);
             let id = self.player.dash_id;
@@ -1150,12 +1150,13 @@ impl Game {
         if kind != EK::Boss {
             self.kills += 1;
             self.hitstop = self.hitstop.max(0.05);
-            let gained = (xp as f32 * xp_mult(self.combo)).round() as i32;
-            self.gain_xp(gained);
+            // cada baja da huesos; el combo los multiplica
+            let gained = (xp as f32 * xp_mult(self.combo) / 3.0).round().max(1.0) as u32;
+            self.run.bones += gained * self.codices.bones_mult();
             if self.player.frenzy_t <= 0.0 {
                 self.player.frenzy = (self.player.frenzy + 8.0 * self.build.frenzy_gain()).min(100.0);
             }
-            if self.power(Skill::SangrePreciosa) {
+            if self.power(Ability::SangrePreciosa) {
                 self.player.energy = (self.player.energy + 10.0).min(100.0);
                 if gen_range(0.0, 1.0) < 0.35 && self.heal(1, st.max_hp) {
                     let pc = self.player.center();
@@ -1190,7 +1191,7 @@ impl Game {
                     self.lightning(j, 3 + st.dmg, 1.0, false, st);
                 }
             }
-            if was_burning && self.power(Skill::Combustion) {
+            if was_burning && self.power(Ability::Combustion) {
                 self.explosions.push((center, 4 + st.dmg));
             }
             if self.run.rng.chance(0.10) {
@@ -1260,12 +1261,6 @@ impl Game {
                 self.ftext(c - vec2(0.0, 16.0), "Escudo", hex(0x3ec9a0));
                 continue;
             }
-            if st.armor > 0.0 && gen_range(0.0, 1.0) < st.armor {
-                p.invuln = 0.5;
-                self.audio.play(Sfx::Shield);
-                self.ftext(c - vec2(0.0, 16.0), "¡Bloqueo!", hex(0x3ec9a0));
-                continue;
-            }
             p.hp -= dmg;
             p.invuln = 1.0;
             p.vel = vec2(if c.x >= fx { 150.0 } else { -150.0 }, -200.0);
@@ -1288,7 +1283,7 @@ impl Game {
                 self.combo /= 2;
             }
             if dead {
-                if self.power(Skill::Renacer) && !self.player.revive_used {
+                if self.power(Ability::Renacer) && !self.player.revive_used {
                     self.player.revive_used = true;
                     self.player.hp = (st.max_hp / 2).max(1);
                     self.player.invuln = 2.0;
@@ -1321,8 +1316,8 @@ impl Game {
                 if self.combo >= 5 {
                     let bonus = (self.combo / 3) as i32;
                     let n = self.combo;
-                    self.notice(format!("Combo de {n} golpes: +{bonus} XP"), hex(0xffd23f));
-                    self.gain_xp(bonus);
+                    self.notice(format!("Combo de {n} golpes: +{bonus} huesos"), hex(0xffd23f));
+                    self.run.bones += bonus as u32;
                 }
                 self.combo = 0;
             }
@@ -1441,7 +1436,7 @@ impl Game {
             self.notice("¡Emboscada superada!", hex(0xffd23f));
         }
         self.audio.play(Sfx::LevelUp);
-        self.gain_xp(15);
+        self.run.bones += 5;
         self.player.frenzy = (self.player.frenzy + 40.0 * self.build.frenzy_gain()).min(100.0);
         let c = self.player.center();
         for dx in [-10.0, 10.0] {

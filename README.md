@@ -33,7 +33,8 @@ Requiere Rust estable (`rustup`). El arte se renderiza a 640×360 (lógica de ju
 | Serpiente de fuego | X / K |
 | Torbellino | V / U |
 | Fuego Nuevo | B / I |
-| Árbol de habilidades y equipo | Tab (Q/E cambia de pestaña) |
+| Tu build (bendiciones y Códices) | Tab |
+| Saltar el prólogo | P |
 | Silenciar | M |
 
 ## Combate
@@ -45,26 +46,19 @@ Requiere Rust estable (`rustup`). El arte se renderiza a 640×360 (lógica de ju
   murciélago (picada) y tzitzimitl (ráfaga de cráneos).
 - **Emboscadas:** en la selva, el templo y el Mictlán se cierran muros y llegan oleadas. Si mueres, la emboscada se reinicia.
 
-## La build
+## Cómo se juega
 
-**Equipo** (3 ranuras × 4 sets). Cada pieza cambia la apariencia del personaje y sus capacidades:
+Cada partida es un **descenso por los 9 niveles del Mictlán** (5–7 salas por nivel, jefes en 3, 6 y 9). Al despejar una
+sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** con lo rescatado.
 
-| | Quetzal (inicial) | Ehécatl (viento) | Xiuhcóatl (fuego) | Jade |
-|---|---|---|---|---|
-| Cabeza | Penacho | Gorro cónico y pico: +15% velocidad | Yelmo en llamas: +1 daño | Máscara: +2 vida |
-| Capa | Plumas | Planear | +10 regeneración de energía | 25% de bloquear |
-| Arma | Macuahuitl (3) | Bastón: cuchillas de viento que atraviesan | Quema en cada golpe | Lanza: gran alcance y robo de vida |
-
-Con 2 o 3 piezas del mismo set se activan bonos (salto extra, quemaduras ×2, regeneración, escudo, etc.).
-Las 9 piezas están en cofres repartidos por el nivel y se equipan al recogerlas.
-
-**Árbol de habilidades** (3 ramas × 4 nodos; cada nodo cuesta 1 punto y requiere el anterior):
-
-- **Viento:** Doble salto → Ráfaga → Pies ligeros → Torbellino
-- **Fuego:** Filo ardiente → Serpiente de fuego → Combustión → Fuego Nuevo
-- **Jade:** Piel de jade → Sangre preciosa → Escudo de jade → Renacer
-
-Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de quetzal escondidas en el nivel.
+- **Arma sagrada** (se elige en Tamoanchan): Macuahuitl (equilibrada), Bastón de Ehécatl (cuchillas de viento),
+  Xiuhcóatl (quema), Lanza de Jade (alcance y robo de vida). Cabeza y capa son atavíos cosméticos.
+- **Bendiciones** (dentro de la partida): Ehécatl mejora tu esquiva, Tláloc tu ataque (rayos), Xiuhtecuhtli tu especial
+  y el fuego, Coatlicue el lanzador, el clavado y la defensa. Rarezas común → legendaria, bendiciones duales y **pactos de
+  Tezcatlipoca** con maldición. El penacho toma el color de tu dios dominante.
+- **Códices:** reliquias que cambian una regla del juego (13).
+- **Pluma de quetzal:** sube la rareza de una bendición. **Huesos:** se ganan con cada baja (el combo los multiplica).
+- La primera vez se juega un **prólogo** con letreros de tutorial (P para saltarlo).
 
 ## Estructura
 
@@ -79,12 +73,12 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
 | `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
-| `src/ui.rs` | HUD, menú de árbol/equipo, título, muerte y victoria |
+| `src/ui.rs` | HUD, menú de build, título, Tamoanchan y resumen |
 | `src/canvas.rs` | Rasterizador de pixel art: volúmenes sombreados, rampas de color, dithering, contornos |
 | `src/sprites.rs` | Personaje esqueletal por partes (cada pieza de equipo cambia su forma), enemigos, jefe, íconos |
 | `src/scenery.rs` | Tiles con variantes, decoración por zona y fondos por capas con parallax |
 | `src/art.rs` | Utilidades de color y constantes de pantalla |
-| `src/items.rs` / `src/skills.rs` | Datos del equipo, sets y árbol de habilidades |
+| `src/items.rs` | Armas sagradas y atavíos cosméticos |
 | `src/level.rs` | Mapa de tiles y diseño del nivel |
 | `src/audio.rs` | Síntesis de efectos y música (WAV en memoria) |
 | `src/font.rs` | Fuente pixel 3×5 con acentos |
@@ -93,10 +87,10 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 ## Pruebas y capturas
 
 ```sh
-cargo test                                            # reglas del nivel, stats de la build, inventario, árbol, fuente
+cargo test                                            # salas, bendiciones, Códices, guardado, build, prólogo, fuente
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

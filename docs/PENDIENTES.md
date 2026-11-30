@@ -21,7 +21,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
 - **Jefes 6 y 9:** las salas de jefe de los niveles 6 y 9 usan a Tezcatlipoca hasta el ticket 010 (Itzpapálotl, Mictlantecuhtli).
 - **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).
-- **Nivel lineal anterior:** ya no se juega en el descenso; queda para escenas de depuración hasta decidir P9 (ticket 006).
+- **Nivel lineal anterior:** convertido en prólogo (006); el mapa completo sigue para escenas de depuración.
+- **Armas y atavíos bloqueados:** en el 006 las 4 armas y los atavíos están disponibles desde el inicio; el 007 los vuelve desbloqueos de la aldea.
 - **Biomas:** los 9 niveles reutilizan el arte de las 4 zonas actuales hasta el ticket 009.
 
 ## Juego (detectado en sesiones anteriores)

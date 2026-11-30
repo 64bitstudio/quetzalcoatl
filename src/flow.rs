@@ -15,8 +15,12 @@ pub enum Scene {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Event {
-    /// Presionar Enter en el título.
+    /// Presionar Enter en el título (con el prólogo ya jugado).
     Comenzar,
+    /// Presionar Enter en el título la primera vez: se juega el prólogo.
+    Prologo,
+    /// Terminar o saltar el prólogo.
+    FinPrologo,
     /// Entrar al portal del Mictlán desde el refugio.
     EntrarPortal,
     /// La partida terminó porque el jugador cayó.
@@ -34,6 +38,8 @@ pub fn transition(s: Scene, e: Event) -> Option<Scene> {
     use Scene::*;
     match (s, e) {
         (Titulo, Comenzar) => Some(Tamoanchan),
+        (Titulo, Prologo) => Some(Partida),
+        (Partida, FinPrologo) => Some(Tamoanchan),
         (Tamoanchan, EntrarPortal) => Some(Partida),
         (Tamoanchan, Salir) => Some(Titulo),
         (Partida, Murio) | (Partida, Vencio) => Some(Resumen),
@@ -66,6 +72,15 @@ mod tests {
     #[test]
     fn refuge_can_return_to_title() {
         assert_eq!(transition(Scene::Tamoanchan, Event::Salir), Some(Scene::Titulo));
+    }
+
+    #[test]
+    fn prologue_goes_from_title_to_refuge() {
+        let s = transition(Scene::Titulo, Event::Prologo).unwrap();
+        assert_eq!(s, Scene::Partida);
+        assert_eq!(transition(s, Event::FinPrologo), Some(Scene::Tamoanchan));
+        assert_eq!(transition(Scene::Tamoanchan, Event::FinPrologo), None);
+        assert_eq!(transition(Scene::Tamoanchan, Event::Prologo), None);
     }
 
     #[test]

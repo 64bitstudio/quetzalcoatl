@@ -51,7 +51,7 @@ pub enum RoomKind {
 /// Recompensa visible en una puerta. Bendiciones, Códices, tianguis y pactos llegan en los tickets 004–005.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reward {
-    Equipo,
+    /// Pluma de quetzal: mejora la rareza de una bendición.
     Pluma,
     Curacion,
     Huesos,
@@ -66,7 +66,6 @@ pub enum Reward {
 impl Reward {
     pub fn label(self) -> &'static str {
         match self {
-            Reward::Equipo => "Equipo",
             Reward::Pluma => "Pluma",
             Reward::Curacion => "Cacao",
             Reward::Huesos => "Huesos",
@@ -83,6 +82,8 @@ pub enum Exit {
     Sala,
     /// Baja al siguiente nivel.
     Nivel,
+    /// Fin del prólogo: a Tamoanchan.
+    Refugio,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,7 +127,7 @@ pub fn level_rooms(seed: u64, depth: u8) -> Vec<RoomKind> {
 }
 
 fn weights(depth: u8) -> Vec<(Reward, u32)> {
-    let mut w = vec![(Reward::Equipo, 12), (Reward::Pluma, 8), (Reward::Curacion, 14), (Reward::Huesos, 16)];
+    let mut w = vec![(Reward::Pluma, 10), (Reward::Curacion, 14), (Reward::Huesos, 16)];
     for g in GODS {
         w.push((Reward::Bendicion(g), 12));
     }

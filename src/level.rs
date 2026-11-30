@@ -2,7 +2,6 @@
 
 use macroquad::prelude::*;
 
-use crate::items::{Set, Slot};
 
 pub const TS: f32 = 16.0;
 pub const EMPTY: u8 = 0;
@@ -20,11 +19,23 @@ pub enum SpawnKind {
     Shield,
     Archer,
     Boss,
-    Chest(Slot, Set),
     Feather,
     Cacao,
     Altar,
+    /// Letrero del tutorial del prólogo (índice en `PROLOGUE_SIGNS`).
+    Sign(u8),
 }
+
+/// Letreros del prólogo: enseñan el moveset antes del primer descenso.
+pub const PROLOGUE_SIGNS: [&str; 7] = [
+    "Flechas o A D: moverte. Espacio o W: saltar (mantén para saltar más alto).",
+    "Z o J: atacar. Tres veces seguidas: combo con remate.",
+    "C o L: esquivar. Esquiva justo antes del golpe: cámara lenta y contraataque.",
+    "Abajo + Z: lanzar al aire. En el aire, Z: malabares.",
+    "En el aire, abajo + Z: clavado con onda expansiva.",
+    "F: frenesí cuando la barra roja se llene. Tab: tu build.",
+    "Arriba o E frente a la puerta: entrar. Te espera Tamoanchan.",
+];
 
 /// Posición en píxeles: centro horizontal del tile, borde inferior del tile.
 #[derive(Clone, Copy, Debug)]
@@ -151,13 +162,11 @@ pub fn build() -> Level {
     b.spikes(20, 23, 9);
     b.ground(23, 34, 9);
     b.plat(25, 7, 3);
-    b.put(Chest(Slot::Cabeza, Set::Fuego), 26, 6);
     b.put(Jaguar, 29, 8);
     b.put(Bat, 32, 4);
     b.plat(35, 8, 1);
     b.ground(37, 50, 9);
     b.plat(40, 7, 4);
-    b.put(Chest(Slot::Capa, Set::Viento), 41, 6);
     b.put(Skeleton, 44, 8);
     b.put(Skeleton, 47, 8);
     b.put(Bat, 43, 3);
@@ -187,7 +196,6 @@ pub fn build() -> Level {
     b.ground(91, 100, 9);
     b.plat(93, 6, 3);
     b.plat(97, 4, 3);
-    b.put(Chest(Slot::Cabeza, Set::Jade), 98, 3);
     b.put(Tzitzimitl, 95, 3);
     b.put(Shield, 96, 8);
     b.ground(100, 104, 7);
@@ -197,9 +205,7 @@ pub fn build() -> Level {
     b.put(Bat, 106, 4);
     b.put(Skeleton, 108, 8);
     b.ground(110, 124, 9);
-    b.put(Chest(Slot::Arma, Set::Viento), 112, 8);
     b.plat(115, 6, 3);
-    b.put(Chest(Slot::Capa, Set::Fuego), 116, 5);
     b.put(Tzitzimitl, 117, 3);
     b.put(Skeleton, 119, 8);
     b.put(Skeleton, 121, 8);
@@ -220,7 +226,6 @@ pub fn build() -> Level {
     b.ground(150, 160, 9);
     b.put(Tzitzimitl, 153, 4);
     b.put(Skeleton, 156, 8);
-    b.put(Chest(Slot::Arma, Set::Fuego), 158, 8);
     b.ground(160, 164, 7);
     b.plat(162, 5, 2);
     b.put(Feather, 162, 4);
@@ -231,19 +236,16 @@ pub fn build() -> Level {
     b.ground(172, 176, 8);
     b.put(Cacao, 174, 7);
     b.ground(176, 186, 9);
-    b.put(Chest(Slot::Capa, Set::Jade), 178, 8);
     b.put(Tzitzimitl, 180, 3);
     b.put(Tzitzimitl, 184, 4);
     b.put(Jaguar, 182, 8);
     b.plat(187, 8, 2);
     b.plat(190, 6, 2);
     b.put(Eagle, 191, 2);
-    b.put(Chest(Slot::Arma, Set::Jade), 190, 5);
     b.plat(193, 8, 2);
     b.ground(196, 208, 9);
     b.put(Cacao, 196, 8);
     b.put(Bat, 198, 4);
-    b.put(Chest(Slot::Cabeza, Set::Viento), 199, 8);
     b.put(Bat, 200, 3);
     b.put(Skeleton, 202, 8);
     b.put(Altar, 205, 8);
@@ -298,3 +300,41 @@ pub fn build() -> Level {
         ambushes,
     }
 }
+
+/// Prólogo jugable (decisión P9): la selva y el templo del nivel lineal, con letreros de tutorial,
+/// una sola emboscada y una puerta a Tamoanchan al final. Sin jefe.
+pub fn build_prologue() -> Level {
+    let full = build();
+    let w = 124;
+    let mut tiles = vec![EMPTY; w * full.h];
+    for y in 0..full.h {
+        for x in 0..w {
+            tiles[y * w + x] = full.tiles[y * full.w + x];
+        }
+    }
+    let limit = (w - 6) as f32 * TS;
+    let mut spawns: Vec<Spawn> = full
+        .spawns
+        .iter()
+        .copied()
+        .filter(|s| s.x < limit && !matches!(s.kind, SpawnKind::Boss | SpawnKind::Altar))
+        .collect();
+    let sign = |i: u8, tx: usize, ty: usize| Spawn { kind: SpawnKind::Sign(i), x: tx as f32 * TS + TS / 2.0, y: (ty + 1) as f32 * TS };
+    spawns.extend([sign(0, 5, 8), sign(1, 10, 8), sign(2, 25, 8), sign(3, 33, 8), sign(4, 54, 8), sign(5, 64, 8), sign(6, 114, 8)]);
+    spawns.push(Spawn { kind: SpawnKind::Altar, x: 3.0 * TS + TS / 2.0, y: 9.0 * TS });
+    Level {
+        w,
+        h: full.h,
+        tiles,
+        spawns,
+        start: full.start,
+        zone_starts: [0, 62, 1000, 1000],
+        zone: None,
+        gate_x: 0,
+        arena_x: w + 100,
+        ambushes: full.ambushes.into_iter().take(1).collect(),
+    }
+}
+
+/// Columna de la puerta del prólogo hacia Tamoanchan.
+pub const PROLOGUE_EXIT_X: usize = 119;

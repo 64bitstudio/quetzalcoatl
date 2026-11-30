@@ -14,7 +14,8 @@ use crate::scenery;
 
 impl Game {
     pub(crate) fn draw(&mut self) {
-        self.bank.player.ensure(&self.equip);
+        self.bank.player.ensure(&self.equip, None);
+        self.bank.player.ensure(&self.equip, self.plume());
         let mut screen_cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
         screen_cam.render_target = Some(self.rt.clone());
         set_camera(&screen_cam);
@@ -180,6 +181,7 @@ impl Game {
             }
         }
         self.draw_doors();
+        self.draw_signs();
         // altares
         for a in &self.altars {
             if a.lit {
@@ -187,24 +189,10 @@ impl Game {
             }
             self.bank.altar.draw(a.pos.x, a.pos.y, false, 0.5, WHITE, false);
         }
-        // cofres
-        for ch in &self.chests {
-            let s = if ch.opened { &self.bank.chest_open } else { &self.bank.chest };
-            s.draw(ch.pos.x, ch.pos.y, false, 0.5, WHITE, false);
-            if !ch.opened && (self.time * 3.0).sin() > 0.7 {
-                px_rect(ch.pos.x - 3.0, ch.pos.y - 9.0, 1.0, 1.0, WHITE);
-                px_rect(ch.pos.x - 3.5, ch.pos.y - 8.5, 2.0, 0.5, WHITE);
-            }
-        }
         // objetos
         for pk in &self.pickups {
             let (x, y) = (pk.pos.x, pk.pos.y);
             match pk.kind {
-                PickK::Item(slot, set) => {
-                    draw_circle(x, y, 9.0 + (self.time * 4.0).sin(), with_alpha(set.color(), 0.2));
-                    draw_circle(x, y, 6.0, with_alpha(set.color(), 0.2));
-                    self.bank.icon(slot, set).draw(x, y, false, 0.5, WHITE, false);
-                }
                 PickK::Feather => {
                     draw_circle(x, y, 7.0 + (self.time * 4.0).sin(), with_alpha(hex(0x3fd68a), 0.2));
                     self.bank.feather.draw(x, y, false, 0.5, WHITE, false);
@@ -421,7 +409,7 @@ impl Game {
         if p.invuln > 0.0 && p.dash_t <= 0.0 && ((self.time * 20.0) as i32) % 2 == 0 && p.hurt_flash <= 0.0 {
             return;
         }
-        let Some(set) = self.bank.player.get(&self.equip) else { return };
+        let Some(set) = self.bank.player.get(&self.equip, self.plume()) else { return };
         let prog = if p.attack_dur > 0.0 { (1.0 - p.attack_t / p.attack_dur).clamp(0.0, 0.999) } else { 1.0 };
         let f3 = (prog * 3.0) as usize;
         let f2 = if prog < 0.35 { 0 } else { 1 };
@@ -516,7 +504,6 @@ impl Game {
             let label = match (d.reward, d.exit) {
                 (Some(rw), _) => {
                     match rw {
-                        Reward::Equipo => self.bank.chest.draw(d.pos.x, iy + 6.0, false, 0.35, tint, false),
                         Reward::Pluma => self.bank.feather.draw(d.pos.x, iy, false, 0.5, tint, false),
                         Reward::Curacion => self.bank.cacao.draw(d.pos.x, iy, false, 0.5, tint, false),
                         Reward::Huesos => self.bank.bones.draw(d.pos.x, iy, false, 0.5, tint, false),
@@ -527,6 +514,7 @@ impl Game {
                     rw.label().to_string()
                 }
                 (None, Exit::Nivel) => format!("Nivel {}", self.run.depth + 1),
+                (None, Exit::Refugio) => "Tamoanchan".to_string(),
                 (None, Exit::Sala) => String::new(),
             };
             if !label.is_empty() {
@@ -537,6 +525,38 @@ impl Game {
             }
             if d.open && d.rect().overlaps(&pr) {
                 font::draw_centered("Arriba / E: entrar", d.pos.x, d.pos.y - 50.0, 1.0, WHITE);
+            }
+        }
+    }
+
+    /// Color del penacho: el dios dominante, solo durante una partida.
+    pub(crate) fn plume(&self) -> Option<crate::boons::God> {
+        if self.scene == Scene::Partida {
+            self.build.dominant_god()
+        } else {
+            None
+        }
+    }
+
+    /// Letreros del prólogo: estaca con hoja de amate; el texto aparece al acercarse.
+    fn draw_signs(&self) {
+        let pc = self.player.center();
+        for (pos, i) in &self.signs {
+            px_rect(pos.x - 0.5, pos.y - 14.0, 1.5, 14.0, hex(0x5e3618));
+            px_rect(pos.x - 6.0, pos.y - 18.0, 12.0, 8.0, hex(0xe8dcb8));
+            px_rect(pos.x - 4.0, pos.y - 16.0, 8.0, 1.0, hex(0xa83a2a));
+            px_rect(pos.x - 4.0, pos.y - 13.5, 6.0, 1.0, hex(0x1d7a62));
+            let d = (pc.x - pos.x).abs();
+            if d < 90.0 {
+                let a = (1.0 - (d - 50.0).max(0.0) / 40.0).clamp(0.0, 1.0);
+                let lines = font::wrap(crate::level::PROLOGUE_SIGNS[*i as usize], 34);
+                let h = lines.len() as f32 * 7.0 + 4.0;
+                let x = (pos.x - 70.0).max(self.cam.x + 2.0).min(self.cam.x + VW - 142.0);
+                let y = pos.y - 24.0 - h;
+                draw_rectangle(x, y, 140.0, h, Color::new(0.06, 0.03, 0.08, 0.85 * a));
+                for (k, l) in lines.iter().enumerate() {
+                    font::draw(l, x + 3.0, y + 2.0 + k as f32 * 7.0, 1.0, with_alpha(hex(0xf0dcb0), a));
+                }
             }
         }
     }

@@ -8,7 +8,18 @@
 //! Las bendiciones son poder de la partida: se pierden al terminarla.
 
 use crate::rng::Rng;
-use crate::skills::Skill;
+
+/// Habilidades que conceden ciertas bendiciones (antes eran el árbol de habilidades).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ability {
+    Rafaga,
+    Torbellino,
+    SerpienteFuego,
+    Combustion,
+    NuevoFuego,
+    SangrePreciosa,
+    Renacer,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub enum God {
@@ -392,21 +403,16 @@ impl Build {
         best
     }
 
-    /// Habilidades del antiguo árbol que ahora concede una bendición.
-    pub fn grants(&self, s: Skill) -> bool {
+    /// Habilidad que concede una bendición.
+    pub fn grants(&self, s: Ability) -> bool {
         let id = match s {
-            Skill::DobleSalto => BoonId::DobleSalto,
-            Skill::Rafaga => BoonId::RafagaCortante,
-            Skill::PiesLigeros => BoonId::PiesLigeros,
-            Skill::Torbellino => BoonId::Torbellino,
-            Skill::FiloArdiente => BoonId::FiloArdiente,
-            Skill::SerpienteFuego => BoonId::SerpienteDeFuego,
-            Skill::Combustion => BoonId::Combustion,
-            Skill::NuevoFuego => BoonId::FuegoNuevo,
-            Skill::PielJade => BoonId::PielDeJade,
-            Skill::SangrePreciosa => BoonId::SangrePreciosa,
-            Skill::Escudo => BoonId::EscudoDeJade,
-            Skill::Renacer => BoonId::Renacer,
+            Ability::Rafaga => BoonId::RafagaCortante,
+            Ability::Torbellino => BoonId::Torbellino,
+            Ability::SerpienteFuego => BoonId::SerpienteDeFuego,
+            Ability::Combustion => BoonId::Combustion,
+            Ability::NuevoFuego => BoonId::FuegoNuevo,
+            Ability::SangrePreciosa => BoonId::SangrePreciosa,
+            Ability::Renacer => BoonId::Renacer,
         };
         self.has(id)
     }
@@ -498,6 +504,28 @@ impl Build {
 
     pub fn can_heal(&self, depth: u8) -> bool {
         !self.active_curses(depth).contains(&Curse::SinCuracion)
+    }
+
+    /// Pluma de quetzal: sube un nivel la rareza de una bendición al azar (que no sea legendaria ni pacto).
+    pub fn upgrade_random(&mut self, r: &mut Rng) -> Option<Owned> {
+        let idx: Vec<usize> = self
+            .owned
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.rarity < Rarity::Legendaria && def(o.id).curse.is_none())
+            .map(|(i, _)| i)
+            .collect();
+        if idx.is_empty() {
+            return None;
+        }
+        let i = idx[(r.next_u32() as usize) % idx.len()];
+        let o = &mut self.owned[i];
+        o.rarity = match o.rarity {
+            Rarity::Comun => Rarity::Rara,
+            Rarity::Rara => Rarity::Epica,
+            _ => Rarity::Legendaria,
+        };
+        Some(*o)
     }
 
     pub fn frenzy_gain(&self) -> f32 {
@@ -719,9 +747,20 @@ mod tests {
     #[test]
     fn old_skills_are_granted_by_boons() {
         let b = with(&[(BoonId::SerpienteDeFuego, Rarity::Comun), (BoonId::Renacer, Rarity::Comun)]);
-        assert!(b.grants(Skill::SerpienteFuego));
-        assert!(b.grants(Skill::Renacer));
-        assert!(!b.grants(Skill::Torbellino));
+        assert!(b.grants(Ability::SerpienteFuego));
+        assert!(b.grants(Ability::Renacer));
+        assert!(!b.grants(Ability::Torbellino));
+    }
+
+    #[test]
+    fn feather_upgrades_a_blessing_rarity() {
+        let mut b = with(&[(BoonId::Granizo, Rarity::Comun), (BoonId::EspejoHumeante, Rarity::Epica)]);
+        let mut r = Rng::new(1);
+        let up = b.upgrade_random(&mut r).expect("hay algo que mejorar");
+        assert_eq!(up.id, BoonId::Granizo, "los pactos no se mejoran");
+        assert_eq!(up.rarity, Rarity::Rara);
+        assert_eq!(b.val(BoonId::Granizo), 2);
+        assert!(Build::default().upgrade_random(&mut r).is_none());
     }
 
     #[test]

@@ -20,7 +20,6 @@ mod rng;
 mod rooms;
 mod run;
 mod scenery;
-mod skills;
 mod sprites;
 #[cfg(test)]
 mod tests;
@@ -30,7 +29,7 @@ use macroquad::prelude::*;
 
 use flow::Scene;
 use game::{Game, State};
-use items::{Set, Slot, SLOTS};
+use items::{Set, Slot};
 use level::TS;
 
 fn window_conf() -> Conf {
@@ -46,15 +45,8 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
-    let give_all = |g: &mut Game| {
-        for slot in SLOTS {
-            for set in items::SETS {
-                g.inv.add(slot, set);
-            }
-        }
-    };
     let place = |g: &mut Game, tx: f32, ty: f32| {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
         g.checkpoint = g.player.pos;
@@ -64,6 +56,14 @@ fn setup_scene(g: &mut Game, scene: &str) {
     match scene {
         "title" => {}
         "refugio" => g.scene = Scene::Tamoanchan,
+        "prologo" => g.go(flow::Event::Prologo),
+        "penacho" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            for id in [boons::BoonId::Granizo, boons::BoonId::Diluvio] {
+                g.build.add(boons::Owned { id, rarity: boons::Rarity::Comun }, 1);
+            }
+        }
         "sala" => {
             g.scene = Scene::Tamoanchan;
             g.go(flow::Event::EntrarPortal);
@@ -85,7 +85,6 @@ fn setup_scene(g: &mut Game, scene: &str) {
             }
             g.build.add(boons::Owned { id: boons::BoonId::Granizo, rarity: boons::Rarity::Rara }, 1);
             g.state = State::Menu;
-            g.menu_tab = 2;
         }
         "bendicion" | "pacto" => {
             g.scene = Scene::Tamoanchan;
@@ -122,28 +121,19 @@ fn setup_scene(g: &mut Game, scene: &str) {
         "build" => {
             g.scene = Scene::Partida;
             g.state = State::Playing;
-            give_all(g);
             g.equip.put(Slot::Cabeza, Set::Fuego);
             g.equip.put(Slot::Capa, Set::Fuego);
             g.equip.put(Slot::Arma, Set::Fuego);
-            g.skills.owned[1] = [true, true, false, false];
             place(g, 78.0, 9.0);
         }
         "menu" => {
             g.scene = Scene::Partida;
             g.state = State::Menu;
-            g.player.points = 3;
-            g.skills.owned[0] = [true, true, false, false];
-            g.skills.owned[2] = [true, false, false, false];
-            g.menu_b = 0;
-            g.menu_t = 2;
             place(g, 30.0, 9.0);
         }
         "equip" => {
             g.scene = Scene::Partida;
             g.state = State::Menu;
-            g.menu_tab = 1;
-            give_all(g);
             g.equip.put(Slot::Cabeza, Set::Jade);
             g.equip.put(Slot::Capa, Set::Jade);
             g.equip.put(Slot::Arma, Set::Viento);
@@ -152,7 +142,6 @@ fn setup_scene(g: &mut Game, scene: &str) {
         "mictlan" => {
             g.scene = Scene::Partida;
             g.state = State::Playing;
-            give_all(g);
             g.equip.put(Slot::Cabeza, Set::Viento);
             g.equip.put(Slot::Capa, Set::Viento);
             g.equip.put(Slot::Arma, Set::Jade);
@@ -161,24 +150,19 @@ fn setup_scene(g: &mut Game, scene: &str) {
         "ambush" => {
             g.scene = Scene::Partida;
             g.state = State::Playing;
-            give_all(g);
             g.equip.put(Slot::Cabeza, Set::Fuego);
-            g.skills.owned[0] = [true, true, false, false];
             g.player.hp = 7;
             place(g, 42.0, 9.0);
         }
         "temple" => {
             g.scene = Scene::Partida;
             g.state = State::Playing;
-            give_all(g);
-            g.skills.owned[1] = [true, true, true, false];
             g.equip.put(Slot::Arma, Set::Fuego);
             place(g, 115.0, 9.0);
         }
         "boss" => {
             g.scene = Scene::Partida;
             g.state = State::Playing;
-            give_all(g);
             g.equip.put(Slot::Arma, Set::Jade);
             place(g, 212.0, 9.0);
         }
@@ -227,8 +211,8 @@ async fn main() {
                 get_screen_data().export_png(path);
                 g.persist();
                 eprintln!(
-                    "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
-                    g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
+                    "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
+                    g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
                 );
                 break;
             }

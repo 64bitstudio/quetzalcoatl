@@ -7,13 +7,13 @@ use crate::boons::{Build, God, StatMods};
 use crate::meta;
 use crate::flow::{transition, Event, Scene};
 use crate::run::{fresh_seed, RunState, RunSummary};
-use crate::art::{hex, RH, RW};
+use crate::art::{RH, RW};
 use crate::scenery::Scenery;
 use crate::sprites::Bank;
-use crate::audio::{Audio, Sfx};
+use crate::audio::Audio;
 use crate::items::*;
 use crate::level::{self, Level, SpawnKind, PLAT, SOLID, TS};
-use crate::skills::{Skill, SkillTree};
+use crate::boons::Ability;
 
 pub const GRAV: f32 = 900.0;
 pub const PW: f32 = 8.0;
@@ -329,7 +329,7 @@ pub struct Part {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum PickK {
-    Item(Slot, Set),
+    /// Pluma de quetzal: mejora la rareza de una bendición.
     Feather,
     Cacao,
     Bones(u32),
@@ -345,13 +345,6 @@ pub struct Pickup {
     pub vy: f32,
     pub t: f32,
     pub taken: bool,
-}
-
-pub struct Chest {
-    pub pos: Vec2,
-    pub opened: bool,
-    pub slot: Slot,
-    pub set: Set,
 }
 
 pub struct Altar {
@@ -391,12 +384,8 @@ pub struct Player {
     pub anim: f32,
     pub shield_t: f32,
     pub tornado_t: f32,
-    pub regen_t: f32,
     pub drop_t: f32,
     pub revive_used: bool,
-    pub xp: i32,
-    pub lvl: i32,
-    pub points: i32,
     pub safe: Vec2,
     pub shoot_cd: f32,
     pub ult_cd: f32,
@@ -440,12 +429,8 @@ impl Player {
             anim: 0.0,
             shield_t: 0.0,
             tornado_t: 0.0,
-            regen_t: 0.0,
             drop_t: 0.0,
             revive_used: false,
-            xp: 0,
-            lvl: 1,
-            points: 0,
             safe: pos,
             shoot_cd: 0.0,
             ult_cd: 0.0,
@@ -475,10 +460,6 @@ impl Player {
     }
 }
 
-pub fn xp_needed(lvl: i32) -> i32 {
-    8 + lvl * 6
-}
-
 /// Estadísticas derivadas de equipo + habilidades + bonos de set (la "build").
 #[derive(Clone, Copy, Debug)]
 pub struct Stats {
@@ -486,8 +467,6 @@ pub struct Stats {
     pub dmg: i32,
     pub speed: f32,
     pub regen: f32,
-    pub armor: f32,
-    pub glide: bool,
     pub air_jumps: i32,
     pub burn_mult: i32,
     pub melee_dmg: i32,
@@ -498,20 +477,18 @@ pub struct Stats {
     pub fire_cost: f32,
     pub fire_dmg: i32,
     pub dash_cd: f32,
-    pub dash_gust: bool,
     pub lifesteal: f32,
-    pub hp_regen: bool,
     pub crit: f32,
 }
 
-pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
+/// Estadísticas de la build: el arma sagrada elegida + bendiciones de la partida.
+/// Cabeza y capa son solo cosméticas (decisión P1 de la definición).
+pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
     let mut s = Stats {
         max_hp: 5,
         dmg: 0,
         speed: 1.0,
         regen: 14.0,
-        armor: 0.0,
-        glide: false,
         air_jumps: 0,
         burn_mult: 1,
         melee_dmg: 3,
@@ -522,23 +499,9 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
         fire_cost: 20.0,
         fire_dmg: 3,
         dash_cd: 0.45,
-        dash_gust: false,
         lifesteal: 0.0,
-        hp_regen: false,
         crit: 0.0,
     };
-    match eq.head {
-        Set::Viento => s.speed += 0.15,
-        Set::Fuego => s.dmg += 1,
-        Set::Jade => s.max_hp += 2,
-        Set::Quetzal => {}
-    }
-    match eq.cape {
-        Set::Viento => s.glide = true,
-        Set::Fuego => s.regen += 10.0,
-        Set::Jade => s.armor = 0.25,
-        Set::Quetzal => {}
-    }
     match eq.weapon {
         Set::Quetzal => {
             s.melee_dmg = 3;
@@ -559,43 +522,6 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
             s.lifesteal = 0.15;
         }
     }
-    if sk.has(Skill::DobleSalto) {
-        s.air_jumps += 1;
-    }
-    if sk.has(Skill::PiesLigeros) {
-        s.speed += 0.2;
-        s.dash_cd = 0.25;
-    }
-    if sk.has(Skill::FiloArdiente) {
-        s.melee_dmg += 1;
-        s.melee_burn = true;
-    }
-    if sk.has(Skill::PielJade) {
-        s.max_hp += 2;
-    }
-    if sk.has(Skill::Escudo) {
-        s.shield = true;
-    }
-    if eq.count(Set::Viento) >= 2 {
-        s.air_jumps += 1;
-    }
-    if eq.count(Set::Viento) >= 3 {
-        s.dash_gust = true;
-    }
-    if eq.count(Set::Fuego) >= 2 {
-        s.burn_mult = 2;
-    }
-    if eq.count(Set::Fuego) >= 3 {
-        s.fire_cost = 10.0;
-        s.fire_dmg += 1;
-    }
-    if eq.count(Set::Jade) >= 2 {
-        s.hp_regen = true;
-    }
-    if eq.count(Set::Jade) >= 3 {
-        s.shield = true;
-        s.shield_cd = 4.0;
-    }
     // bendiciones de la partida
     s.max_hp = (s.max_hp + m.max_hp_add).max(1);
     s.speed += m.speed_add;
@@ -613,6 +539,10 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    /// Fila elegida en el selector de atavíos de Tamoanchan.
+    pub outfit_sel: usize,
+    /// Letreros del prólogo: posición e índice de texto.
+    pub signs: Vec<(Vec2, u8)>,
     pub codices: crate::codex::Codices,
     pub build: Build,
     pub choice: Option<crate::choice::Choice>,
@@ -634,13 +564,10 @@ pub struct Game {
     pub rt: RenderTarget,
     pub player: Player,
     pub equip: Equip,
-    pub inv: Inventory,
-    pub skills: SkillTree,
     pub enemies: Vec<Enemy>,
     pub projs: Vec<Proj>,
     pub parts: Vec<Part>,
     pub pickups: Vec<Pickup>,
-    pub chests: Vec<Chest>,
     pub altars: Vec<Altar>,
     pub texts: Vec<FText>,
     pub notices: Vec<Notice>,
@@ -655,14 +582,9 @@ pub struct Game {
     pub boss_dead: bool,
     pub victory_t: f32,
     pub last_zone: usize,
-    pub menu_tab: usize,
-    pub menu_b: usize,
-    pub menu_t: usize,
-    pub equip_sel: usize,
     pub kills: u32,
     pub deaths: u32,
     pub play_time: f32,
-    pub feathers: u32,
     pub hint_t: f32,
     pub quit: bool,
     pub combo: u32,
@@ -723,6 +645,8 @@ impl Game {
             save_path,
             save_msg,
             doors: Vec::new(),
+            signs: Vec::new(),
+            outfit_sel: 0,
             build: Build::default(),
             codices: crate::codex::Codices::default(),
             choice: None,
@@ -740,13 +664,10 @@ impl Game {
             rt,
             player: Player::new(start),
             equip: Equip::default(),
-            inv: Inventory::default(),
-            skills: SkillTree::default(),
             enemies: Vec::new(),
             projs: Vec::new(),
             parts: Vec::new(),
             pickups: Vec::new(),
-            chests: Vec::new(),
             altars: Vec::new(),
             texts: Vec::new(),
             notices: Vec::new(),
@@ -761,14 +682,9 @@ impl Game {
             boss_dead: false,
             victory_t: 0.0,
             last_zone: usize::MAX,
-            menu_tab: 0,
-            menu_b: 0,
-            menu_t: 0,
-            equip_sel: 0,
             kills: 0,
             deaths: 0,
             play_time: 0.0,
-            feathers: 0,
             hint_t: 14.0,
             quit: false,
             combo: 0,
@@ -792,14 +708,14 @@ impl Game {
     }
 
     pub fn stats(&self) -> Stats {
-        let mut s = compute_stats(&self.equip, &self.skills, &self.build.stat_mods(self.run.depth));
+        let mut s = compute_stats(&self.equip, &self.build.stat_mods(self.run.depth));
         s.max_hp += self.run.maize; // Códice del Maíz
         s
     }
 
-    /// Habilidad disponible: por el árbol (se retira en el ticket 006) o por una bendición.
-    pub fn power(&self, s: Skill) -> bool {
-        self.skills.has(s) || self.build.grants(s)
+    /// Habilidad concedida por una bendición de la partida.
+    pub fn power(&self, a: Ability) -> bool {
+        self.build.grants(a)
     }
 
     /// Cura respetando las maldiciones (Noche sin luna). Devuelve si curó.
@@ -839,19 +755,6 @@ impl Game {
         }
     }
 
-    pub(crate) fn gain_xp(&mut self, n: i32) {
-        self.player.xp += n;
-        while self.player.xp >= xp_needed(self.player.lvl) {
-            self.player.xp -= xp_needed(self.player.lvl);
-            self.player.lvl += 1;
-            self.player.points += 1;
-            let lvl = self.player.lvl;
-            self.notice(format!("¡Nivel {lvl}! +1 punto de habilidad (Tab)"), hex(0xffd23f));
-            self.audio.play(Sfx::LevelUp);
-            let c = self.player.center();
-            self.burst(c, 24, hex(0xffd23f), 70.0, 0.8, -20.0);
-        }
-    }
 
     // ------------------------------------------------------------ update
 
@@ -859,11 +762,16 @@ impl Game {
     pub fn go(&mut self, e: Event) {
         let Some(next) = transition(self.scene, e) else { return };
         match next {
+            Scene::Partida if e == Event::Prologo => self.start_prologue(),
             Scene::Partida => {
                 self.save_msg = None;
                 self.new_run();
             }
+            Scene::Tamoanchan if e == Event::FinPrologo => self.finish_prologue(),
             Scene::Resumen => {
+                if self.run.prologue {
+                    self.finish_prologue();
+                }
                 let s = self.make_summary(e == Event::Vencio);
                 self.record_run(&s);
                 self.summary = Some(s);
@@ -911,13 +819,15 @@ impl Game {
             Scene::Titulo => {
                 if confirm_pressed() {
                     self.audio.start_music();
-                    self.go(Event::Comenzar);
+                    let ev = if self.save.desbloqueos.contains("prologo") { Event::Comenzar } else { Event::Prologo };
+                    self.go(ev);
                 } else if is_key_pressed(KeyCode::Escape) {
                     self.quit = true;
                 }
             }
             Scene::Tamoanchan => {
                 self.update_fx(dt);
+                self.update_outfit();
                 if self.state_t > 0.3 && confirm_pressed() {
                     self.go(Event::EntrarPortal);
                 } else if is_key_pressed(KeyCode::Escape) {
@@ -929,7 +839,13 @@ impl Game {
                     self.go(Event::Continuar);
                 }
             }
-            Scene::Partida => self.update_run(dt),
+            Scene::Partida => {
+                if self.run.prologue && is_key_pressed(KeyCode::P) {
+                    self.go(Event::FinPrologo);
+                } else {
+                    self.update_run(dt);
+                }
+            }
         }
     }
 
