@@ -7,6 +7,7 @@ use crate::audio::Sfx;
 use crate::font;
 use crate::game::{confirm_pressed, xp_needed, Game, State, EK};
 use crate::items::*;
+use crate::boons;
 use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 use crate::skills::{branch_color, Skill, BRANCHES, SKILLS};
 
@@ -50,9 +51,21 @@ impl Game {
             self.state = State::Playing;
             return;
         }
-        if is_key_pressed(KeyCode::Q) || is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Key1) || is_key_pressed(KeyCode::Key2) {
-            self.menu_tab = 1 - self.menu_tab;
+        if is_key_pressed(KeyCode::E) {
+            self.menu_tab = (self.menu_tab + 1) % 3;
             self.audio.play(Sfx::Swing);
+        }
+        if is_key_pressed(KeyCode::Q) {
+            self.menu_tab = (self.menu_tab + 2) % 3;
+            self.audio.play(Sfx::Swing);
+        }
+        for (k, t) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2)] {
+            if is_key_pressed(k) {
+                self.menu_tab = t;
+            }
+        }
+        if self.menu_tab == 2 {
+            return;
         }
         let left = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A);
         let right = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D);
@@ -165,6 +178,15 @@ impl Game {
             let b = format!("HUESOS {}", self.run.bones);
             font::draw_s(&b, VW / 2.0 - font::text_width(&b, 1.0) / 2.0, 12.0, 1.0, hex(0xe8e2cc));
         }
+        // bendiciones (gemas del color de su dios) y maldiciones activas
+        for (i, o) in self.build.owned.iter().take(16).enumerate() {
+            let c = hex(boons::def(o.id).god.color());
+            px_rect(5.0 + i as f32 * 6.0, 36.0, 4.0, 4.0, c);
+            px_rect(5.0 + i as f32 * 6.0, 36.0, 4.0, 1.0, with_alpha(WHITE, 0.5));
+        }
+        for (i, c) in self.build.active_curses(self.run.depth).iter().enumerate() {
+            font::draw_s(c.text(), 5.0, 43.0 + i as f32 * 8.0, 1.0, hex(0xd08aff));
+        }
         self.draw_combat_hud();
         // equipo actual
         for (i, slot) in SLOTS.iter().enumerate() {
@@ -204,7 +226,7 @@ impl Game {
     pub fn draw_menu(&self) {
         draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, 0.6));
         panel(4.0, 4.0, VW - 8.0, VH - 8.0, hex(0xf2c14e));
-        let tabs = ["ÁRBOL DE HABILIDADES", "EQUIPO"];
+        let tabs = ["ÁRBOL", "EQUIPO", "BENDICIONES"];
         let mut tx = 10.0;
         for (i, t) in tabs.iter().enumerate() {
             let w = font::text_width(t, 1.0) + 8.0;
@@ -214,10 +236,39 @@ impl Game {
             tx += w + 4.0;
         }
         font::draw_s("Q/E: pestaña   Tab: volver", VW - 112.0, 10.0, 1.0, hex(0x888888));
-        if self.menu_tab == 0 {
-            self.draw_skill_tab();
-        } else {
-            self.draw_equip_tab();
+        match self.menu_tab {
+            0 => self.draw_skill_tab(),
+            1 => self.draw_equip_tab(),
+            _ => self.draw_boons_tab(),
+        }
+    }
+
+    /// Bendiciones y maldiciones de la partida actual.
+    fn draw_boons_tab(&self) {
+        let dom = self.build.dominant_god().map(|g| g.name()).unwrap_or("ninguno");
+        font::draw_s(&format!("Bendiciones: {}   Dios dominante: {dom}", self.build.owned.len()), 10.0, 22.0, 1.0, hex(0xffd23f));
+        if self.build.owned.is_empty() {
+            for (i, l) in font::wrap("Aún no tienes bendiciones. Elige puertas con el ícono de un dios para recibir sus dones.", 70).iter().enumerate() {
+                font::draw(l, 14.0, 40.0 + i as f32 * 8.0, 1.0, hex(0xaaaaaa));
+            }
+        }
+        let mut y = 32.0;
+        for o in self.build.owned.iter().take(9) {
+            let d = boons::def(o.id);
+            self.bank.god_icons[d.god as usize].draw(18.0, y + 6.0, false, 0.4, WHITE, false);
+            font::draw(d.name, 30.0, y + 1.0, 1.0, hex(d.god.color()));
+            font::draw(o.rarity.name(), 30.0 + font::text_width(d.name, 1.0) + 6.0, y + 1.0, 1.0, hex(o.rarity.color()));
+            let desc = boons::describe(o);
+            let line = font::wrap(&desc, 66).into_iter().next().unwrap_or_default();
+            font::draw(&line, 30.0, y + 8.0, 1.0, hex(0xcccccc));
+            y += 15.0;
+        }
+        if self.build.owned.len() > 9 {
+            font::draw(&format!("... y {} más", self.build.owned.len() - 9), 30.0, y, 1.0, hex(0x888888));
+        }
+        let curses = self.build.active_curses(self.run.depth);
+        for (i, c) in curses.iter().enumerate() {
+            font::draw_s(&format!("Maldición: {}", c.text()), 10.0, 166.0 - i as f32 * 8.0, 1.0, hex(0xd08aff));
         }
     }
 

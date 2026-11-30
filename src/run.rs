@@ -10,6 +10,7 @@ use crate::game::*;
 use crate::rng::{mix_seed, Rng};
 use crate::items::*;
 use crate::level::{self, SpawnKind, PLAT, TS};
+use crate::boons::{Build, God};
 use crate::rooms::{self, Reward};
 use crate::skills::SkillTree;
 
@@ -95,6 +96,8 @@ impl Game {
         self.equip = Equip::default();
         self.inv = Inventory::default();
         self.skills = SkillTree::default();
+        self.build = Build::default();
+        self.choice = None;
         self.enemies.clear();
         self.projs.clear();
         self.parts.clear();
@@ -263,8 +266,10 @@ impl Game {
                     self.audio.play(Sfx::Pickup);
                     self.burst(pos, 16, hex(0xe8e2cc), 50.0, 0.6, 0.0);
                 }
+                PickK::Boon(g) => self.open_choice(g),
+                PickK::Pact => self.open_choice(God::Tezcatlipoca),
                 PickK::Cacao => {
-                    self.player.hp = (self.player.hp + 2).min(st.max_hp);
+                    self.heal(2, st.max_hp);
                     self.player.energy = (self.player.energy + 25.0).min(100.0);
                     self.ftext(pos - vec2(0.0, 8.0), "+2", hex(0xd8343a));
                     self.audio.play(Sfx::Pickup);
@@ -284,7 +289,7 @@ impl Game {
             a.lit = true;
             let pos = a.pos;
             self.checkpoint = vec2(pos.x - PW / 2.0, pos.y - PH);
-            self.player.hp = st.max_hp;
+            self.heal(st.max_hp, st.max_hp);
             self.player.energy = 100.0;
             self.player.revive_used = false;
             self.notice("Altar encendido: vida restaurada y punto de regreso", hex(0xffb020));

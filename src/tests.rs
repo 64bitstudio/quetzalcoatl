@@ -1,5 +1,6 @@
 //! Pruebas de la lógica pura (no requieren ventana ni GPU): `cargo test`.
 
+use crate::boons::StatMods;
 use crate::font;
 use crate::game::{compute_stats, xp_needed};
 use crate::items::*;
@@ -130,7 +131,7 @@ fn gate_opens_and_closes() {
 
 #[test]
 fn base_stats() {
-    let s = compute_stats(&Equip::default(), &SkillTree::default());
+    let s = compute_stats(&Equip::default(), &SkillTree::default(), &StatMods::default());
     assert_eq!(s.max_hp, 5);
     assert_eq!(s.melee_dmg, 3);
     assert_eq!(s.air_jumps, 0);
@@ -140,7 +141,7 @@ fn base_stats() {
 #[test]
 fn jade_full_set_gives_shield_regen_and_hp() {
     let eq = Equip { head: Set::Jade, cape: Set::Jade, weapon: Set::Jade };
-    let s = compute_stats(&eq, &SkillTree::default());
+    let s = compute_stats(&eq, &SkillTree::default(), &StatMods::default());
     assert_eq!(s.max_hp, 7);
     assert!(s.shield, "3 piezas de jade dan escudo sin la habilidad");
     assert_eq!(s.shield_cd, 4.0);
@@ -154,12 +155,12 @@ fn wind_set_and_double_jump_stack() {
     let eq = Equip { head: Set::Viento, cape: Set::Viento, weapon: Set::Quetzal };
     let mut sk = SkillTree::default();
     sk.owned[0][0] = true; // Doble salto
-    let s = compute_stats(&eq, &sk);
+    let s = compute_stats(&eq, &sk, &StatMods::default());
     assert_eq!(s.air_jumps, 2);
     assert!(s.glide);
     assert!(!s.dash_gust, "el vendaval al esquivar requiere 3 piezas");
     let eq3 = Equip { weapon: Set::Viento, ..eq };
-    let s3 = compute_stats(&eq3, &sk);
+    let s3 = compute_stats(&eq3, &sk, &StatMods::default());
     assert!(s3.dash_gust);
 }
 
@@ -168,7 +169,7 @@ fn fire_build_damage() {
     let eq = Equip { head: Set::Fuego, cape: Set::Fuego, weapon: Set::Fuego };
     let mut sk = SkillTree::default();
     sk.owned[1][0] = true; // Filo ardiente
-    let s = compute_stats(&eq, &sk);
+    let s = compute_stats(&eq, &sk, &StatMods::default());
     // arma 2 + filo 1 + yelmo 1
     assert_eq!(s.melee_dmg, 4);
     assert!(s.melee_burn);
@@ -176,6 +177,21 @@ fn fire_build_damage() {
     assert_eq!(s.fire_cost, 10.0);
     // base 3 + set 1 + yelmo 1
     assert_eq!(s.fire_dmg, 5);
+}
+
+#[test]
+fn blessings_change_real_stats() {
+    use crate::boons::{BoonId, Build, Owned, Rarity};
+    let mut b = Build::default();
+    b.add(Owned { id: BoonId::PielDeJade, rarity: Rarity::Comun }, 1);
+    b.add(Owned { id: BoonId::Granizo, rarity: Rarity::Comun }, 1);
+    let base = compute_stats(&Equip::default(), &SkillTree::default(), &StatMods::default());
+    let s = compute_stats(&Equip::default(), &SkillTree::default(), &b.stat_mods(1));
+    assert_eq!(s.max_hp, base.max_hp + 2);
+    assert_eq!(s.melee_dmg, base.melee_dmg + 1);
+    b.add(Owned { id: BoonId::EspejoHumeante, rarity: Rarity::Epica }, 1);
+    let s = compute_stats(&Equip::default(), &SkillTree::default(), &b.stat_mods(1));
+    assert_eq!(s.melee_dmg, ((base.melee_dmg + 1) as f32 * 1.6).round() as i32);
 }
 
 // ------------------------------------------------------------ inventario y árbol

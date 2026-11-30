@@ -1,7 +1,9 @@
 mod art;
+mod boons;
 mod boss;
 mod audio;
 mod canvas;
+mod choice;
 mod combat;
 mod debug;
 mod descent;
@@ -43,7 +45,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, resumen, sala, puertas, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let give_all = |g: &mut Game| {
         for slot in SLOTS {
@@ -72,6 +74,13 @@ fn setup_scene(g: &mut Game, scene: &str) {
             g.amb_done = vec![true; g.amb_done.len()];
             g.player.pos.x = g.doors[0].pos.x - 40.0;
             g.cam.x = (g.player.pos.x - 120.0).max(0.0);
+        }
+        "bendicion" | "pacto" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            g.run.depth = 4;
+            let god = if scene == "pacto" { boons::God::Tezcatlipoca } else { boons::God::Tlaloc };
+            g.open_choice(god);
         }
         "jefe9" => {
             g.scene = Scene::Tamoanchan;

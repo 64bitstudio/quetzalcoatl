@@ -130,6 +130,8 @@ impl Game {
                 let n = 8 + self.run.depth as u32 * 4;
                 self.pickups.push(pop(PickK::Bones(n), 0.0));
             }
+            Reward::Bendicion(g) => self.pickups.push(pop(PickK::Boon(g), 0.0)),
+            Reward::Pacto => self.pickups.push(pop(PickK::Pact, 0.0)),
         }
         self.burst(pos, 24, hex(0xffd23f), 70.0, 0.7, 0.0);
     }

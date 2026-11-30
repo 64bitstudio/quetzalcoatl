@@ -40,6 +40,7 @@ impl Game {
             match self.state {
                 State::Menu => self.draw_menu(),
                 State::Dead => self.draw_dead(),
+                State::Choice => self.draw_choice(),
                 State::Playing => {}
             }
         }
@@ -209,6 +210,16 @@ impl Game {
                     self.bank.feather.draw(x, y, false, 0.5, WHITE, false);
                 }
                 PickK::Cacao => self.bank.cacao.draw(x, y, false, 0.5, WHITE, false),
+                PickK::Boon(g) => {
+                    let gc = hex(g.color());
+                    draw_circle(x, y, 10.0 + (self.time * 4.0).sin() * 1.5, with_alpha(gc, 0.22));
+                    draw_circle(x, y, 6.5, with_alpha(gc, 0.3));
+                    self.bank.god_icons[g as usize].draw(x, y, false, 0.5, WHITE, false);
+                }
+                PickK::Pact => {
+                    draw_circle(x, y, 10.0 + (self.time * 4.0).sin() * 1.5, with_alpha(hex(0xb05ae0), 0.25));
+                    self.bank.god_icons[4].draw(x, y, false, 0.5, WHITE, false);
+                }
                 PickK::Bones(_) => {
                     draw_circle(x, y, 7.0 + (self.time * 4.0).sin(), with_alpha(hex(0xe8e2cc), 0.18));
                     self.bank.bones.draw(x, y, false, 0.5, WHITE, false);
@@ -505,6 +516,8 @@ impl Game {
                         Reward::Pluma => self.bank.feather.draw(d.pos.x, iy, false, 0.5, tint, false),
                         Reward::Curacion => self.bank.cacao.draw(d.pos.x, iy, false, 0.5, tint, false),
                         Reward::Huesos => self.bank.bones.draw(d.pos.x, iy, false, 0.5, tint, false),
+                        Reward::Bendicion(g) => self.bank.god_icons[g as usize].draw(d.pos.x, iy, false, 0.5, tint, false),
+                        Reward::Pacto => self.bank.god_icons[4].draw(d.pos.x, iy, false, 0.5, tint, false),
                     }
                     rw.label().to_string()
                 }

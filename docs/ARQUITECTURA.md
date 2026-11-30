@@ -26,8 +26,21 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 - `descent.rs`: `load_room` carga la sala (el jugador conserva vida, equipo y habilidades), la sala de combate usa el
   motor de **emboscadas** (muros = bordes de la sala, oleadas por nivel), `room_cleared` entrega la recompensa elegida en
   la puerta anterior y abre las puertas, `update_doors` cruza a la siguiente sala o nivel. Vencer al jefe del nivel 9 gana la partida.
-- Recompensas actuales (`Reward`): equipo, pluma, cacao (curación) y huesos. Bendiciones, Códices, tianguis y pactos
-  llegan en los tickets 004–005.
+- Recompensas (`Reward`): bendición de un dios, pacto (desde el nivel 2), equipo, pluma, cacao (curación) y huesos.
+  La primera sala de cada nivel siempre da una bendición. Códices en el ticket 005.
+
+## Bendiciones (boons.rs, choice.rs)
+
+- Catálogo de datos (`CATALOG`, 31 bendiciones) con rareza (común/rara/épica/legendaria = x1, x1.5, x2, x3).
+  Ehécatl gobierna la esquiva, Tláloc el ataque básico (rayos, mojar), Xiuhtecuhtli el especial y el fuego, Coatlicue el
+  lanzador/clavado y la defensa; Tezcatlipoca ofrece pactos con maldición; 4 bendiciones duales requieren dos dioses.
+- `Build` (en `Game`) guarda las de la partida. El combate consulta **puntos de enganche puros**: `on_hit`, `on_dodge`,
+  `on_kill`, `on_hurt`, `on_launch`, `on_slam`, más `stat_mods` (que entra en `compute_stats`) y `can_heal` (toda curación
+  pasa por `Game::heal`, que respeta la maldición "Sin curación").
+- Las habilidades del antiguo árbol existen como bendiciones (`Build::grants`); `Game::power(Skill)` acepta ambas fuentes
+  hasta que el árbol se retire (ticket 006).
+- Puertas con recompensa `Bendicion(dios)` o `Pacto` → orbe → `choice.rs` pausa el juego y ofrece 3 opciones (2 en los
+  pactos, que se pueden rechazar). Las ofertas son deterministas por semilla, sala y bendiciones ya tomadas.
 
 ## Aleatoriedad
 
@@ -51,6 +64,8 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 | `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
 | `rooms.rs` | Generador de salas, puertas y oleadas por semilla (puro, con pruebas de recorrido) |
 | `descent.rs` | Cargar/despejar salas, recompensas y puertas |
+| `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
+| `choice.rs` | Pantalla de elección de bendición o pacto |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |

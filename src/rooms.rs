@@ -11,6 +11,7 @@
 
 use macroquad::prelude::vec2;
 
+use crate::boons::{God, GODS};
 use crate::level::{AmbushDef, Level, Spawn, SpawnKind, EMPTY, PLAT, SOLID, SPIKE, TS};
 use crate::rng::{mix_seed, Rng};
 
@@ -54,6 +55,10 @@ pub enum Reward {
     Pluma,
     Curacion,
     Huesos,
+    /// Elegir entre 3 bendiciones del dios.
+    Bendicion(God),
+    /// Pacto de Tezcatlipoca (desde el nivel 2).
+    Pacto,
 }
 
 impl Reward {
@@ -63,6 +68,8 @@ impl Reward {
             Reward::Pluma => "Pluma",
             Reward::Curacion => "Cacao",
             Reward::Huesos => "Huesos",
+            Reward::Bendicion(g) => g.name(),
+            Reward::Pacto => "Pacto",
         }
     }
 }
@@ -115,10 +122,19 @@ pub fn level_rooms(seed: u64, depth: u8) -> Vec<RoomKind> {
     v
 }
 
-const WEIGHTS: [(Reward, u32); 4] = [(Reward::Equipo, 25), (Reward::Pluma, 20), (Reward::Curacion, 25), (Reward::Huesos, 30)];
+fn weights(depth: u8) -> Vec<(Reward, u32)> {
+    let mut w = vec![(Reward::Equipo, 12), (Reward::Pluma, 8), (Reward::Curacion, 14), (Reward::Huesos, 16)];
+    for g in GODS {
+        w.push((Reward::Bendicion(g), 12));
+    }
+    if depth >= 2 {
+        w.push((Reward::Pacto, 6));
+    }
+    w
+}
 
-fn pick_reward(r: &mut Rng, avoid: &[Reward]) -> Reward {
-    let pool: Vec<(Reward, u32)> = WEIGHTS.iter().copied().filter(|(w, _)| !avoid.contains(w)).collect();
+fn pick_reward(r: &mut Rng, avoid: &[Reward], depth: u8) -> Reward {
+    let pool: Vec<(Reward, u32)> = weights(depth).into_iter().filter(|(w, _)| !avoid.contains(w)).collect();
     let total: u32 = pool.iter().map(|p| p.1).sum();
     let mut t = r.next_u32() % total;
     for (w, p) in &pool {
@@ -130,9 +146,10 @@ fn pick_reward(r: &mut Rng, avoid: &[Reward]) -> Reward {
     pool[0].0
 }
 
-/// Recompensa de la primera sala de la partida.
+/// Recompensa de la primera sala de un nivel: siempre una bendición (como en Hades, se arranca con poder).
 pub fn first_reward(seed: u64) -> Reward {
-    pick_reward(&mut Rng::new(room_seed(seed, 0, 0)), &[])
+    let mut r = Rng::new(room_seed(seed, 0, 0));
+    Reward::Bendicion(GODS[(r.next_u32() % 4) as usize])
 }
 
 // ---------------------------------------------------------------- bloques
@@ -306,7 +323,7 @@ pub fn build_room(seed: u64, depth: u8, idx: usize) -> RoomPlan {
             let n_doors = range(&mut r, 2, 3) as usize;
             let mut rewards = Vec::new();
             for _ in 0..n_doors {
-                let rw = pick_reward(&mut r, &rewards);
+                let rw = pick_reward(&mut r, &rewards, depth);
                 rewards.push(rw);
             }
             let end_x = w - 16;
@@ -470,6 +487,18 @@ mod tests {
             assert!(p.doors.iter().all(|d| d.exit == Exit::Sala));
             assert!(!p.waves().is_empty() && p.waves().iter().all(|w| !w.is_empty()));
         }
+    }
+
+    #[test]
+    fn blessings_are_common_and_pacts_start_at_level_2() {
+        let rewards = |depth: u8| -> Vec<Reward> {
+            (0..300u64).flat_map(|s| build_room(s, depth, 0).doors.into_iter().filter_map(|d| d.reward)).collect()
+        };
+        let l1 = rewards(1);
+        assert!(l1.iter().any(|r| matches!(r, Reward::Bendicion(_))));
+        assert!(!l1.contains(&Reward::Pacto), "no hay pactos en el nivel 1");
+        assert!(rewards(4).contains(&Reward::Pacto));
+        assert!(matches!(first_reward(5), Reward::Bendicion(_)));
     }
 
     #[test]
