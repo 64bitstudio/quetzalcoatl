@@ -34,12 +34,12 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 ## Decisiones tomadas sobre la marcha (revisar)
 
-- **Pregunta del QA (HU-10), decisión del PO:** la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
+- ~~**Pregunta del QA (HU-10)**~~ **resuelta por el PO (2026-11-30): la partida diaria ignora la aldea** (ticket 014). Texto original: la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
 - **Numerales (012):** el criterio pide "puntos y barras"; las unidades usan barras de 5 y puntos (convención maya/mixteca), aunque en las fuentes mexicas suelen ser solo puntos. Banderas (20), plumas (400) y bolsas (8000) sí son mexicas. Revisar con el riesgo cultural P4.
 
 - **Hora del Tonalli del día (011):** el día cambia a medianoche del centro de México (UTC−6, sin horario de verano), igual para todos los jugadores. Alternativa: hora local de cada jugador (pero entonces la semilla no sería la misma a la misma hora en todo el mundo).
 - **Récord del día (011):** se guarda el intento oficial (el primero del día) y el mejor nivel de práctica; la línea copiable sale en el resumen (tecla C) y también se imprime en la terminal.
-- **Partida diaria y Soles (011):** el Tonalli del día siempre se juega en el Sol 1 para que sea comparable; los desbloqueos de la aldea sí aplican.
+- **Partida diaria y Soles (011):** el Tonalli del día siempre se juega en el Sol 1 para que sea comparable; desde el 014 tampoco aplican las mejoras de la aldea.
 - **Modificadores de los 20 signos (011):** propuesta de diseño (p. ej. Miquiztli −1 vida y huesos ×2, Ácatl lluvia de flechas); revisar en el balance 013.
 - ~~**Sin pantalla durante parte del trabajo (008–011):**~~ las capturas y pruebas del piloto se hicieron antes de fusionar (PRs #9–#13).
 

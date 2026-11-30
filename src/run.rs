@@ -111,6 +111,8 @@ impl Game {
             // la partida diaria siempre es Sol 1 (RunState::new): comparable entre jugadores
             self.run = RunState::new(seed);
             self.run.daily = Some((jdn, official));
+            // sin mejoras de la aldea: arma y atavíos de Quetzal
+            self.equip = self.saved_equip();
         } else {
             self.run = RunState::new(fresh_seed());
             self.run.sun = self.save.sol.clamp(1, crate::calendar::max_sun(self.save.soles_vencidos));
@@ -174,7 +176,7 @@ impl Game {
     /// Arma y atavíos guardados en Tamoanchan.
     pub(crate) fn saved_equip(&self) -> Equip {
         let set = |i: u8| SETS[(i as usize).min(3)];
-        let v = self.village();
+        let v = self.run_village();
         let w = set(self.save.equipo[0]);
         let h = set(self.save.equipo[1]);
         let c = set(self.save.equipo[2]);

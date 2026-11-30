@@ -75,7 +75,12 @@ pub struct Village<'a> {
     pub habitantes: &'a [String],
 }
 
-impl Village<'_> {
+impl<'a> Village<'a> {
+    /// La aldea que vale dentro de una partida: en el Tonalli del día no cuenta ninguna mejora (decisión del PO,
+    /// 2026-11-30), para que todos jueguen el mismo día en igualdad de condiciones.
+    pub fn for_run(habitantes: &'a [String], daily: bool) -> Village<'a> {
+        Village { habitantes: if daily { &[] } else { habitantes } }
+    }
     fn unlocks(&self) -> impl Iterator<Item = Unlock> + '_ {
         self.habitantes.iter().filter_map(|id| habitante(id)).flat_map(|h| h.unlocks.iter().copied())
     }
@@ -95,7 +100,7 @@ impl Village<'_> {
     pub fn vida_extra(&self) -> i32 {
         self.unlocks().filter(|u| *u == Unlock::VidaExtra).count().min(MAX_VIDA_EXTRA) as i32
     }
-        pub fn xolotl_revives(&self) -> u32 {
+    pub fn xolotl_revives(&self) -> u32 {
         self.unlocks().filter(|u| *u == Unlock::XolotlRevive).count().min(MAX_XOLOTL_REVIVE) as u32
     }
     /// Cuántas estructuras dibuja la aldea (casas, fogatas, milpa, mercado…).
@@ -125,6 +130,22 @@ pub fn bones_kept(run_bones: u32, victory: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daily_run_ignores_the_village() {
+        // aldea completa: todas las mejoras
+        let all: Vec<String> = HABITANTES.iter().map(|h| h.id.to_string()).collect();
+        let normal = Village::for_run(&all, false);
+        assert!(normal.has(Unlock::TresPuertas) && normal.vida_extra() == 1 && normal.xolotl_revives() == 1);
+        let daily = Village::for_run(&all, true);
+        for u in [Unlock::TresPuertas, Unlock::MasCodices, Unlock::MasDuales] {
+            assert!(!daily.has(u), "{u:?} no debe aplicar en el Tonalli del día");
+        }
+        assert_eq!(daily.vida_extra(), 0);
+        assert_eq!(daily.xolotl_revives(), 0);
+        assert!(daily.weapon_ok(Set::Quetzal));
+        assert!(!daily.weapon_ok(Set::Fuego) && !daily.outfit_ok(Set::Jade));
+    }
 
     #[test]
     fn half_the_bones_survive_a_fall() {
