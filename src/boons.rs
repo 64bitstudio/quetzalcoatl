@@ -72,6 +72,13 @@ pub enum Rarity {
 }
 
 impl Rarity {
+    pub fn up(self) -> Rarity {
+        match self {
+            Rarity::Comun => Rarity::Rara,
+            Rarity::Rara => Rarity::Epica,
+            _ => Rarity::Legendaria,
+        }
+    }
     pub fn mult(self) -> f32 {
         match self {
             Rarity::Comun => 1.0,

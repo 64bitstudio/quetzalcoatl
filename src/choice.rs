@@ -34,7 +34,13 @@ impl Game {
         // determinista por semilla, nivel, sala y bendiciones ya tomadas
         let seed = mix_seed(rooms::room_seed(self.run.seed, self.run.depth, self.run.room) ^ (0xb00 + self.build.owned.len() as u64));
         let bias = self.village().has(crate::village::Unlock::MasDuales);
-        let options = boons::offer(god, &self.build, &mut Rng::new(seed), self.run.depth.max(1), bias);
+        let mut options = boons::offer(god, &self.build, &mut Rng::new(seed), self.run.depth.max(1), bias);
+        if self.day_mod() == Some(crate::calendar::DayMod::Florido) {
+            // Xóchitl: una rareza más alta
+            for o in options.iter_mut() {
+                o.rarity = o.rarity.up();
+            }
+        }
         if options.is_empty() {
             self.notice(format!("{} ya no tiene nada que ofrecerte", god.name()), hex(god.color()));
             return;

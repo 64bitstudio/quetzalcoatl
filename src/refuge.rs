@@ -30,7 +30,15 @@ pub struct RefugeUi {
     pub talk: Option<(Npc, &'static Dialog, usize)>,
 }
 
-const MAIN: [&str; 4] = ["Descender al Mictlán", "Crear habitantes", "Hablar", "Arma y atavíos"];
+const MAIN: [&str; 6] = ["Descender al Mictlán", "Tonalli del día", "Sol", "Crear habitantes", "Hablar", "Arma y atavíos"];
+const M_SOL: usize = 2;
+
+fn left() -> bool {
+    is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A)
+}
+fn right() -> bool {
+    is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D)
+}
 
 fn up() -> bool {
     is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W)
@@ -73,14 +81,28 @@ impl Game {
                 if down() {
                     self.refuge.sel = (self.refuge.sel + 1) % MAIN.len();
                 }
-                if esc {
+                // Sol: izquierda/derecha (o Enter) entre los soles desbloqueados
+                let max = crate::calendar::max_sun(self.save.soles_vencidos);
+                let sol = self.save.sol.clamp(1, max);
+                if self.refuge.sel == M_SOL && (left() || right() || (self.state_t > 0.3 && confirm_pressed())) {
+                    let next = if left() { if sol == 1 { max } else { sol - 1 } } else if sol == max { 1 } else { sol + 1 };
+                    if next != self.save.sol {
+                        self.save.sol = next;
+                        self.persist();
+                        self.audio.play(Sfx::Pickup);
+                    }
+                } else if esc {
                     self.go(Event::Salir);
                 } else if self.state_t > 0.3 && confirm_pressed() {
                     self.audio.play(Sfx::Swing);
                     match self.refuge.sel {
                         0 => self.go(Event::EntrarPortal),
-                        1 => self.refuge.mode = Mode::Habitantes,
-                        2 => self.refuge.mode = Mode::Hablar,
+                        1 => {
+                            self.pending_daily = true;
+                            self.go(Event::EntrarPortal);
+                        }
+                        3 => self.refuge.mode = Mode::Habitantes,
+                        4 => self.refuge.mode = Mode::Hablar,
                         _ => self.refuge.mode = Mode::Atavios,
                     }
                     self.refuge.sub = 0;
@@ -248,22 +270,48 @@ impl Game {
         let seen = |id: &str| self.save.dialogos_vistos.contains(id);
         match self.refuge.mode {
             Mode::Main => {
+                let max = crate::calendar::max_sun(self.save.soles_vencidos);
+                let sol = self.save.sol.clamp(1, max);
                 for (i, t) in MAIN.iter().enumerate() {
-                    let y = py + 8.0 + i as f32 * 14.0;
+                    let y = py + 6.0 + i as f32 * 12.0;
                     let sel = self.refuge.sel == i;
                     if sel {
-                        draw_rectangle(px + 4.0, y - 3.0, pw - 8.0, 12.0, Color::new(0.25, 0.15, 0.3, 0.9));
+                        draw_rectangle(px + 4.0, y - 2.5, pw - 8.0, 10.5, Color::new(0.25, 0.15, 0.3, 0.9));
                     }
-                    font::draw(t, px + 10.0, y, 1.0, if sel { WHITE } else { hex(0xbbbbbb) });
-                    let new = i == 2 && NPCS.iter().any(|n| dialogue::has_new(*n, &ctx, &seen));
-                    let afford = i == 1 && HABITANTES.iter().any(|h| village::can_create(h.id, &self.save.habitantes, self.save.huesos));
+                    let label = if i == M_SOL { format!("Sol: < {sol} · {} >", crate::calendar::SUNS[(sol - 1) as usize].0) } else { t.to_string() };
+                    let c = if i == M_SOL && max == 1 { hex(0x777777) } else if sel { WHITE } else { hex(0xbbbbbb) };
+                    font::draw(&label, px + 10.0, y, 1.0, c);
+                    let new = i == 4 && NPCS.iter().any(|n| dialogue::has_new(*n, &ctx, &seen));
+                    let afford = i == 3 && HABITANTES.iter().any(|h| village::can_create(h.id, &self.save.habitantes, self.save.huesos));
                     if new || afford {
                         font::draw("¡nuevo!", px + pw - 40.0, y, 1.0, hex(0xffd23f));
                     }
                 }
-                let lines = font::wrap("Cada hueso rescatado del Mictlán se vuelve gente nueva. Al caer, la mitad de los huesos se rompe.", 36);
-                for (i, l) in lines.iter().enumerate() {
-                    font::draw(l, px + 6.0, py + 70.0 + i as f32 * 8.0, 1.0, hex(0x999999));
+                // información de la opción elegida
+                let info = match self.refuge.sel {
+                    1 => {
+                        let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
+                        let t = crate::calendar::Tonalli::of(jdn);
+                        let key = crate::calendar::date_key(jdn);
+                        let rec = self.save.diario.get(&key);
+                        let status = match rec {
+                            Some(r) if r.oficial => {
+                                let got = if r.nivel_alcanzado >= 10 { "victoria".to_string() } else { format!("nivel {}", r.nivel_alcanzado) };
+                                format!("Intento oficial hecho: {got}. Ahora es práctica.")
+                            }
+                            _ => "Tu primer intento de hoy es el oficial.".to_string(),
+                        };
+                        format!("Hoy es {} ({}, {key}). {} Misma semilla para todos. {status}", t.name(), crate::calendar::SIGNS[t.sign].1, t.day_mod().describe())
+                    }
+                    M_SOL if max == 1 => "Vence a Mictlantecuhtli para encender el 2.º Sol.".to_string(),
+                    M_SOL => {
+                        let (n, d) = crate::calendar::SUNS[(sol - 1) as usize];
+                        format!("{n}. {d} Cada Sol suma los cataclismos de los anteriores.")
+                    }
+                    _ => "Cada hueso rescatado del Mictlán se vuelve gente nueva. Al caer, la mitad de los huesos se rompe.".to_string(),
+                };
+                for (i, l) in font::wrap(&info, 36).iter().enumerate().take(7) {
+                    font::draw(l, px + 6.0, py + 82.0 + i as f32 * 8.0, 1.0, hex(0x999999));
                 }
             }
             Mode::Habitantes => {

@@ -75,6 +75,8 @@ pub enum HazardKind {
     Flechas,
     /// Respiradero de humo que lanza una columna ardiente.
     Humo,
+    /// Meteoros del Sol de Lluvia de fuego.
+    Meteoros,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

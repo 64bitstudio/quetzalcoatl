@@ -63,6 +63,11 @@ la lluvia de flechas, los que devoran corazones, las aguas oscuras y el humo sin
   Tezcatlipoca** con maldición. El penacho toma el color de tu dios dominante.
 - **Códices:** reliquias que cambian una regla del juego (13).
 - **Pluma de quetzal:** sube la rareza de una bendición. **Huesos:** se ganan con cada baja (el combo los multiplica).
+- **Jefes:** Tezcatlipoca / Itztlacoliuhqui (nivel 3), Itzpapálotl (6) y Mictlantecuhtli (9), que esparce los huesos
+  de la humanidad: recupéralos para poder vencerlo.
+- **Tonalli del día:** una partida diaria con la fecha del calendario mexica de 260 días (misma semilla para todos, un
+  modificador por signo, un intento oficial; C copia tu resultado). **Cinco Soles:** al ganar se abre el siguiente Sol,
+  con cataclismos acumulables (jaguar, viento, lluvia de fuego, agua).
 - **Xólotl**, tu gemelo xoloitzcuintle, te sigue, te acerca cacao y huesos, muerde a los aturdidos y te revive una
   vez por nivel (dos con el criador de xolos de la aldea).
 - **Tamoanchan:** al caer conservas la mitad de los huesos; con ellos creas habitantes que abren armas, atavíos y
@@ -82,6 +87,8 @@ la lluvia de flechas, los que devoran corazones, las aguas oscuras y el humo sin
 | `src/boons.rs` / `src/choice.rs` | Bendiciones de los dioses, pactos de Tezcatlipoca y su pantalla de elección |
 | `src/rooms.rs` / `src/descent.rs` | Generador de salas (formas, puertas, oleadas, peligros) y carga de salas y recompensas |
 | `src/biomes.rs` / `src/hazards.rs` | Arte de los 9 biomas del Mictlán y sus peligros |
+| `src/boss.rs` | Jefes de los niveles 3, 6 y 9 |
+| `src/calendar.rs` | Tonalpohualli, Tonalli del día y Cinco Soles |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
 | `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
@@ -103,6 +110,6 @@ cargo test                                            # salas, bendiciones, Cód
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `xolotl`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `diario`, `xolotl`, `jefe6`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

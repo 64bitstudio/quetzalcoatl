@@ -32,10 +32,13 @@ pub struct Estadisticas {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecordDiario {
+    /// Resultado del intento oficial (el primero del día): nivel alcanzado (10 = victoria), tiempo y combo.
     pub nivel_alcanzado: u8,
     pub tiempo_s: u32,
     pub combo_max: u32,
     pub oficial: bool,
+    /// Mejor nivel en las partidas de práctica del mismo día (10 = victoria).
+    pub mejor_practica: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -61,6 +64,8 @@ pub struct SaveData {
     pub opciones: Opciones,
     /// Arma sagrada, cabeza y capa elegidas en Tamoanchan (índices de set).
     pub equipo: [u8; 3],
+    /// Sol elegido para el próximo descenso (1–5; 0 en guardados viejos = 1).
+    pub sol: u8,
 }
 
 impl Default for SaveData {
@@ -76,6 +81,7 @@ impl Default for SaveData {
             diario: BTreeMap::new(),
             opciones: Opciones::default(),
             equipo: [0, 0, 0],
+            sol: 1,
         }
     }
 }
@@ -175,9 +181,10 @@ mod tests {
         d.desbloqueos.insert("arma:lanza".into());
         d.dialogos_vistos.insert("xolotl-01".into());
         d.estadisticas = Estadisticas { partidas: 12, muertes: 11, victorias: 1, mejor_combo: 64, bajas_totales: 870, zona_max: 9, codices: 4 };
-        d.diario.insert("2026-11-29".into(), RecordDiario { nivel_alcanzado: 6, tiempo_s: 1310, combo_max: 41, oficial: true });
+        d.diario.insert("2026-11-29".into(), RecordDiario { nivel_alcanzado: 6, tiempo_s: 1310, combo_max: 41, oficial: true, mejor_practica: 8 });
         d.opciones.silencio = true;
         d.equipo = [3, 1, 2];
+        d.sol = 3;
         d
     }
 

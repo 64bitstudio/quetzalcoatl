@@ -542,6 +542,8 @@ pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    /// El próximo descenso es el Tonalli del día.
+    pub pending_daily: bool,
     pub boss_marks: Vec<crate::boss::Mark>,
     /// Trampa de Mictlantecuhtli: huesos sagrados por recuperar, si ya saltó y si ya se recuperaron.
     pub sacred_left: u32,
@@ -663,6 +665,7 @@ impl Game {
             refuge: crate::refuge::RefugeUi::default(),
             xolotl: crate::xolotl::Xolotl::default(),
             hazards: Vec::new(),
+            pending_daily: false,
             boss_marks: Vec::new(),
             sacred_left: 0,
             trap_started: false,
@@ -732,7 +735,32 @@ impl Game {
         let mut s = compute_stats(&self.equip, &self.build.stat_mods(self.run.depth));
         s.max_hp += self.run.maize; // Códice del Maíz
         s.max_hp += self.village().vida_extra(); // Ticitl, la curandera (tope +1)
+        use crate::calendar::DayMod;
+        match self.day_mod() {
+            Some(DayMod::Hogar) => s.max_hp += 1,
+            Some(DayMod::Muerte) => s.max_hp = (s.max_hp - 1).max(1),
+            Some(DayMod::Veloz) => s.speed *= 1.15,
+            Some(DayMod::Brinco) => s.air_jumps += 1,
+            Some(DayMod::Escurridizo) => s.dash_cd *= 0.7,
+            _ => {}
+        }
         s
+    }
+
+    /// Modificador del signo del día (solo en el Tonalli del día).
+    pub fn day_mod(&self) -> Option<crate::calendar::DayMod> {
+        self.run.daily.map(|(jdn, _)| crate::calendar::Tonalli::of(jdn).day_mod())
+    }
+
+    /// Modificadores acumulados del Sol de la partida.
+    pub fn sun_mods(&self) -> crate::calendar::SunMods {
+        crate::calendar::sun_mods(self.run.sun)
+    }
+
+    /// Cuánto llena el frenesí (bendiciones × Ollin).
+    pub fn frenzy_gain(&self) -> f32 {
+        let day = if self.day_mod() == Some(crate::calendar::DayMod::Movimiento) { 2.0 } else { 1.0 };
+        self.build.frenzy_gain() * day
     }
 
     /// Habilidad concedida por una bendición de la partida.
@@ -832,6 +860,22 @@ impl Game {
         st.bajas_totales += s.kills;
         st.zona_max = st.zona_max.max(s.depth);
         st.codices += s.codices as u32;
+        if s.victory {
+            self.save.soles_vencidos = self.save.soles_vencidos.max(s.sun);
+        }
+        // Tonalli del día: el primer intento es el oficial; los demás cuentan como práctica
+        if let Some((jdn, official)) = self.run.daily {
+            let reached = if s.victory { 10 } else { s.depth };
+            let r = self.save.diario.entry(crate::calendar::date_key(jdn)).or_default();
+            if official {
+                r.oficial = true;
+                r.nivel_alcanzado = reached;
+                r.tiempo_s = s.time as u32;
+                r.combo_max = s.best_combo;
+            } else {
+                r.mejor_practica = r.mejor_practica.max(reached);
+            }
+        }
         // huesos que sobreviven a la partida (la mitad al caer)
         self.save.huesos += s.kept;
     }
@@ -857,6 +901,13 @@ impl Game {
                 self.update_refuge();
             }
             Scene::Resumen => {
+                if is_key_pressed(KeyCode::C) {
+                    if let Some(line) = self.summary.as_ref().and_then(|s| s.daily_line.clone()) {
+                        macroquad::miniquad::window::clipboard_set(&line);
+                        println!("{line}");
+                        self.notice("Resultado copiado", crate::art::hex(0xffd23f));
+                    }
+                }
                 if self.state_t > 1.0 && confirm_pressed() {
                     self.go(Event::Continuar);
                 }

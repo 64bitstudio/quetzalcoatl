@@ -96,6 +96,20 @@ pub struct DoorPlan {
 pub struct RoomOpts {
     pub three_doors: bool,
     pub more_codices: bool,
+    /// Ráfagas de viento en todas las salas (Sol de Viento, día Ehécatl).
+    pub wind: bool,
+    /// Lluvia de flechas en todas las salas (día Ácatl).
+    pub arrows: bool,
+    /// Navajas en el suelo (día Técpatl).
+    pub blades: bool,
+    /// Agua en fosos y arenas (día Atl).
+    pub water: bool,
+    /// Inundaciones (Sol de Agua): agua y más estanques.
+    pub floods: bool,
+    /// Meteoros (Sol de Lluvia de fuego).
+    pub meteors: bool,
+    /// Más enemigos de un tipo (días Océlotl y Cuauhtli).
+    pub extra_spawn: Option<SpawnKind>,
 }
 
 pub struct RoomPlan {
@@ -408,8 +422,11 @@ fn is_flyer(k: SpawnKind) -> bool {
 }
 
 /// Oleadas: los de tierra en celdas alcanzables (`ground`), los voladores en aire libre (`air`).
-fn waves(r: &mut Rng, depth: u8, ground: &[(usize, usize)], air: &[(usize, usize)]) -> Vec<Vec<Spawn>> {
-    let pool = pool(depth);
+fn waves(r: &mut Rng, depth: u8, ground: &[(usize, usize)], air: &[(usize, usize)], extra: Option<SpawnKind>) -> Vec<Vec<Spawn>> {
+    let mut pool = pool(depth);
+    if let Some(k) = extra {
+        pool.extend([k, k]);
+    }
     let n_waves = (1 + depth as u32 / 3 + range(r, 0, 1)).min(3);
     let mut out = Vec::new();
     for _ in 0..n_waves {
@@ -463,7 +480,7 @@ struct Layout {
     trigger_row: usize,
 }
 
-fn pasillo(r: &mut Rng, depth: u8) -> Layout {
+fn pasillo(r: &mut Rng, depth: u8, water: bool) -> Layout {
     let n_mid = range(r, 2, 3) as usize;
     let mut parts = vec![flat(8)];
     for _ in 0..n_mid {
@@ -481,7 +498,7 @@ fn pasillo(r: &mut Rng, depth: u8) -> Layout {
         }
     }
     // ríos: los fosos sin fondo se vuelven agua con lecho de piedra
-    if has_water(depth) {
+    if has_water(depth) || water {
         for x in 0..w {
             if (9..H).all(|y| g.get(x as i32, y as i32) == EMPTY) {
                 g.set(x, 9, WATER);
@@ -501,7 +518,7 @@ fn pasillo(r: &mut Rng, depth: u8) -> Layout {
     }
 }
 
-fn arena(r: &mut Rng, depth: u8) -> Layout {
+fn arena(r: &mut Rng, depth: u8, water: bool, floods: bool) -> Layout {
     let w = range(r, 22, 28) as usize;
     let mut g = G::new(w, H);
     g.fill(0, 0, w, 1, SOLID);
@@ -515,8 +532,9 @@ fn arena(r: &mut Rng, depth: u8) -> Layout {
         let len = range(r, 2, 4) as usize;
         g.fill(x, 8, (x + len).min(safe), 9, SOLID);
     }
-    // estanque del río
-    if has_water(depth) {
+    // estanques (río, día Atl; con inundación, dos)
+    let pools = if floods { 2 } else if has_water(depth) || water { 1 } else { 0 };
+    for _ in 0..pools {
         let x = range(r, 5, (safe - 3).max(6) as u32) as usize;
         for c in x..(x + 3).min(safe) {
             if g.get(c as i32, 8) == EMPTY {
@@ -590,7 +608,7 @@ fn descenso(r: &mut Rng, _depth: u8) -> Layout {
 }
 
 /// Coloca los peligros del nivel sobre la geometría (pura, para poder probarla).
-fn hazards(r: &mut Rng, depth: u8, l: &Layout, reach: &[bool]) -> Vec<HazardDef> {
+fn hazards(r: &mut Rng, depth: u8, l: &Layout, reach: &[bool], opts: RoomOpts) -> Vec<HazardDef> {
     let g = &l.g;
     let (fx0, fx1, fy0, fy1) = l.fight;
     let px = |c: usize| c as f32 * TS;
@@ -658,6 +676,22 @@ fn hazards(r: &mut Rng, depth: u8, l: &Layout, reach: &[bool]) -> Vec<HazardDef>
         }
         _ => {}
     }
+    // peligros extra del Sol y del signo del día
+    let has = |out: &Vec<HazardDef>, k: HazardKind| out.iter().any(|h| h.kind == k);
+    if opts.wind && !has(&out, HazardKind::Viento) {
+        out.push(HazardDef { kind: HazardKind::Viento, x: 0.0, y: 0.0, w: px(g.w), h: px(g.h), phase: phase(r) });
+    }
+    if opts.arrows && !has(&out, HazardKind::Flechas) {
+        out.push(HazardDef { kind: HazardKind::Flechas, x: px(fx0), y: px(fy0), w: px(fx1 - fx0 + 1), h: px(fy1 - fy0 + 1), phase: phase(r) });
+    }
+    if opts.meteors {
+        out.push(HazardDef { kind: HazardKind::Meteoros, x: px(fx0), y: px(fy0), w: px(fx1 - fx0 + 1), h: px(fy1 - fy0 + 1), phase: phase(r) });
+    }
+    if opts.blades && !has(&out, HazardKind::Navajas) {
+        for (x, y) in pick_floor(2, r) {
+            out.push(HazardDef { kind: HazardKind::Navajas, x: px(x.saturating_sub(1)), y: px(y), w: px(3), h: TS, phase: phase(r) });
+        }
+    }
     out
 }
 
@@ -685,9 +719,9 @@ fn combat_room(r: &mut Rng, depth: u8, opts: RoomOpts) -> RoomPlan {
     let shape = shapes[(r.next_u32() as usize) % shapes.len()];
     for attempt in 0..30 {
         let mut l = match (shape, attempt) {
-            (_, 29) => arena(r, 0), // red de seguridad
-            (Shape::Pasillo, _) => pasillo(r, depth),
-            (Shape::Arena, _) => arena(r, depth),
+            (_, 29) => arena(r, 0, false, false), // red de seguridad
+            (Shape::Pasillo, _) => pasillo(r, depth, opts.water || opts.floods),
+            (Shape::Arena, _) => arena(r, depth, opts.water, opts.floods),
             (Shape::Descenso, _) => descenso(r, depth),
         };
         // las puertas siempre sobre piso firme y con aire encima
@@ -712,8 +746,8 @@ fn combat_room(r: &mut Rng, depth: u8, opts: RoomOpts) -> RoomPlan {
         if !ok_door || ground.len() < 4 || air.is_empty() {
             continue;
         }
-        let wv = waves(r, depth, &ground, &air);
-        let hz = if attempt == 29 { Vec::new() } else { hazards(r, depth, &l, &reach) };
+        let wv = waves(r, depth, &ground, &air, opts.extra_spawn);
+        let hz = if attempt == 29 { Vec::new() } else { hazards(r, depth, &l, &reach, opts) };
         let doors = doors_for(r, &l, depth, opts);
         let amb = vec![AmbushDef { x0: 0, x1: l.g.w - 1, y0: l.trigger_row, waves: wv }];
         let start = l.start;

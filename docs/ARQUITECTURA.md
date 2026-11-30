@@ -97,6 +97,29 @@ probada) o, si no hay, un objeto. Física con `move_body`: salta paredes, huecos
 Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` gasta una revivición del nivel
 (`Xolotl::reset_level(1 + aldea)` al cargar un nivel nuevo; el criador de xolos da +1, topado). No actúa en el prólogo.
 
+## Jefes (boss.rs)
+
+- `BossKind::for_depth`: Tezcatlipoca (3), Itzpapálotl (6), Mictlantecuhtli (9). `phase` (puro) da la fase por vida:
+  Tezcatlipoca se vuelve **Itztlacoliuhqui** a la mitad (pilares de obsidiana helada); Itzpapálotl vuela, se lanza en
+  picada con mira visible y queda expuesta al aterrizar, y en su 2.ª fase hace llover navajas e invoca tzitzimime;
+  Mictlantecuhtli tiene 3 fases: al 60 % **la trampa** esparce 5 huesos sagrados (`PickK::Sacred`) y es inmune hasta
+  recuperarlos (Xólotl también los trae); después pelea enfurecido.
+- Todo ataque tiene preparación (`windup` ≥ 0.5 s, "!" sobre el jefe) y los de área marcan el suelo antes (`Mark`:
+  aviso 0.85 s, daño 0.45 s, una vez por marca).
+
+## Tonalli del día y Cinco Soles (calendar.rs)
+
+- Tonalpohualli desde el día juliano con la correlación **GMT 584283** (probada: 21-dic-2012 = 4 Xóchitl; caída de
+  Tenochtitlan, 13-ago-1521 juliano = 1 Cóatl). El día cuenta en hora del centro de México (UTC−6).
+- **Tonalli del día** (Tamoanchan → "Tonalli del día"): semilla `daily_seed(día)` igual para todos, Sol 1 y el
+  modificador del signo (20, uno por signo: `DayMod`). El primer intento del día es el **oficial**; el resumen muestra la
+  línea para compartir y la copia con C. Récords en `save.diario`.
+- **Cinco Soles**: tras ganar en el Sol n se abre el n+1 (`max_sun`). Se acumulan: 2 Jaguar (enemigos atacan 40 % más
+  seguido), 3 Viento (ráfagas en todas las salas), 4 Lluvia de fuego (meteoros), 5 Agua (inundaciones). El Sol se ve en
+  el HUD y en el resumen.
+- Los peligros extra llegan a `rooms::build_room` por `RoomOpts` (viento, flechas, navajas, agua, inundación, meteoros,
+  enemigos extra), así la semilla del día da las mismas salas a todos.
+
 ## Aleatoriedad
 
 - `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
@@ -120,6 +143,8 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
 | `rooms.rs` | Generador de salas (formas, puertas, oleadas y peligros) por semilla; puro, con pruebas de alcanzabilidad |
 | `biomes.rs` | Arte de los 9 biomas del Mictlán |
 | `hazards.rs` | Peligros de cada nivel en tiempo de juego |
+| `boss.rs` | Los tres jefes: fases, avisos y marcas de área |
+| `calendar.rs` | Tonalpohualli, Tonalli del día y Cinco Soles |
 | `descent.rs` | Cargar/despejar salas, recompensas y puertas |
 | `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
 | `choice.rs` | Pantalla de elección de bendición o pacto |
