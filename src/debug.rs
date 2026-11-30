@@ -27,7 +27,27 @@ impl Game {
                     && ((e.center() - pc).length() < 220.0 || self.amb_active.is_some() || self.boss_active)
             })
             .min_by(|a, b| (a.center() - pc).length().partial_cmp(&(b.center() - pc).length()).unwrap());
-        if descending {
+        // trampa de Mictlantecuhtli: primero recuperar los huesos sagrados
+        let sacred = self
+            .pickups
+            .iter()
+            .filter(|k| matches!(k.kind, PickK::Sacred) && !k.taken)
+            .min_by(|a, b| (a.pos - pc).length().partial_cmp(&(b.pos - pc).length()).unwrap())
+            .map(|k| k.pos);
+        if let Some(sp) = sacred {
+            let dx = sp.x - pc.x;
+            if dx.abs() > 3.0 {
+                down |= if dx > 0.0 { auto::RIGHT } else { auto::LEFT };
+            }
+            if sp.y < pc.y - 20.0 && p.on_ground && frame.is_multiple_of(15) {
+                press |= auto::JUMP;
+                down |= auto::JUMP;
+            }
+            // esquiva si viene un golpe
+            if self.player.invuln <= 0.0 && frame.is_multiple_of(40) {
+                press |= auto::DASH;
+            }
+        } else if descending {
             let row = ((p.pos.y + PH + 1.0) / TS).floor() as i32;
             let col = (pc.x / TS).floor() as i32;
             let hole = (1..self.level.w as i32 - 1).filter(|x| self.level.get(*x, row) != SOLID).min_by_key(|x| (x - col).abs());

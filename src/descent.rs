@@ -59,6 +59,11 @@ impl Game {
         self.pending_hurt.clear();
         self.explosions.clear();
         self.boss_idx = None;
+        self.boss_marks.clear();
+        self.sacred_left = 0;
+        self.trap_started = false;
+        self.trap_done = false;
+        self.boss_p2 = false;
         self.boss_active = false;
         self.boss_dead = false;
         self.victory_t = 0.0;

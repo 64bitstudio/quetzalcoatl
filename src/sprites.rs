@@ -1499,6 +1499,160 @@ pub fn boss_canvas(p: &P, arms_up: bool) -> Canvas {
 pub const BOSS_AX: f32 = 56.0;
 pub const BOSS_AY: f32 = 146.0;
 
+/// Itzpapálotl, la mariposa de obsidiana: cuerpo de calavera con garras de jaguar y alas hechas de
+/// navajas de obsidiana. `flap` ∈ [-1, 1] abre o cierra las alas; `dive` la inclina hacia adelante.
+pub fn itzpapalotl_canvas(flap: f32, dive: bool, claws_out: bool) -> Canvas {
+    let pl = pal();
+    let (w, h) = (128, 150);
+    let mut cv = Canvas::new(w, h);
+    let c = vec2(56.0, 96.0) + if dive { vec2(6.0, 6.0) } else { Vec2::ZERO };
+    let ob = Ramp::hex4(0x07060c, 0x1e1830, 0x3e3260, 0xb8a0ff);
+    let wingc = Ramp::hex4(0x14081e, 0x34184a, 0x5a2a7a, 0xc08aff);
+    // alas: abanico de navajas a cada lado (la de atrás más oscura)
+    for (side, dim) in [(-1.0f32, 0.7f32), (1.0, 1.0)] {
+        let mut l = Canvas::new(w, h);
+        let n = 7;
+        for k in 0..n {
+            let f = k as f32 / (n - 1) as f32;
+            let ang = -PI / 2.0 + side * (0.35 + f * 1.5) * (0.75 + flap * 0.25) + if dive { side * -0.3 } else { 0.0 };
+            let len = 30.0 + (1.0 - (f - 0.4).abs()) * 22.0;
+            let root = c + vec2(side * 4.0, -6.0);
+            let tip = root + polar(ang) * len;
+            let n2 = polar(ang + PI / 2.0) * (4.0 + (1.0 - f) * 3.0);
+            l.poly(&[root, root.lerp(tip, 0.55) + n2, tip, root.lerp(tip, 0.55) - n2 * 0.4], wingc.dim(dim).m());
+            l.line(root, tip, ob.dim(dim).l());
+            // ojos de mariposa
+            if k == 3 {
+                let eye = root.lerp(tip, 0.6);
+                l.ellipse(eye.x, eye.y, 3.0, 3.0, hex(0xf2c14e));
+                l.ellipse(eye.x, eye.y, 1.4, 1.4, hex(0x07060c));
+            }
+        }
+        l.bevel(&wingc.dim(dim));
+        cv.blit(&l, 0, 0, true);
+    }
+    // cuerpo: torso esquelético y falda de navajas
+    cv.ellipse_shaded(c.x, c.y, 7.0, 12.0, &ob);
+    for k in 0..4 {
+        let y = c.y - 6.0 + k as f32 * 3.5;
+        cv.line(vec2(c.x - 5.0, y), vec2(c.x + 5.0, y + 1.0), pl.bone.m());
+    }
+    for k in 0..5 {
+        let x = c.x - 8.0 + k as f32 * 4.0;
+        cv.poly(&[vec2(x - 2.0, c.y + 10.0), vec2(x + 2.0, c.y + 10.0), vec2(x + 0.5, c.y + 24.0 + (k % 2) as f32 * 4.0)], ob.m());
+    }
+    // garras de jaguar
+    for side in [-1.0f32, 1.0] {
+        let sh = c + vec2(side * 6.0, -8.0);
+        let hand = sh + if claws_out { vec2(side * 12.0, 8.0) } else { vec2(side * 6.0, 14.0) };
+        cv.taper(sh, hand, 2.6, 1.8, &pl.bone);
+        for k in 0..3 {
+            let a = vec2(side * (0.4 + k as f32 * 0.3), 1.0).normalize();
+            cv.line(hand, hand + a * 5.0, hex(0xf0e8d8));
+        }
+    }
+    // cráneo con tocado de plumas de águila y navaja en la boca
+    let hc = c + vec2(2.0, -22.0);
+    for k in 0..7 {
+        let th = -PI / 2.0 + (k as f32 - 3.0) * 0.28;
+        feather(&mut cv, hc + vec2(0.0, -6.0), th, 18.0, 2.0, 2.6, &pl.white, &ob, 0.35);
+    }
+    cv.ellipse_shaded(hc.x, hc.y, 7.5, 8.0, &pl.bone);
+    cv.ellipse(hc.x - 3.0, hc.y - 1.0, 2.2, 2.6, hex(0x07060c));
+    cv.ellipse(hc.x + 3.0, hc.y - 1.0, 2.2, 2.6, hex(0x07060c));
+    cv.set(hc.x as i32 - 3, hc.y as i32 - 1, hex(0xc08aff));
+    cv.set(hc.x as i32 + 3, hc.y as i32 - 1, hex(0xc08aff));
+    cv.poly(&[hc + vec2(-4.0, 5.0), hc + vec2(4.0, 5.0), hc + vec2(0.0, 13.0)], ob.l());
+    cv.outline();
+    cv
+}
+
+/// Mictlantecuhtli: esqueleto enorme con tocado de plumas de búho, rosetas de papel, el hígado colgando
+/// y la piel moteada de sangre. `arms` 0 = abajo, 1 = arriba (invocar / golpear el suelo).
+pub fn mictlantecuhtli_canvas(p: &P, arms: f32) -> Canvas {
+    let pl = pal();
+    let k = 2.4;
+    let (w, h) = (128, 150);
+    let mut cv = Canvas::new(w, h);
+    let (ax, ay) = (BOSS_AX, BOSS_AY);
+    let bone = Ramp::hex4(0x4e4438, 0x9a8e78, 0xd8ccb0, 0xfff6e0);
+    let blood = hex(0x8a1a1a);
+    let hip = vec2(ax, ay - 21.0 * k + p.bob * k);
+    let sh = vec2(ax + p.lean * k, hip.y - 13.0 * k + p.breath);
+    let hc = vec2(sh.x + 1.0 * k, sh.y - 8.0 * k);
+    // tocado de plumas de búho
+    let owl = Ramp::hex4(0x1a1410, 0x3a2e24, 0x6a5a48, 0xa8987e);
+    for i in 0..11 {
+        let th = -0.6 - i as f32 * 0.2 + p.plume * 0.03;
+        feather(&mut cv, hc + vec2(-2.0, -18.0), th, 26.0 + (i % 3) as f32 * 5.0, 3.0, 3.2, &owl, &pl.white, 0.2);
+    }
+    // piernas
+    for (side, dim) in [(-1.0f32, 0.8f32), (1.0, 1.0)] {
+        let hp = hip + vec2(side * 3.0 * k, 0.0);
+        let leg = if side < 0.0 { p.lb } else { p.lf };
+        let kn = hp + dir(leg.0) * 9.5 * k;
+        let ft = kn + dir(leg.0 - leg.1) * 9.0 * k;
+        cv.taper(hp, kn, 1.4 * k, 1.1 * k, &bone.dim(dim));
+        cv.taper(kn, ft, 1.1 * k, 0.9 * k, &bone.dim(dim));
+        cv.ellipse_shaded(kn.x, kn.y, 1.6 * k, 1.4 * k, &bone.dim(dim));
+        cv.taper(ft + vec2(-3.0, 1.0), ft + vec2(8.0, 2.0), 2.4, 1.6, &bone.dim(dim));
+    }
+    // pelvis, columna y costillas
+    cv.ellipse_shaded(hip.x, hip.y, 5.0 * k, 2.6 * k, &bone);
+    cv.taper(hip, sh, 1.2 * k, 1.2 * k, &bone);
+    for r in 0..5 {
+        let y = sh.y + 3.0 * k + r as f32 * 2.4 * k;
+        let half = (5.5 - r as f32 * 0.5) * k;
+        let mut ribs = Canvas::new(w, h);
+        for s in [-1.0f32, 1.0] {
+            ribs.line(vec2(sh.x, y), vec2(sh.x + s * half, y + 2.0 * k), bone.m());
+            ribs.line(vec2(sh.x, y + 1.0), vec2(sh.x + s * half, y + 2.0 * k + 1.0), bone.l());
+        }
+        cv.blit(&ribs, 0, 0, true);
+    }
+    // el hígado colgando bajo las costillas
+    let liver = sh + vec2(-2.0 * k, 15.0 * k);
+    cv.ellipse_shaded(liver.x, liver.y, 2.6 * k, 1.8 * k, &Ramp::of(0x7a2a2a));
+    // rosetas de papel en los hombros
+    for s in [-1.0f32, 1.0] {
+        let r = sh + vec2(s * 6.0 * k, 0.0);
+        cv.ellipse_shaded(r.x, r.y, 2.4 * k, 2.4 * k, &Ramp::of(0xe8dcc0));
+        cv.ellipse(r.x, r.y, 1.0 * k, 1.0 * k, blood);
+    }
+    // brazos
+    for (side, dim) in [(-1.0f32, 0.8f32), (1.0, 1.0)] {
+        let s0 = sh + vec2(side * 5.5 * k, 1.0 * k);
+        let down = if side < 0.0 { p.ab } else { p.af };
+        let up = (-PI / 2.0 + side * 0.5, 0.2);
+        let a = (down.0 + (up.0 - down.0) * arms, down.1 + (up.1 - down.1) * arms);
+        let el = s0 + dir(a.0) * 7.0 * k;
+        let wr = el + dir(a.0 + a.1) * 6.5 * k;
+        cv.taper(s0, el, 1.2 * k, 1.0 * k, &bone.dim(dim));
+        cv.taper(el, wr, 1.0 * k, 0.8 * k, &bone.dim(dim));
+        for f in 0..4 {
+            let d = dir(a.0 + a.1 + (f as f32 - 1.5) * 0.25);
+            cv.line(wr, wr + d * 2.6 * k, bone.dim(dim).l());
+        }
+    }
+    // cráneo
+    cv.ellipse_shaded(hc.x, hc.y, 5.6 * k, 6.0 * k, &bone);
+    cv.ellipse_shaded(hc.x + 1.0, hc.y + 4.5 * k, 3.6 * k, 2.4 * k, &bone);
+    for s in [-1.0f32, 1.0] {
+        cv.ellipse(hc.x + s * 2.4 * k, hc.y - 0.5 * k, 1.6 * k, 1.9 * k, hex(0x0a0606));
+        cv.set((hc.x + s * 2.4 * k) as i32, (hc.y - 0.5 * k) as i32, hex(0xff3a2a));
+    }
+    cv.poly(&[hc + vec2(-1.5, 2.0 * k), hc + vec2(1.5, 2.0 * k), hc + vec2(0.0, 3.4 * k)], hex(0x0a0606));
+    for t in 0..6 {
+        cv.rect((hc.x - 3.0 * k) as i32 + t * 3 + 1, (hc.y + 4.2 * k) as i32, 2, 3, pl.white.l());
+    }
+    // moteado de sangre
+    for (dx, dy) in [(-8.0, 30.0), (6.0, 38.0), (-3.0, 52.0), (9.0, 60.0), (-10.0, -4.0), (5.0, 2.0)] {
+        cv.set_on((sh.x + dx) as i32, (sh.y + dy) as i32, blood);
+    }
+    cv.outline();
+    cv
+}
+
 pub struct BossSet {
     pub idle: Vec<Spr>,
     pub windup: Spr,
@@ -1846,6 +2000,10 @@ pub struct Bank {
     pub xolotl: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
+    /// Itzpapálotl: 4 aleteos, picada, garras.
+    pub itz: Vec<Spr>,
+    /// Mictlantecuhtli: [quieto 0, quieto 1, brazos a medias, brazos arriba].
+    pub mict: Vec<Spr>,
     pub altar: Spr,
     pub feather: Spr,
     pub cacao: Spr,
@@ -1918,6 +2076,14 @@ impl Bank {
             god_icons: (0..5).map(|i| Spr::new(&god_icon(i), 14.0, 14.0)).collect(),
             codex: Spr::new(&codex_canvas(), 12.0, 11.0),
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
+            itz: [(-1.0, false, false), (0.0, false, false), (1.0, false, false), (0.0, false, false), (0.6, true, false), (0.3, false, true)]
+                .iter()
+                .map(|(f, d, c)| Spr::new(&itzpapalotl_canvas(*f, *d, *c), BOSS_AX, BOSS_AY))
+                .collect(),
+            mict: [(0.0, 0.0), (1.5, 0.0), (0.0, 0.5), (0.0, 1.0)]
+                .iter()
+                .map(|(br, arms)| Spr::new(&mictlantecuhtli_canvas(&P { breath: *br, ..P::default() }, *arms), BOSS_AX, BOSS_AY))
+                .collect(),
             xolotl: (0..7).map(|i| Spr::new(&xolotl_canvas(i), 16.0, 22.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,

@@ -946,6 +946,7 @@ impl Game {
         let pinv = self.player.invuln > 0.0;
         let mut hurt: Option<(i32, f32)> = None;
         let mut dodged = false;
+        let boss_touch = self.boss_idx.map(|i| self.boss_contact(self.enemies[i].state)).unwrap_or(true);
         for e in self.enemies.iter_mut() {
             if e.dead || e.spawn_t > 0.0 || e.stun > 0.0 {
                 continue;
@@ -962,7 +963,7 @@ impl Game {
             }
             let contact = match e.kind {
                 EK::Bat => e.awake && e.state != 0,
-                EK::Boss => self.boss_active,
+                EK::Boss => self.boss_active && boss_touch,
                 _ => false,
             };
             if contact {
@@ -1009,6 +1010,15 @@ impl Game {
         let mut dmg = hit.dmg;
         if hit.player && frenzy {
             dmg = (dmg * 3 + 1) / 2;
+        }
+        // Mictlantecuhtli es inmune mientras los huesos sagrados estén esparcidos
+        if self.enemies[i].kind == EK::Boss && self.boss_immune() {
+            if self.enemies[i].flash <= -0.4 {
+                let c = self.enemies[i].center();
+                self.ftext(c - vec2(0.0, 30.0), "Inmune: recupera los huesos", hex(0xe8e2cc));
+                self.enemies[i].flash = 0.05;
+            }
+            return;
         }
         // Pancuetlacalaya: un estandarte en pie protege a los enemigos cercanos
         if hit.player {
@@ -1216,7 +1226,8 @@ impl Game {
                 e.dead = true;
             }
             self.projs.retain(|p| p.friendly);
-            self.notice("¡Tezcatlipoca ha sido derrotado!", hex(0xffd23f));
+            let t = self.boss_kind().defeated();
+            self.notice(t, hex(0xffd23f));
         }
     }
 

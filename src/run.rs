@@ -175,6 +175,11 @@ impl Game {
         self.explosions.clear();
         self.checkpoint = start;
         self.boss_idx = None;
+        self.boss_marks.clear();
+        self.sacred_left = 0;
+        self.trap_started = false;
+        self.trap_done = false;
+        self.boss_p2 = false;
         self.boss_active = false;
         self.boss_dead = false;
         self.victory_t = 0.0;
@@ -208,7 +213,10 @@ impl Game {
             match s.kind {
                 SpawnKind::Boss => {
                     self.boss_idx = Some(self.enemies.len());
-                    self.enemies.push(Enemy::new(EK::Boss, s.x, s.y));
+                    let mut b = Enemy::new(EK::Boss, s.x, s.y);
+                    b.hp = self.boss_kind().hp();
+                    b.max_hp = b.hp;
+                    self.enemies.push(b);
                 }
                 SpawnKind::Skeleton | SpawnKind::Bat | SpawnKind::Tzitzimitl | SpawnKind::Jaguar | SpawnKind::Eagle | SpawnKind::Shield | SpawnKind::Archer => {
                     if let Some(e) = spawn_enemy(s.kind, s.x, s.y) {
@@ -246,6 +254,7 @@ impl Game {
         self.update_xolotl(dt, &st);
         self.update_hazards(dt);
         self.update_boss(dt);
+        self.update_boss_marks(dt);
         self.update_projs(dt);
         self.combat(dt, &st);
         self.process_explosions(&st);
@@ -323,6 +332,7 @@ impl Game {
                     self.burst(pos, 16, hex(0xe8e2cc), 50.0, 0.6, 0.0);
                 }
                 PickK::Boon(g) => self.open_choice(g),
+                PickK::Sacred => self.recover_sacred_bone(pos),
                 PickK::Pact => self.open_choice(God::Tezcatlipoca),
                 PickK::Cacao if self.codices.cacao_becomes_bones() => {
                     let n = (6 + self.run.depth as u32 * 2) * self.codices.bones_mult();
@@ -434,7 +444,8 @@ impl Game {
             }
             self.audio.play(Sfx::Roar);
             self.shake = 6.0;
-            self.notice("Tezcatlipoca, el Espejo Humeante", hex(0xffd23f));
+            let title = self.boss_kind().title();
+            self.notice(title, hex(0xffd23f));
         }
     }
 
