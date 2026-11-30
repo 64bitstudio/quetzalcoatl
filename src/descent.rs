@@ -43,6 +43,8 @@ impl Game {
         self.run.rooms = rooms::level_rooms(self.run.seed, depth).len();
         self.run.reward = reward;
         self.run.cleared = false;
+        self.run.room_time = 0.0;
+        self.run.room_hurt = false;
         self.level = plan.level;
         self.enemies.clear();
         self.projs.clear();
@@ -99,6 +101,17 @@ impl Game {
             let x = (self.level.w as f32 / 2.0).floor() * TS + TS / 2.0;
             let pos = vec2(x, 8.0 * TS);
             self.grant_reward(rw, pos);
+            if self.codices.doubles_reward(self.run.room_time) && !self.doors.is_empty() {
+                self.grant_reward(rw, pos + vec2(24.0, 0.0));
+                self.notice("Códice del Sol: ¡recompensa doble!", hex(0xffd23f));
+            }
+        }
+        // Códice del Maíz
+        let before = self.run.maize;
+        self.run.maize = self.codices.maize_bonus(before, self.run.room_hurt);
+        if self.run.maize > before {
+            self.player.hp += 1;
+            self.notice("Códice del Maíz: +1 vida máxima", hex(0xf2c14e));
         }
         if !self.doors.is_empty() {
             self.notice("¡Sala despejada! Elige una puerta (Arriba o E)", hex(0xffd23f));
@@ -132,6 +145,15 @@ impl Game {
             }
             Reward::Bendicion(g) => self.pickups.push(pop(PickK::Boon(g), 0.0)),
             Reward::Pacto => self.pickups.push(pop(PickK::Pact, 0.0)),
+            Reward::Codice => {
+                let missing = self.codices.missing();
+                if missing.is_empty() {
+                    self.pickups.push(pop(PickK::Feather, 0.0));
+                } else {
+                    let c = missing[(self.run.rng.next_u32() as usize) % missing.len()];
+                    self.pickups.push(pop(PickK::Codex(c), 0.0));
+                }
+            }
         }
         self.burst(pos, 24, hex(0xffd23f), 70.0, 0.7, 0.0);
     }

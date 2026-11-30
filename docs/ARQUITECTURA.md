@@ -42,6 +42,15 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 - Puertas con recompensa `Bendicion(dios)` o `Pacto` → orbe → `choice.rs` pausa el juego y ofrece 3 opciones (2 en los
   pactos, que se pueden rechazar). Las ofertas son deterministas por semilla, sala y bendiciones ya tomadas.
 
+## Códices (codex.rs)
+
+13 reliquias que cambian **una regla** (no un número): Espejo (duplica la próxima bendición tras esquiva perfecta),
+Serpiente (el remate lanza), Jaguar (el combo sobrevive al daño, curas la mitad), Lluvia (rayo al morir un enemigo),
+Viento (esquiva aérea ilimitada con costo de energía), Fuego Nuevo (cada baja alarga el frenesí), Obsidiana (cada 5.º
+golpe es crítico), Colibrí (ráfaga hacia abajo en saltos aéreos), Luna (doble daño a aturdidos en el aire), Maíz (+1 vida
+máxima por sala sin daño, tope +3), Huesos (el cacao se vuelve huesos y valen el doble), Sol (recompensa doble si despejas
+en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una función pura de `Codices` con su prueba.
+
 ## Aleatoriedad
 
 - `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
@@ -66,6 +75,7 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 | `descent.rs` | Cargar/despejar salas, recompensas y puertas |
 | `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
 | `choice.rs` | Pantalla de elección de bendición o pacto |
+| `codex.rs` | Códices: reglas puras que el juego consulta |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |

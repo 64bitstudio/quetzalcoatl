@@ -136,7 +136,14 @@ impl Game {
         }
 
         // esquiva (base para todos; con Ráfaga corta a quien atraviesas)
-        if dash_pressed() && self.player.dash_cd <= 0.0 && self.player.dash_t <= 0.0 && (self.player.on_ground || self.player.air_dash) {
+        let dash_cost = self.codices.dash_cost();
+        if dash_pressed()
+            && self.player.dash_cd <= 0.0
+            && self.player.dash_t <= 0.0
+            && (self.player.on_ground || self.player.air_dash || self.codices.unlimited_air_dash())
+            && self.player.energy >= dash_cost
+        {
+            self.player.energy -= dash_cost;
             let rafaga = self.power(Skill::Rafaga);
             let p = &mut self.player;
             if !p.on_ground {
@@ -229,7 +236,7 @@ impl Game {
                     Move::None => {}
                 }
                 self.audio.play(if mv == Move::G3 || mv == Move::Slam { Sfx::Dash } else { Sfx::Swing });
-                if self.equip.weapon == Set::Viento && mv != Move::Slam {
+                if (self.equip.weapon == Set::Viento || self.codices.wind_blades_any_weapon()) && mv != Move::Slam {
                     let big = mv == Move::G3;
                     let vy = if mv == Move::Launch { -230.0 } else { 0.0 };
                     let vx = if mv == Move::Launch { facing * 40.0 } else { facing * 240.0 };
@@ -769,7 +776,11 @@ impl Game {
             let base = Hit { burn: st.melee_burn, ..Hit::new(st.melee_dmg, facing, Knock::Light) };
             let (hb, mut hit) = match p.mv {
                 Move::G1 | Move::G2 => (Rect::new(fx(r), p.pos.y + 2.0, r, 16.0), base),
-                Move::G3 => (Rect::new(fx(r + 10.0), p.pos.y - 2.0, r + 10.0, 22.0), Hit { dmg: st.melee_dmg * 2, knock: Knock::Heavy, breaker: true, ..base }),
+                Move::G3 => {
+                    // Códice de la Serpiente: el remate lanza en vez de empujar
+                    let knock = if self.codices.finisher_launches() { Knock::Launch } else { Knock::Heavy };
+                    (Rect::new(fx(r + 10.0), p.pos.y - 2.0, r + 10.0, 22.0), Hit { dmg: st.melee_dmg * 2, knock, breaker: true, ..base })
+                }
                 Move::Launch => (Rect::new(fx(r + 4.0), p.pos.y - 16.0, r + 4.0, 36.0), Hit { knock: Knock::Launch, breaker: true, ..base }),
                 Move::Air => (Rect::new(fx(r + 2.0), p.pos.y - 2.0, r + 2.0, 22.0), Hit { knock: Knock::Juggle, ..base }),
                 _ => (Rect::new(p.pos.x - 6.0, p.pos.y + 8.0, PW + 12.0, 16.0), Hit { knock: Knock::Spike, ..base }),
@@ -794,7 +805,7 @@ impl Game {
                 self.enemies[i].last_swing = swing;
                 let c = self.enemies[i].center();
                 let mut h = hit;
-                if !h.crit && gen_range(0.0, 1.0) < st.crit {
+                if !h.crit && (gen_range(0.0, 1.0) < st.crit || self.codices.forced_crit(self.combo + 1)) {
                     h.dmg *= 2;
                     h.crit = true;
                 }
@@ -978,6 +989,7 @@ impl Game {
                 self.perfect_cd = 1.2;
                 self.slowmo = 0.45;
                 self.player.counter_t = 0.9;
+                self.run.mirror = true;
                 let od = self.build.on_dodge(true);
                 self.player.counter_mult = od.counter_mult;
                 self.player.energy = (self.player.energy + od.energy).min(100.0);
@@ -1029,6 +1041,12 @@ impl Game {
                 }
             }
         }
+        // Códice de la Luna: doble daño a enemigos aturdidos en el aire
+        let juggled = {
+            let e = &self.enemies[i];
+            hit.player && e.kind != EK::Boss && e.stun > 0.0 && !e.on_ground
+        };
+        let dmg = dmg * self.codices.juggle_mult(juggled);
         let (center, top, dead_now, was_burning, kind, xp, amb) = {
             let e = &mut self.enemies[i];
             e.hp -= dmg;
@@ -1152,6 +1170,26 @@ impl Game {
             if frenzy && gen_range(0, 3) == 0 {
                 self.heal(1, st.max_hp);
             }
+            // Códice del Fuego Nuevo
+            let ext = self.codices.frenzy_extend_on_kill();
+            if ext > 0.0 && self.player.frenzy_t > 0.0 {
+                self.player.frenzy_t = (self.player.frenzy_t + ext).min(self.build.frenzy_time());
+            }
+            // Códice de la Lluvia: rayo sobre el enemigo más cercano
+            if self.codices.bolt_on_kill() {
+                let near = self
+                    .enemies
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, e)| *j != i && self.active_enemy(e) && (e.center() - center).length() < 140.0)
+                    .min_by(|a, b| (a.1.center() - center).length().partial_cmp(&(b.1.center() - center).length()).unwrap())
+                    .map(|(j, _)| j);
+                if let Some(j) = near {
+                    let to = self.enemies[j].center();
+                    self.bolt_line(center, to);
+                    self.lightning(j, 3 + st.dmg, 1.0, false, st);
+                }
+            }
             if was_burning && self.power(Skill::Combustion) {
                 self.explosions.push((center, 4 + st.dmg));
             }
@@ -1238,10 +1276,13 @@ impl Game {
             self.shake = self.shake.max(4.0);
             self.audio.play(Sfx::Hurt);
             self.ftext(c - vec2(0.0, 16.0), format!("-{dmg}"), hex(0xff5050));
-            if self.combo >= 5 {
+            if self.combo >= 5 && !self.codices.keeps_combo_on_hurt() {
                 self.ftext(c - vec2(0.0, 24.0), "Combo a la mitad", hex(0xff8a8a));
             }
-            if oh.lose_whole_combo {
+            self.run.room_hurt = true;
+            if self.codices.keeps_combo_on_hurt() {
+                // Códice del Jaguar: el combo sobrevive
+            } else if oh.lose_whole_combo {
                 self.combo = 0;
             } else {
                 self.combo /= 2;

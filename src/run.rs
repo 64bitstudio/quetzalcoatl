@@ -26,11 +26,32 @@ pub struct RunState {
     pub reward: Option<Reward>,
     pub cleared: bool,
     pub bones: u32,
+    /// Segundos en la sala actual (Códice del Sol).
+    pub room_time: f32,
+    /// Si el jugador recibió daño en la sala actual (Códice del Maíz).
+    pub room_hurt: bool,
+    /// Vida máxima extra ganada con el Códice del Maíz.
+    pub maize: i32,
+    /// Esquiva perfecta pendiente de duplicar la próxima bendición (Códice del Espejo).
+    pub mirror: bool,
 }
 
 impl RunState {
     pub fn new(seed: u64) -> RunState {
-        RunState { seed, rng: Rng::new(seed), depth: 0, room: 0, rooms: 0, reward: None, cleared: false, bones: 0 }
+        RunState {
+            seed,
+            rng: Rng::new(seed),
+            depth: 0,
+            room: 0,
+            rooms: 0,
+            reward: None,
+            cleared: false,
+            bones: 0,
+            room_time: 0.0,
+            room_hurt: false,
+            maize: 0,
+            mirror: false,
+        }
     }
 }
 
@@ -97,6 +118,7 @@ impl Game {
         self.inv = Inventory::default();
         self.skills = SkillTree::default();
         self.build = Build::default();
+        self.codices = crate::codex::Codices::default();
         self.choice = None;
         self.enemies.clear();
         self.projs.clear();
@@ -175,6 +197,7 @@ impl Game {
         } else {
             dt
         };
+        self.run.room_time += dt;
         self.update_player(dt, &st);
         self.update_enemies(dt);
         self.update_boss(dt);
@@ -260,7 +283,15 @@ impl Game {
                     self.audio.play(Sfx::LevelUp);
                     self.burst(pos, 20, hex(0x3fd68a), 60.0, 0.7, 0.0);
                 }
+                PickK::Codex(c) => {
+                    self.codices.add(c);
+                    self.notice(c.name(), hex(0xf0dcb0));
+                    self.notice(c.rule(), hex(0xcccccc));
+                    self.audio.play(Sfx::LevelUp);
+                    self.burst(pos, 30, hex(0xf0dcb0), 70.0, 0.8, 0.0);
+                }
                 PickK::Bones(n) => {
+                    let n = n * self.codices.bones_mult();
                     self.run.bones += n;
                     self.ftext(pos - vec2(0.0, 8.0), format!("+{n} huesos"), hex(0xe8e2cc));
                     self.audio.play(Sfx::Pickup);
@@ -268,6 +299,12 @@ impl Game {
                 }
                 PickK::Boon(g) => self.open_choice(g),
                 PickK::Pact => self.open_choice(God::Tezcatlipoca),
+                PickK::Cacao if self.codices.cacao_becomes_bones() => {
+                    let n = (6 + self.run.depth as u32 * 2) * self.codices.bones_mult();
+                    self.run.bones += n;
+                    self.ftext(pos - vec2(0.0, 8.0), format!("+{n} huesos"), hex(0xe8e2cc));
+                    self.audio.play(Sfx::Pickup);
+                }
                 PickK::Cacao => {
                     self.heal(2, st.max_hp);
                     self.player.energy = (self.player.energy + 25.0).min(100.0);

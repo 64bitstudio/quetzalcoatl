@@ -184,6 +184,12 @@ impl Game {
             px_rect(5.0 + i as f32 * 6.0, 36.0, 4.0, 4.0, c);
             px_rect(5.0 + i as f32 * 6.0, 36.0, 4.0, 1.0, with_alpha(WHITE, 0.5));
         }
+        let nb = self.build.owned.len().min(16) as f32;
+        for i in 0..self.codices.owned.len() {
+            let x = 5.0 + nb * 6.0 + 3.0 + i as f32 * 6.0;
+            px_rect(x, 35.5, 4.0, 5.0, hex(0xe8dcb8));
+            px_rect(x + 1.0, 37.0, 2.0, 1.0, hex(0xa83a2a));
+        }
         for (i, c) in self.build.active_curses(self.run.depth).iter().enumerate() {
             font::draw_s(c.text(), 5.0, 43.0 + i as f32 * 8.0, 1.0, hex(0xd08aff));
         }
@@ -226,7 +232,7 @@ impl Game {
     pub fn draw_menu(&self) {
         draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, 0.6));
         panel(4.0, 4.0, VW - 8.0, VH - 8.0, hex(0xf2c14e));
-        let tabs = ["ÁRBOL", "EQUIPO", "BENDICIONES"];
+        let tabs = ["ÁRBOL", "EQUIPO", "BUILD"];
         let mut tx = 10.0;
         for (i, t) in tabs.iter().enumerate() {
             let w = font::text_width(t, 1.0) + 8.0;
@@ -246,9 +252,9 @@ impl Game {
     /// Bendiciones y maldiciones de la partida actual.
     fn draw_boons_tab(&self) {
         let dom = self.build.dominant_god().map(|g| g.name()).unwrap_or("ninguno");
-        font::draw_s(&format!("Bendiciones: {}   Dios dominante: {dom}", self.build.owned.len()), 10.0, 22.0, 1.0, hex(0xffd23f));
+        font::draw_s(&format!("Bendiciones: {} ({dom})", self.build.owned.len()), 10.0, 22.0, 1.0, hex(0xffd23f));
         if self.build.owned.is_empty() {
-            for (i, l) in font::wrap("Aún no tienes bendiciones. Elige puertas con el ícono de un dios para recibir sus dones.", 70).iter().enumerate() {
+            for (i, l) in font::wrap("Aún no tienes bendiciones. Elige puertas con el ícono de un dios para recibir sus dones.", 34).iter().enumerate() {
                 font::draw(l, 14.0, 40.0 + i as f32 * 8.0, 1.0, hex(0xaaaaaa));
             }
         }
@@ -259,7 +265,7 @@ impl Game {
             font::draw(d.name, 30.0, y + 1.0, 1.0, hex(d.god.color()));
             font::draw(o.rarity.name(), 30.0 + font::text_width(d.name, 1.0) + 6.0, y + 1.0, 1.0, hex(o.rarity.color()));
             let desc = boons::describe(o);
-            let line = font::wrap(&desc, 66).into_iter().next().unwrap_or_default();
+            let line = font::wrap(&desc, 32).into_iter().next().unwrap_or_default();
             font::draw(&line, 30.0, y + 8.0, 1.0, hex(0xcccccc));
             y += 15.0;
         }
@@ -269,6 +275,23 @@ impl Game {
         let curses = self.build.active_curses(self.run.depth);
         for (i, c) in curses.iter().enumerate() {
             font::draw_s(&format!("Maldición: {}", c.text()), 10.0, 166.0 - i as f32 * 8.0, 1.0, hex(0xd08aff));
+        }
+        // Códices con su regla completa
+        let x0 = 160.0;
+        font::draw_s(&format!("Códices: {}", self.codices.owned.len()), x0, 22.0, 1.0, hex(0xf0dcb0));
+        let mut y = 32.0;
+        for c in &self.codices.owned {
+            if y > 150.0 {
+                break;
+            }
+            self.bank.codex.draw(x0 + 6.0, y + 4.0, false, 0.35, WHITE, false);
+            font::draw(c.name(), x0 + 14.0, y, 1.0, hex(0xf0dcb0));
+            y += 7.0;
+            for l in font::wrap(c.rule(), 33) {
+                font::draw(&l, x0 + 14.0, y, 1.0, hex(0xbbbbbb));
+                y += 7.0;
+            }
+            y += 3.0;
         }
     }
 

@@ -4,6 +4,7 @@ mod boss;
 mod audio;
 mod canvas;
 mod choice;
+mod codex;
 mod combat;
 mod debug;
 mod descent;
@@ -74,6 +75,17 @@ fn setup_scene(g: &mut Game, scene: &str) {
             g.amb_done = vec![true; g.amb_done.len()];
             g.player.pos.x = g.doors[0].pos.x - 40.0;
             g.cam.x = (g.player.pos.x - 120.0).max(0.0);
+        }
+        "codices" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            g.room_cleared();
+            for c in [codex::CodexId::Serpiente, codex::CodexId::Luna, codex::CodexId::Sol] {
+                g.codices.add(c);
+            }
+            g.build.add(boons::Owned { id: boons::BoonId::Granizo, rarity: boons::Rarity::Rara }, 1);
+            g.state = State::Menu;
+            g.menu_tab = 2;
         }
         "bendicion" | "pacto" => {
             g.scene = Scene::Tamoanchan;

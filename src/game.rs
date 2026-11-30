@@ -335,6 +335,7 @@ pub enum PickK {
     Bones(u32),
     Boon(God),
     Pact,
+    Codex(crate::codex::CodexId),
 }
 
 pub struct Pickup {
@@ -612,6 +613,7 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    pub codices: crate::codex::Codices,
     pub build: Build,
     pub choice: Option<crate::choice::Choice>,
     pub doors: Vec<crate::descent::Door>,
@@ -722,6 +724,7 @@ impl Game {
             save_msg,
             doors: Vec::new(),
             build: Build::default(),
+            codices: crate::codex::Codices::default(),
             choice: None,
             state: State::Playing,
             scene: Scene::Titulo,
@@ -789,7 +792,9 @@ impl Game {
     }
 
     pub fn stats(&self) -> Stats {
-        compute_stats(&self.equip, &self.skills, &self.build.stat_mods(self.run.depth))
+        let mut s = compute_stats(&self.equip, &self.skills, &self.build.stat_mods(self.run.depth));
+        s.max_hp += self.run.maize; // Códice del Maíz
+        s
     }
 
     /// Habilidad disponible: por el árbol (se retira en el ticket 006) o por una bendición.
@@ -799,6 +804,7 @@ impl Game {
 
     /// Cura respetando las maldiciones (Noche sin luna). Devuelve si curó.
     pub fn heal(&mut self, n: i32, max_hp: i32) -> bool {
+        let n = self.codices.heal_amount(n, gen_range(0.0, 1.0)); // Códice del Jaguar
         if n <= 0 || self.player.hp >= max_hp || !self.build.can_heal(self.run.depth) {
             return false;
         }
