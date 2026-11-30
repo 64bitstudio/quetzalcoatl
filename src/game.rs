@@ -540,6 +540,7 @@ pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    pub hazards: Vec<crate::hazards::Hazard>,
     pub xolotl: crate::xolotl::Xolotl,
     pub refuge: crate::refuge::RefugeUi,
     /// Fila elegida en el selector de atavíos de Tamoanchan.
@@ -652,6 +653,7 @@ impl Game {
             outfit_sel: 0,
             refuge: crate::refuge::RefugeUi::default(),
             xolotl: crate::xolotl::Xolotl::default(),
+            hazards: Vec::new(),
             build: Build::default(),
             codices: crate::codex::Codices::default(),
             choice: None,

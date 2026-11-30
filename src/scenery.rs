@@ -8,7 +8,7 @@ use macroquad::prelude::*;
 use crate::art::{hash, hex, mix, VH, VW};
 use crate::canvas::{bayer, Canvas, Ramp, Spr};
 
-fn h01(x: i32, y: i32, s: i32) -> f32 {
+pub(crate) fn h01(x: i32, y: i32, s: i32) -> f32 {
     hash(x as i64 + s as i64 * 1013, y as i64 - s as i64 * 7919) as f32 / u32::MAX as f32
 }
 
@@ -26,11 +26,11 @@ fn vnoise(x: f32, y: f32, s: i32, period: i32) -> f32 {
     a + (b - a) * fy
 }
 
-fn fbm(x: f32, y: f32, s: i32, period: i32) -> f32 {
+pub(crate) fn fbm(x: f32, y: f32, s: i32, period: i32) -> f32 {
     (vnoise(x, y, s, period) * 0.55 + vnoise(x * 2.0, y * 2.0, s + 1, period * 2) * 0.3 + vnoise(x * 4.0, y * 4.0, s + 2, period * 4) * 0.15).clamp(0.0, 1.0)
 }
 
-fn pick(r: &Ramp, i: f32, x: i32, y: i32) -> Color {
+pub(crate) fn pick(r: &Ramp, i: f32, x: i32, y: i32) -> Color {
     let i = i + bayer(x, y) * 0.18;
     r.0[if i > 0.78 { 3 } else if i > 0.5 { 2 } else if i > 0.24 { 1 } else { 0 }]
 }
@@ -45,6 +45,12 @@ pub struct Layer {
 }
 
 pub struct Scenery {
+    /// Probabilidad (de 100) de decoración por zona.
+    pub deco_chance: Vec<u32>,
+    /// Agua: [río, aguas oscuras].
+    pub water: Vec<Spr>,
+    /// Oscuridad de "Aguas oscuras" (hueco de luz centrado).
+    pub darkness: Texture2D,
     pub top: Vec<Vec<Spr>>,
     pub fill: Vec<Vec<Spr>>,
     pub plat: Vec<Spr>,
@@ -105,7 +111,7 @@ fn selva_top(v: i32) -> Canvas {
     cv
 }
 
-fn bricks(cv: &mut Canvas, y0: i32, rows: i32, bh: i32, stone: &Ramp, seed: i32) {
+pub(crate) fn bricks(cv: &mut Canvas, y0: i32, rows: i32, bh: i32, stone: &Ramp, seed: i32) {
     for r in 0..rows {
         let off = if r % 2 == 0 { 0 } else { 8 };
         let by = y0 + r * bh;
@@ -228,7 +234,7 @@ fn arena_top(v: i32) -> Canvas {
     cv
 }
 
-fn obsidian(cv: &mut Canvas, y0: i32, v: i32) {
+pub(crate) fn obsidian(cv: &mut Canvas, y0: i32, v: i32) {
     let ob = Ramp::hex4(0x07060c, 0x110e1a, 0x1c1828, 0x4a4468);
     for y in y0..cv.h {
         for x in 0..32 {
@@ -556,7 +562,7 @@ fn deco_arena(i: usize) -> Canvas {
 
 // ---------------------------------------------------------------- fondos
 
-fn sky(cv: &mut Canvas, stops: &[(f32, u32)]) {
+pub(crate) fn sky(cv: &mut Canvas, stops: &[(f32, u32)]) {
     for y in 0..cv.h {
         let t = y as f32 / cv.h as f32;
         let mut k = 0;
@@ -589,7 +595,7 @@ fn cloud(cv: &mut Canvas, cx: f32, cy: f32, w: f32, r: &Ramp) {
 
 /// Cordillera con ladera iluminada a la izquierda, sombra a la derecha y nieve opcional.
 #[allow(clippy::too_many_arguments)]
-fn mountain(cv: &mut Canvas, px: f32, py: f32, half: f32, base: f32, lit: Color, dark: Color, snow: Option<f32>, seed: i32) {
+pub(crate) fn mountain(cv: &mut Canvas, px: f32, py: f32, half: f32, base: f32, lit: Color, dark: Color, snow: Option<f32>, seed: i32) {
     for x in (px - half) as i32..=(px + half) as i32 {
         let d = (x as f32 - px) / half;
         let jag = (fbm(x as f32 / 14.0, 0.5, seed, 1000) - 0.5) * 18.0 * (1.0 - d.abs());
@@ -691,7 +697,7 @@ fn palm(cv: &mut Canvas, x: f32, base: f32, h: f32, lr: &Ramp, trunk: &Ramp) {
     }
 }
 
-fn layer(cv: Canvas, factor: f32, y: f32, drift: f32) -> Layer {
+pub(crate) fn layer(cv: Canvas, factor: f32, y: f32, drift: f32) -> Layer {
     Layer { tex: cv.to_texture(), factor, y, w: cv.w as f32 / 2.0, h: cv.h as f32 / 2.0, drift }
 }
 
@@ -931,13 +937,30 @@ impl Scenery {
             (0..3).map(|i| Spr::new(&deco_mict(i), 20.0, 32.0)).collect(),
             (0..2).map(|i| Spr::new(&deco_arena(i), 20.0, 40.0)).collect(),
         ];
+        let mut deco = deco;
+        let mut plat: Vec<Spr> = (0..4).map(|z| Spr::new(&platform(z), 0.0, 0.0)).collect();
+        let mut bg = vec![bg_selva(), bg_templo(), bg_mict(), bg_arena()];
+        let mut deco_chance = vec![45, 22, 38, 18];
+        // zonas 4..=12: los 9 biomas del Mictlán (ticket 009)
+        for li in 0..crate::biomes::BIOMES.len() {
+            let a = crate::biomes::art(li);
+            top.push(a.tops.iter().map(|c| Spr::new(c, 0.0, 8.0)).collect());
+            fills.push(a.fills.iter().map(|c| Spr::new(c, 0.0, 0.0)).collect());
+            plat.push(Spr::new(&a.plat, 0.0, 0.0));
+            deco.push(a.decos.iter().map(|c| Spr::new(c, 20.0, 32.0)).collect());
+            bg.push(a.bg);
+            deco_chance.push(crate::biomes::BIOMES[li].deco_chance);
+        }
         Scenery {
+            deco_chance,
+            water: [0, 7].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
+            darkness: crate::biomes::darkness(320, 180, 70.0).to_texture(),
             top,
             fill: fills,
-            plat: (0..4).map(|z| Spr::new(&platform(z), 0.0, 0.0)).collect(),
+            plat,
             spike: Spr::new(&spikes(), 0.0, 0.0),
             deco,
-            bg: vec![bg_selva(), bg_templo(), bg_mict(), bg_arena()],
+            bg,
         }
     }
 

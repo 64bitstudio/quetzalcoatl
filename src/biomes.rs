@@ -1,0 +1,668 @@
+//! Arte de los 9 biomas del Mictlán (ticket 009, tabla de contenido mitológico de
+//! `docs/definiciones/roguelite-mictlan.md`). Cada nivel tiene paleta, tiles, plataformas,
+//! decoraciones y fondo propios; ninguno usa pasto ni cielo azul (eso queda para el prólogo).
+//! Se generan al arrancar y se agregan a `Scenery` como zonas 4..=12 (`rooms::zone_for_level`).
+
+use std::f32::consts::PI;
+
+use macroquad::prelude::*;
+
+use crate::art::{hex, mix, VH};
+use crate::canvas::{bayer, Canvas, Ramp};
+use crate::scenery::{bricks, fbm, h01, layer, mountain, obsidian, pick, sky, Layer};
+
+/// Estilo de la roca del bioma.
+#[derive(Clone, Copy, PartialEq)]
+enum Rock {
+    /// Roca natural con grietas.
+    Natural,
+    /// Sillares labrados.
+    Labrada,
+    /// Obsidiana vítrea.
+    Vidrio,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Plat {
+    Hueso,
+    Losa,
+    Obsidiana,
+    Madera,
+}
+
+pub struct Biome {
+    pub name: &'static str,
+    sky: [(f32, u32); 4],
+    rock: [u32; 4],
+    top: [u32; 4],
+    accent: u32,
+    rock_style: Rock,
+    plat: Plat,
+    /// Probabilidad (de 100) de decoración sobre un tile de superficie.
+    pub deco_chance: u32,
+}
+
+/// Los 9 biomas, en orden de nivel (1 = Itzcuintlan).
+pub const BIOMES: [Biome; 9] = [
+    Biome {
+        name: "Río Apanohuaya",
+        sky: [(0.0, 0x050c12), (0.4, 0x0c1e28), (0.75, 0x16343c), (1.0, 0x24504e)],
+        rock: [0x0a1216, 0x162428, 0x24383a, 0x3a5452],
+        top: [0x1a2a22, 0x2a4434, 0x3e6248, 0x6a8a6a],
+        accent: 0x5ad0c0,
+        rock_style: Rock::Natural,
+        plat: Plat::Hueso,
+        deco_chance: 30,
+    },
+    Biome {
+        name: "Cerros que chocan",
+        sky: [(0.0, 0x0e0606), (0.4, 0x2a120c), (0.75, 0x4a2414), (1.0, 0x7a4220)],
+        rock: [0x1e0e08, 0x3a1e10, 0x5a321c, 0x86522e],
+        top: [0x3a2412, 0x5e3a1c, 0x8a5a2e, 0xc08a4a],
+        accent: 0xe0a050,
+        rock_style: Rock::Natural,
+        plat: Plat::Losa,
+        deco_chance: 26,
+    },
+    Biome {
+        name: "Cerro de navajas",
+        sky: [(0.0, 0x030206), (0.4, 0x0e0818), (0.75, 0x1e1032), (1.0, 0x34184a)],
+        rock: [0x07060c, 0x110e1a, 0x1c1828, 0x4a4468],
+        top: [0x110e1a, 0x241e36, 0x3e3456, 0x8a80c0],
+        accent: 0xb89aff,
+        rock_style: Rock::Vidrio,
+        plat: Plat::Obsidiana,
+        deco_chance: 40,
+    },
+    Biome {
+        name: "Viento de obsidiana",
+        sky: [(0.0, 0x14141c), (0.4, 0x2a2a38), (0.75, 0x46465a), (1.0, 0x6a6a80)],
+        rock: [0x1e1e26, 0x34343e, 0x4e4e5a, 0x76768a],
+        top: [0x2a2a34, 0x484856, 0x6a6a7c, 0xa8a8bc],
+        accent: 0xd8e0f0,
+        rock_style: Rock::Natural,
+        plat: Plat::Losa,
+        deco_chance: 22,
+    },
+    Biome {
+        name: "Donde ondean las banderas",
+        sky: [(0.0, 0x100404), (0.4, 0x2e0a08), (0.75, 0x5a1a10), (1.0, 0x9a3c18)],
+        rock: [0x24100a, 0x441c12, 0x6a2e1c, 0x98482c],
+        top: [0x5a1a10, 0x8a2a18, 0xb84020, 0xe8a040],
+        accent: 0xf2c14e,
+        rock_style: Rock::Labrada,
+        plat: Plat::Madera,
+        deco_chance: 30,
+    },
+    Biome {
+        name: "Lugar de las flechas",
+        sky: [(0.0, 0x0c0a08), (0.4, 0x241c14), (0.75, 0x4a3a26), (1.0, 0x7e6440)],
+        rock: [0x2a2218, 0x4a3e2c, 0x6e5e44, 0x9e8a68],
+        top: [0x6a5a40, 0x9a8660, 0xc8b48a, 0xf0e4c0],
+        accent: 0xe8d8b0,
+        rock_style: Rock::Labrada,
+        plat: Plat::Hueso,
+        deco_chance: 34,
+    },
+    Biome {
+        name: "Donde se comen los corazones",
+        sky: [(0.0, 0x080204), (0.4, 0x1e060c), (0.75, 0x3a0c18), (1.0, 0x5e1424)],
+        rock: [0x14060a, 0x280c14, 0x3e1420, 0x62202e],
+        top: [0x3a0c14, 0x6a1420, 0x9a2030, 0xd84a50],
+        accent: 0xff5a6a,
+        rock_style: Rock::Labrada,
+        plat: Plat::Hueso,
+        deco_chance: 34,
+    },
+    Biome {
+        name: "Aguas oscuras",
+        sky: [(0.0, 0x010205), (0.4, 0x040a14), (0.75, 0x081624), (1.0, 0x0e2234)],
+        rock: [0x03060c, 0x08101c, 0x0e1a2c, 0x1e3048],
+        top: [0x081420, 0x102638, 0x1a3c54, 0x3a7890],
+        accent: 0x4ae0d0,
+        rock_style: Rock::Natural,
+        plat: Plat::Losa,
+        deco_chance: 30,
+    },
+    Biome {
+        name: "Sin salida para el humo",
+        sky: [(0.0, 0x060606), (0.4, 0x141212), (0.75, 0x262020), (1.0, 0x3e3030)],
+        rock: [0x0c0a0a, 0x1a1616, 0x2c2626, 0x4a4040],
+        top: [0x2a2422, 0x4a4240, 0x6e6460, 0xb0a498],
+        accent: 0xff7a30,
+        rock_style: Rock::Labrada,
+        plat: Plat::Hueso,
+        deco_chance: 30,
+    },
+];
+
+fn ramp(c: [u32; 4]) -> Ramp {
+    Ramp::hex4(c[0], c[1], c[2], c[3])
+}
+
+/// Relleno de roca de 32×`h` (o desde `y0`).
+fn rock(cv: &mut Canvas, b: &Biome, y0: i32, v: i32) {
+    let r = ramp(b.rock);
+    match b.rock_style {
+        Rock::Vidrio => obsidian(cv, y0, v),
+        Rock::Labrada => {
+            let rows = (cv.h - y0 + 7) / 8;
+            bricks(cv, y0, rows, 8, &r, 200 + v);
+        }
+        Rock::Natural => {
+            for y in y0..cv.h {
+                for x in 0..32 {
+                    let n = fbm(x as f32 / 7.0, (y + v * 37) as f32 / 6.0, 210 + v, 5);
+                    // estratos inclinados
+                    let strata = (((y as f32 + x as f32 * 0.3) / 5.0).sin() * 0.5 + 0.5) * 0.25;
+                    cv.set(x, y, pick(&r, n * 0.7 + strata, x, y));
+                }
+            }
+            // grietas
+            let mut p = vec2(4.0 + h01(v, 3, 211) * 24.0, y0 as f32);
+            for _ in 0..24 {
+                cv.fp(p, r.d());
+                p += vec2((h01(p.y as i32, v, 212) - 0.5) * 2.0, 1.0);
+            }
+        }
+    }
+}
+
+/// Tile de superficie: 32×40 con 8 px de saliente arriba (ancla en y = 8), como los de las zonas viejas.
+fn top_tile(b: &Biome, li: usize, v: i32) -> Canvas {
+    let mut cv = Canvas::new(32, 40);
+    rock(&mut cv, b, 8, v);
+    let t = ramp(b.top);
+    for x in 0..32 {
+        let d = 2 + (h01(x, v, 220 + li as i32) * 3.0) as i32;
+        for y in 8..8 + d {
+            cv.set(x, y, pick(&t, 0.95 - (y - 8) as f32 / d as f32 * 0.6, x, y));
+        }
+        cv.set(x, 8, t.l());
+    }
+    let acc = hex(b.accent);
+    match li {
+        0 => {
+            // piedras de río mojadas y gotas
+            for k in 0..3 {
+                let x = 4.0 + h01(v, k, 230) * 24.0;
+                cv.ellipse_shaded(x, 8.0, 2.6, 1.6, &Ramp::of(0x4a6a6a));
+                cv.set(x as i32 - 1, 7, acc);
+            }
+        }
+        1 => {
+            // guijarros
+            for k in 0..4 {
+                let x = 3.0 + h01(v, k, 231) * 26.0;
+                cv.ellipse_shaded(x, 7.5, 1.6, 1.2, &Ramp::of(0x9a6a3a));
+            }
+        }
+        2 => {
+            // navajitas de obsidiana que asoman
+            for k in 0..4 {
+                let x = 3.0 + h01(v, k, 232) * 26.0;
+                let h = 2.0 + h01(v, k, 233) * 5.0;
+                cv.poly(&[vec2(x - 1.5, 9.0), vec2(x, 9.0 - h), vec2(x + 1.5, 9.0)], hex(0x241e36));
+                cv.set(x as i32, (9.0 - h) as i32 + 1, acc);
+            }
+        }
+        3 => {
+            // borde erosionado por el viento: vetas horizontales claras
+            for k in 0..3 {
+                let y = 10 + k * 3;
+                let x0 = (h01(v, k, 234) * 16.0) as i32;
+                for x in x0..x0 + 12 {
+                    cv.set(x, y, t.l());
+                }
+            }
+        }
+        4 => {
+            // franja de estuco rojo con greca escalonada
+            for x in 0..32 {
+                let step = [0, 0, 1, 2, 2, 1][(x / 2 % 6) as usize];
+                cv.set(x, 11 + step, acc);
+            }
+        }
+        5 => {
+            // flechas rotas clavadas
+            for k in 0..2 {
+                let x = 6.0 + h01(v, k, 235) * 20.0;
+                let lean = (h01(v, k, 236) - 0.5) * 4.0;
+                cv.line(vec2(x, 9.0), vec2(x + lean, 2.0), hex(0x8a6a3a));
+                cv.set((x + lean) as i32, 1, hex(0xd84a3a));
+                cv.set((x + lean) as i32 - 1, 2, hex(0xd84a3a));
+            }
+        }
+        6 => {
+            // cráneos incrustados
+            for k in 0..2 {
+                let x = 8.0 + k as f32 * 16.0 + h01(v, k, 237) * 4.0;
+                cv.ellipse_shaded(x, 13.0, 2.6, 2.2, &Ramp::of(0xd8c8b8));
+                cv.set(x as i32 - 1, 13, hex(0x14060a));
+                cv.set(x as i32 + 1, 13, hex(0x14060a));
+            }
+        }
+        7 => {
+            // algas luminosas
+            for k in 0..5 {
+                let x = 2.0 + h01(v, k, 238) * 28.0;
+                cv.set(x as i32, 9, acc);
+                cv.set(x as i32, 10, mix(acc, hex(0x081420), 0.5));
+            }
+        }
+        _ => {
+            // ceniza con brasas
+            for k in 0..4 {
+                let x = 2.0 + h01(v, k, 239) * 28.0;
+                cv.set(x as i32, 9 + (k % 2), acc);
+            }
+        }
+    }
+    cv
+}
+
+fn fill_tile(b: &Biome, li: usize, v: i32) -> Canvas {
+    let mut cv = Canvas::new(32, 32);
+    rock(&mut cv, b, 0, v + 5);
+    if v == 2 {
+        // bloque especial raro: glifo del nivel tallado
+        let r = ramp(b.rock);
+        let mut g = Canvas::new(32, 32);
+        match li % 3 {
+            0 => {
+                g.ellipse(16.0, 16.0, 8.0, 8.0, r.l());
+                g.ellipse(16.0, 16.0, 5.0, 5.0, r.s());
+                g.ellipse(16.0, 16.0, 2.0, 2.0, hex(b.accent));
+            }
+            1 => {
+                // cráneo
+                g.ellipse(16.0, 14.0, 6.0, 5.5, r.l());
+                g.ellipse(16.0, 19.0, 3.8, 2.4, r.l());
+                for ex in [13.5, 18.5] {
+                    g.ellipse(ex, 14.5, 1.6, 1.8, r.d());
+                }
+            }
+            _ => {
+                // greca escalonada (xicalcoliuhqui)
+                for k in 0..6 {
+                    g.rect(6 + k * 3, 22 - k * 2, 3, 2 + k * 2, r.l());
+                }
+                g.rect(22, 10, 4, 3, r.l());
+            }
+        }
+        g.bevel(&r);
+        cv.blit(&g, 0, 0, true);
+    }
+    cv
+}
+
+fn plat_tile(b: &Biome) -> Canvas {
+    let mut cv = Canvas::new(32, 26);
+    match b.plat {
+        Plat::Hueso => {
+            // puente de huesos: vértebras atadas
+            let bone = Ramp::hex4(0x6a5e50, 0xa89a84, 0xd8ccb4, 0xf8f0dc);
+            cv.rect(0, 2, 32, 2, hex(0x5e3618));
+            for k in 0..4 {
+                let x = 4.0 + k as f32 * 8.0;
+                cv.ellipse_shaded(x, 4.0, 3.6, 3.0, &bone);
+                cv.ellipse_shaded(x, 4.0, 1.4, 3.8, &bone);
+                cv.set(x as i32, 4, bone.s());
+            }
+            cv.rect(0, 0, 32, 1, bone.l());
+        }
+        Plat::Losa => {
+            let st = ramp(b.top);
+            cv.rect(0, 0, 32, 8, st.m());
+            cv.bevel(&st);
+            for x in [10, 21] {
+                cv.rect(x, 1, 1, 6, st.d());
+            }
+            // estalactitas bajo la losa
+            for (x, h) in [(5.0, 5.0), (16.0, 8.0), (26.0, 4.0)] {
+                cv.poly(&[vec2(x - 2.0, 8.0), vec2(x, 8.0 + h), vec2(x + 2.0, 8.0)], st.s());
+            }
+        }
+        Plat::Obsidiana => {
+            let ob = Ramp::hex4(0x07060c, 0x15121e, 0x2a2438, 0x8a80c0);
+            cv.poly(&[vec2(0.0, 0.0), vec2(32.0, 0.0), vec2(28.0, 8.0), vec2(20.0, 12.0), vec2(10.0, 9.0), vec2(3.0, 8.0)], ob.m());
+            cv.bevel(&ob);
+            cv.rect(0, 0, 32, 1, hex(b.accent));
+        }
+        Plat::Madera => {
+            let wood = Ramp::hex4(0x2a1208, 0x4a2410, 0x6e3a1a, 0x9a5a2e);
+            for y in 0..7 {
+                for x in 0..32 {
+                    let c = if y == 0 { wood.l() } else if y == 6 { wood.d() } else if x % 8 == 0 { wood.s() } else { wood.m() };
+                    cv.set(x, y, c);
+                }
+            }
+            // banderín colgando
+            let red = hex(b.accent);
+            cv.poly(&[vec2(12.0, 7.0), vec2(20.0, 7.0), vec2(16.0, 16.0)], red);
+            cv.poly(&[vec2(14.0, 7.0), vec2(18.0, 7.0), vec2(16.0, 11.0)], hex(0xa83a2a));
+        }
+    }
+    cv
+}
+
+fn deco(b: &Biome, li: usize, i: usize) -> Canvas {
+    let mut cv = Canvas::new(40, 32);
+    let acc = hex(b.accent);
+    let bone = Ramp::of(0xd8d0c0);
+    let skull = |cv: &mut Canvas, x: f32, y: f32| {
+        cv.ellipse_shaded(x, y, 4.0, 3.6, &bone);
+        for ex in [-1.5, 1.5] {
+            cv.ellipse(x + ex, y + 0.3, 1.0, 1.2, hex(0x140a10));
+        }
+        cv.set(x as i32, y as i32 + 2, hex(0x140a10));
+    };
+    match (li, i) {
+        (0, 0) => {
+            // juncos del río
+            for k in 0..6 {
+                let x = 12.0 + k as f32 * 3.0;
+                let h = 10.0 + (k % 3) as f32 * 5.0;
+                cv.line(vec2(x, 31.0), vec2(x + 1.0, 31.0 - h), hex(0x2e5a4a));
+                cv.ellipse(x + 1.0, 31.0 - h, 0.8, 2.0, hex(0x6a4a2a));
+            }
+        }
+        (0, _) => {
+            // cráneo de perro (Itzcuintlan: lugar de los perros)
+            cv.ellipse_shaded(20.0, 26.0, 6.0, 4.0, &bone);
+            cv.ellipse_shaded(26.0, 27.0, 3.5, 2.4, &bone);
+            cv.poly(&[vec2(15.0, 24.0), vec2(16.0, 18.0), vec2(19.0, 23.0)], bone.m());
+            cv.ellipse(19.0, 26.0, 1.2, 1.2, hex(0x140a10));
+        }
+        (1, _) => {
+            // peñascos
+            let st = ramp(b.top);
+            cv.ellipse_shaded(18.0, 26.0, 9.0, 6.0, &st);
+            if i == 1 {
+                cv.ellipse_shaded(27.0, 28.0, 5.0, 4.0, &st);
+            }
+        }
+        (2, _) => {
+            // cristales de obsidiana
+            let ob = Ramp::hex4(0x07060c, 0x241e36, 0x4a4068, 0xb8b0e0);
+            for (x, h, lean) in [(14.0, 18.0, -2.0), (20.0, 26.0, 1.0), (26.0, 14.0, 3.0)] {
+                let mut c = Canvas::new(40, 32);
+                c.poly(&[vec2(x - 3.0, 32.0), vec2(x + lean, 32.0 - h), vec2(x + 3.0, 32.0)], ob.m());
+                c.bevel(&ob);
+                cv.blit(&c, 0, 0, true);
+            }
+        }
+        (3, _) => {
+            // poste con tiras de tela rasgadas por el viento
+            cv.rect(18, 6, 2, 26, hex(0x3a3040));
+            for k in 0..3 {
+                let y = 8.0 + k as f32 * 5.0;
+                let len = 10.0 + k as f32 * 3.0;
+                cv.line(vec2(20.0, y), vec2(20.0 + len, y + 2.0), mix(acc, hex(0x6a6a80), k as f32 * 0.3));
+            }
+        }
+        (4, _) => {
+            // pantli: estandarte de papel en un asta
+            cv.rect(19, 2, 2, 30, hex(0x4a2410));
+            cv.rect(21, 3, 10, 14, acc);
+            for y in (5..15).step_by(3) {
+                cv.rect(22, y, 8, 1, hex(0xa83a2a));
+            }
+            cv.poly(&[vec2(21.0, 17.0), vec2(31.0, 17.0), vec2(26.0, 21.0)], acc);
+        }
+        (5, _) => {
+            // flechas clavadas en el suelo
+            for (x, lean) in [(14.0, -3.0), (19.0, 1.0), (25.0, 4.0)] {
+                cv.line(vec2(x, 31.0), vec2(x + lean, 14.0), hex(0x8a6a3a));
+                cv.poly(&[vec2(x + lean - 2.0, 15.0), vec2(x + lean, 11.0), vec2(x + lean + 2.0, 15.0)], hex(0xd84a3a));
+                cv.set((x + lean) as i32, 13, hex(0xf0e4c0));
+            }
+        }
+        (6, 0) => {
+            // tzompantli pequeño
+            cv.rect(10, 8, 2, 24, hex(0x2a0c10));
+            cv.rect(28, 8, 2, 24, hex(0x2a0c10));
+            cv.rect(10, 10, 20, 2, hex(0x2a0c10));
+            for k in 0..3 {
+                skull(&mut cv, 14.0 + k as f32 * 6.0, 15.0);
+            }
+        }
+        (6, _) => {
+            // ofrenda: corazón en un cuauhxicalli
+            cv.ellipse_shaded(20.0, 28.0, 7.0, 3.0, &Ramp::of(0x6a5a50));
+            cv.ellipse_shaded(20.0, 24.0, 3.5, 3.0, &Ramp::of(0xc02030));
+            cv.set(19, 23, hex(0xff8a8a));
+        }
+        (7, _) => {
+            // hongos luminosos
+            for (x, h) in [(14.0, 6.0), (19.0, 10.0), (24.0, 5.0)] {
+                cv.rect(x as i32, 31 - h as i32, 1, h as i32, hex(0x9ab0c0));
+                cv.ellipse_shaded(x + 0.5, 31.0 - h, 3.0, 1.8, &Ramp::hex4(0x0a4a50, 0x1a8a8a, 0x4ae0d0, 0xd0fff8));
+            }
+        }
+        (_, 0) => {
+            // brasero de humo
+            cv.poly(&[vec2(12.0, 20.0), vec2(28.0, 20.0), vec2(24.0, 31.0), vec2(16.0, 31.0)], hex(0x3a3030));
+            cv.rect(12, 20, 16, 2, hex(0x6a5a50));
+            for k in 0..4 {
+                cv.set(15 + k * 3, 19, acc);
+            }
+        }
+        _ => {
+            skull(&mut cv, 16.0, 27.0);
+            skull(&mut cv, 24.0, 28.0);
+            skull(&mut cv, 20.0, 22.0);
+        }
+    }
+    cv.outline();
+    cv
+}
+
+fn bg(b: &Biome, li: usize) -> Vec<Layer> {
+    let mut s = Canvas::new(640, 360);
+    sky(&mut s, &b.sky);
+    let acc = hex(b.accent);
+    // bruma o resplandor del inframundo
+    for y in 0..360 {
+        for x in 0..640 {
+            let n = fbm(x as f32 / 80.0, y as f32 / 30.0, 300 + li as i32, 1000);
+            if n > 0.64 {
+                s.set(x, y, Color::new(acc.r, acc.g, acc.b, (n - 0.64) * 0.5));
+            }
+        }
+    }
+    let r = ramp(b.rock);
+    let (far_lit, far_dark) = (mix(hex(b.rock[2]), hex(b.sky[2].1), 0.5), mix(hex(b.rock[0]), hex(b.sky[1].1), 0.4));
+    let mut far = Canvas::wrapped(640, 220);
+    let mut near = Canvas::wrapped(640, 200);
+    match li {
+        0 => {
+            // cañón y río de las almas
+            mountain(&mut far, 120.0, 40.0, 200.0, 220.0, far_lit, far_dark, None, 401);
+            mountain(&mut far, 460.0, 60.0, 220.0, 220.0, far_lit, far_dark, None, 402);
+            for y in 150..200 {
+                for x in 0..640 {
+                    let n = fbm(x as f32 / 24.0, y as f32 / 4.0, 403, 27);
+                    let c = if n > 0.62 { acc } else if n > 0.45 { hex(0x1e5a5a) } else { hex(0x0c2a30) };
+                    near.set(x, y, c);
+                }
+            }
+            for k in 0..8 {
+                let x = k as f32 * 80.0 + h01(k, 1, 404) * 30.0;
+                near.ellipse_shaded(x, 150.0, 14.0 + h01(k, 2, 404) * 10.0, 8.0, &r);
+            }
+        }
+        1 => {
+            // dos cordilleras enormes que se miran
+            mountain(&mut far, 100.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 411);
+            mountain(&mut far, 540.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 412);
+            mountain(&mut near, 320.0, 40.0, 180.0, 200.0, hex(b.rock[2]), hex(b.rock[0]), None, 413);
+        }
+        2 => {
+            // agujas de obsidiana
+            let ob = Ramp::hex4(0x030205, 0x0a0810, 0x16121e, 0x6a5a9a);
+            for (cv, n, hmax, seed) in [(&mut far, 12, 200.0, 421), (&mut near, 9, 170.0, 422)] {
+                let hh = cv.h as f32;
+                for k in 0..n {
+                    let x = k as f32 * (640.0 / n as f32) + h01(k, 1, seed) * 30.0;
+                    let h = 60.0 + h01(k, 2, seed) * hmax;
+                    let w = 8.0 + h01(k, 3, seed) * 12.0;
+                    cv.poly(&[vec2(x - w, hh), vec2(x, hh - h), vec2(x + w, hh)], ob.s());
+                    cv.line(vec2(x - 1.0, hh - h + 4.0), vec2(x - w * 0.5, hh), ob.l());
+                }
+            }
+        }
+        3 => {
+            // arcos de roca erosionados y vetas de viento
+            for k in 0..4 {
+                let x = k as f32 * 160.0 + 40.0;
+                far.rect(x as i32, 90, 18, 130, far_dark);
+                far.rect(x as i32 + 80, 110, 18, 110, far_dark);
+                for a in 0..40 {
+                    let t = a as f32 / 39.0 * PI;
+                    let p = vec2(x + 49.0 - t.cos() * 40.0, 100.0 - t.sin() * 34.0);
+                    far.ellipse(p.x, p.y, 9.0, 7.0, far_dark);
+                }
+            }
+            for k in 0..30 {
+                let y = 20.0 + h01(k, 1, 431) * 180.0;
+                let x = h01(k, 2, 431) * 640.0;
+                near.line(vec2(x, y), vec2(x + 30.0 + h01(k, 3, 431) * 40.0, y + 1.0), Color::new(0.85, 0.88, 0.95, 0.35));
+            }
+        }
+        4 => {
+            // filas de estandartes en lo alto de muros
+            for k in 0..10 {
+                let x = k as f32 * 64.0 + 10.0;
+                far.rect(x as i32, 40, 3, 180, far_dark);
+                far.rect(x as i32 + 3, 44, 22, 34, mix(acc, far_dark, 0.45));
+                far.poly(&[vec2(x + 3.0, 78.0), vec2(x + 25.0, 78.0), vec2(x + 14.0, 90.0)], mix(acc, far_dark, 0.45));
+            }
+            for x in 0..640 {
+                for y in 150..200 {
+                    near.set(x, y, if (x / 16 + y / 8) % 2 == 0 { hex(b.rock[1]) } else { hex(b.rock[0]) });
+                }
+            }
+        }
+        5 => {
+            // muralla acribillada de flechas
+            for x in 0..640 {
+                for y in 100..220 {
+                    far.set(x, y, if (y / 12 + (x / 24) % 2) % 2 == 0 { far_dark } else { mix(far_dark, far_lit, 0.3) });
+                }
+            }
+            for k in 0..70 {
+                let x = h01(k, 1, 451) * 640.0;
+                let y = 100.0 + h01(k, 2, 451) * 110.0;
+                far.line(vec2(x, y), vec2(x - 8.0, y - 6.0), mix(acc, far_dark, 0.3));
+            }
+        }
+        6 => {
+            // tzompantlis y jaguares de piedra
+            for k in 0..4 {
+                let x = k as f32 * 160.0 + 20.0;
+                for px in [x, x + 100.0] {
+                    far.rect(px as i32, 70, 5, 150, far_dark);
+                }
+                for row in 0..4 {
+                    let y = 86.0 + row as f32 * 24.0;
+                    far.rect(x as i32, y as i32, 104, 3, far_dark);
+                    for s in 0..9 {
+                        far.ellipse(x + 8.0 + s as f32 * 11.0, y + 7.0, 4.0, 3.6, mix(hex(0x8a7a7a), far_dark, 0.5));
+                    }
+                }
+                // jaguar sentado
+                let jx = x + 130.0;
+                near.ellipse(jx, 170.0, 14.0, 24.0, hex(b.rock[1]));
+                near.ellipse(jx + 4.0, 140.0, 9.0, 8.0, hex(b.rock[1]));
+                near.set(jx as i32 + 7, 139, acc);
+            }
+        }
+        7 => {
+            // lago subterráneo y estalactitas
+            for k in 0..22 {
+                let x = k as f32 * 30.0 + h01(k, 1, 471) * 14.0;
+                let len = 30.0 + h01(k, 2, 471) * 110.0;
+                far.taper(vec2(x, 0.0), vec2(x + 1.0, len), 8.0 + h01(k, 3, 471) * 6.0, 1.0, &r);
+            }
+            for y in 160..200 {
+                for x in 0..640 {
+                    let n = fbm(x as f32 / 30.0, y as f32 / 3.0, 472, 21);
+                    near.set(x, y, if n > 0.66 { mix(acc, hex(0x02060c), 0.6) } else { hex(0x02060c) });
+                }
+            }
+        }
+        _ => {
+            // palacio de Mictlantecuhtli entre columnas de humo
+            let mid = mix(far_dark, far_lit, 0.4);
+            far.rect(220, 60, 200, 160, far_dark);
+            far.rect(250, 30, 140, 30, far_dark);
+            far.rect(300, 140, 40, 80, hex(0x020202));
+            for k in 0..9 {
+                far.rect(225 + k * 22, 70, 6, 150, mid);
+            }
+            for k in 0..6 {
+                let x = 40.0 + k as f32 * 110.0;
+                for j in 0..30 {
+                    let y = 200.0 - j as f32 * 7.0;
+                    let wob = (j as f32 * 0.6 + k as f32).sin() * 6.0;
+                    near.ellipse(x + wob, y, 8.0 + j as f32 * 0.5, 6.0, Color::new(0.3, 0.28, 0.28, 0.35));
+                }
+            }
+        }
+    }
+    vec![layer(s, 0.0, 0.0, 0.0), layer(far, 0.12, VH - 110.0, 0.0), layer(near, 0.3, VH - 100.0, if li == 3 { 30.0 } else { 0.0 })]
+}
+
+/// Arte generado de un bioma: superficies (3), rellenos (3), plataforma, decoraciones (3) y fondo.
+pub struct BiomeArt {
+    pub tops: Vec<Canvas>,
+    pub fills: Vec<Canvas>,
+    pub plat: Canvas,
+    pub decos: Vec<Canvas>,
+    pub bg: Vec<Layer>,
+}
+
+pub fn art(li: usize) -> BiomeArt {
+    let b = &BIOMES[li];
+    BiomeArt {
+        tops: (0..3).map(|v| top_tile(b, li, v)).collect(),
+        fills: (0..3).map(|v| fill_tile(b, li, v)).collect(),
+        plat: plat_tile(b),
+        decos: (0..3).map(|i| deco(b, li, i)).collect(),
+        bg: bg(b, li),
+    }
+}
+
+/// Tile de agua (ríos y aguas oscuras): 32×32, superficie animada aparte.
+pub fn water_tile(li: usize) -> Canvas {
+    let mut cv = Canvas::new(32, 32);
+    let deep = if li == 7 { [0x02060c, 0x061220, 0x0c2236] } else { [0x0a2a30, 0x14454a, 0x226a6a] };
+    for y in 0..32 {
+        for x in 0..32 {
+            let n = fbm(x as f32 / 8.0, y as f32 / 3.0, 500 + li as i32, 4);
+            let i = n + bayer(x, y) * 0.1;
+            let c = if i > 0.62 { deep[2] } else if i > 0.4 { deep[1] } else { deep[0] };
+            let mut c = hex(c);
+            c.a = 0.85;
+            cv.set(x, y, c);
+        }
+    }
+    cv
+}
+
+/// Textura de oscuridad para "Aguas oscuras": negro con un hueco de luz suave en el centro.
+pub fn darkness(w: i32, h: i32, radius: f32) -> Canvas {
+    let mut cv = Canvas::new(w, h);
+    let c = vec2(w as f32 / 2.0, h as f32 / 2.0);
+    for y in 0..h {
+        for x in 0..w {
+            let d = (vec2(x as f32, y as f32) - c).length() / radius;
+            let a = ((d - 0.55) / 0.45).clamp(0.0, 1.0);
+            // escalones con dithering, al estilo pixel art
+            let q = ((a + bayer(x, y) * 0.15) * 5.0).floor().clamp(0.0, 5.0) / 5.0;
+            cv.set(x, y, Color::new(0.0, 0.01, 0.03, q * 0.96));
+        }
+    }
+    cv
+}

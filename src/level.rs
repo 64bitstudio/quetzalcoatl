@@ -8,6 +8,8 @@ pub const EMPTY: u8 = 0;
 pub const SOLID: u8 = 1;
 pub const PLAT: u8 = 2;
 pub const SPIKE: u8 = 3;
+/// Agua (ríos del Mictlán): no es sólida; frena, deja nadar y puede llevar corriente.
+pub const WATER: u8 = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SpawnKind {
@@ -50,7 +52,39 @@ pub struct Spawn {
 pub struct AmbushDef {
     pub x0: usize,
     pub x1: usize,
+    /// Fila mínima (del jugador) para que empiece; 0 = cualquiera. En las salas de descenso la pelea
+    /// empieza al llegar a la cámara de abajo.
+    pub y0: usize,
     pub waves: Vec<Vec<Spawn>>,
+}
+
+/// Peligro propio de un nivel del Mictlán (ticket 009). Rectángulo en píxeles; `phase` desfasa su ciclo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HazardKind {
+    /// Corriente del río Apanohuaya: empuja dentro del agua (`dir` ±1).
+    Corriente(i8),
+    /// Cerros que chocan: dos masas de roca entran desde las paredes a lo largo de una franja.
+    Cerros,
+    /// Navajas de obsidiana que brotan del suelo.
+    Navajas,
+    /// Ráfaga de viento de obsidiana para toda la sala.
+    Viento,
+    /// Estandarte (pantli): da escudo a los enemigos cercanos; se puede romper.
+    Bandera,
+    /// Lluvia de flechas sobre la sala.
+    Flechas,
+    /// Respiradero de humo que lanza una columna ardiente.
+    Humo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HazardDef {
+    pub kind: HazardKind,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub phase: f32,
 }
 
 pub struct Level {
@@ -67,6 +101,7 @@ pub struct Level {
     pub gate_x: usize,
     pub arena_x: usize,
     pub ambushes: Vec<AmbushDef>,
+    pub hazards: Vec<HazardDef>,
 }
 
 impl Level {
@@ -262,6 +297,7 @@ pub fn build() -> Level {
         AmbushDef {
             x0: 37,
             x1: 50,
+            y0: 0,
             waves: vec![
                 vec![sp(Skeleton, 40, 8), sp(Skeleton, 46, 8), sp(Jaguar, 48, 8)],
                 vec![sp(Jaguar, 39, 8), sp(Bat, 42, 3), sp(Bat, 46, 3), sp(Skeleton, 44, 8), sp(Shield, 47, 8)],
@@ -270,6 +306,7 @@ pub fn build() -> Level {
         AmbushDef {
             x0: 110,
             x1: 124,
+            y0: 0,
             waves: vec![
                 vec![sp(Eagle, 113, 4), sp(Skeleton, 114, 8), sp(Skeleton, 118, 8), sp(Archer, 121, 8)],
                 vec![sp(Shield, 113, 8), sp(Shield, 120, 8), sp(Jaguar, 117, 8), sp(Tzitzimitl, 116, 3)],
@@ -279,6 +316,7 @@ pub fn build() -> Level {
         AmbushDef {
             x0: 150,
             x1: 160,
+            y0: 0,
             waves: vec![
                 vec![sp(Skeleton, 152, 8), sp(Skeleton, 157, 8), sp(Bat, 153, 3), sp(Bat, 156, 3), sp(Bat, 158, 4)],
                 vec![sp(Jaguar, 152, 8), sp(Shield, 157, 8), sp(Eagle, 154, 3), sp(Eagle, 158, 3)],
@@ -298,6 +336,7 @@ pub fn build() -> Level {
         gate_x: 207,
         arena_x: 210,
         ambushes,
+        hazards: Vec::new(),
     }
 }
 
@@ -333,6 +372,7 @@ pub fn build_prologue() -> Level {
         gate_x: 0,
         arena_x: w + 100,
         ambushes: full.ambushes.into_iter().take(1).collect(),
+        hazards: Vec::new(),
     }
 }
 

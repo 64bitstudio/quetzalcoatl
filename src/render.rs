@@ -9,7 +9,7 @@ use crate::flow::Scene;
 use crate::game::*;
 use crate::rooms::{Exit, Reward};
 use crate::items::*;
-use crate::level::{PLAT, SOLID, SPIKE, TS};
+use crate::level::{PLAT, SOLID, SPIKE, TS, WATER};
 use crate::scenery;
 
 impl Game {
@@ -37,6 +37,7 @@ impl Game {
             set_camera(&wc);
             self.draw_world(cx, cy);
             set_camera(&screen_cam);
+            self.draw_darkness();
             self.draw_hud();
             match self.state {
                 State::Menu => self.draw_menu(),
@@ -146,7 +147,7 @@ impl Game {
                         }
                         if top && self.level.get(tx, ty - 1) != PLAT {
                             let h = art::hash(tx as i64, ty as i64 * 7 + 3);
-                            let chance = [45, 22, 38, 18][zone];
+                            let chance = self.scenery.deco_chance[zone];
                             if (h % 100) < chance {
                                 let d = &self.scenery.deco[zone];
                                 decos.push((zone, (h / 100) as usize % d.len(), x + TS / 2.0, y, (h / 7).is_multiple_of(2)));
@@ -155,13 +156,25 @@ impl Game {
                     }
                     PLAT => self.scenery.plat[zone].draw(x, y, false, 0.5, WHITE, false),
                     SPIKE => self.scenery.spike.draw(x, y, false, 0.5, WHITE, false),
+                    WATER => {
+                        let dark = self.run.depth == 8;
+                        self.scenery.water[dark as usize].draw(x, y, false, 0.5, WHITE, false);
+                        if self.level.get(tx, ty - 1) != WATER {
+                            // superficie con oleaje
+                            let c = if dark { hex(0x4ae0d0) } else { hex(0x9af0e0) };
+                            for k in 0..4 {
+                                let ox = ((self.time * 6.0 + tx as f32 * 2.0 + k as f32 * 4.0) % TS).floor();
+                                px_rect(x + ox, y + ((self.time * 3.0 + k as f32).sin() * 0.5).round(), 3.0, 0.5, with_alpha(c, 0.8));
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
         }
         if let Some((l, r)) = self.ambush_bounds() {
             for wx in [l, r - TS] {
-                for k in 0..12 {
+                for k in 0..self.level.h {
                     let y = k as f32 * TS + ((self.time * 6.0 + k as f32).sin()) * 2.0;
                     draw_rectangle(wx, y, TS, TS, with_alpha(hex(0x8a2ab8), 0.25));
                     px_rect(wx + 7.5 + (self.time * 9.0 + k as f32).sin() * 4.0, y, 1.0, TS, with_alpha(hex(0xd08aff), 0.6));
@@ -180,6 +193,7 @@ impl Game {
                 }
             }
         }
+        self.draw_hazards();
         self.draw_doors();
         self.draw_signs();
         // altares

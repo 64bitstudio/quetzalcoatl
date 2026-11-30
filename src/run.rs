@@ -164,6 +164,7 @@ impl Game {
         self.codices = crate::codex::Codices::default();
         self.choice = None;
         self.enemies.clear();
+        self.hazards.clear();
         self.projs.clear();
         self.parts.clear();
         self.pickups.clear();
@@ -243,6 +244,7 @@ impl Game {
         self.update_player(dt, &st);
         self.update_enemies(dt);
         self.update_xolotl(dt, &st);
+        self.update_hazards(dt);
         self.update_boss(dt);
         self.update_projs(dt);
         self.combat(dt, &st);
