@@ -791,6 +791,7 @@ impl Game {
             }
             let swing = p.swing;
             let mv = p.mv;
+            self.hit_banners(hb, swing);
             let mut targets = Vec::new();
             for (i, e) in self.enemies.iter().enumerate() {
                 if self.active_enemy(e) && e.last_swing != swing && hb.overlaps(&e.rect()) {
@@ -1008,6 +1009,10 @@ impl Game {
         let mut dmg = hit.dmg;
         if hit.player && frenzy {
             dmg = (dmg * 3 + 1) / 2;
+        }
+        // Pancuetlacalaya: un estandarte en pie protege a los enemigos cercanos
+        if hit.player {
+            dmg = crate::hazards::banner_damage(dmg, self.banner_protects(i));
         }
         // escudo frontal
         {
@@ -1275,6 +1280,7 @@ impl Game {
                 self.ftext(c - vec2(0.0, 24.0), "Combo a la mitad", hex(0xff8a8a));
             }
             self.run.room_hurt = true;
+            self.steal_heart(c, dmg);
             if self.codices.keeps_combo_on_hurt() {
                 // Códice del Jaguar: el combo sobrevive
             } else if oh.lose_whole_combo {
@@ -1336,12 +1342,13 @@ impl Game {
         match self.amb_active {
             None => {
                 let tx = (self.player.center().x / TS) as usize;
+                let ty = (self.player.center().y / TS) as usize;
                 let start = self
                     .level
                     .ambushes
                     .iter()
                     .enumerate()
-                    .find(|(k, a)| !self.amb_done[*k] && tx > a.x0 + 1 && tx + 1 < a.x1)
+                    .find(|(k, a)| !self.amb_done[*k] && tx > a.x0 + 1 && tx + 1 < a.x1 && ty >= a.y0)
                     .map(|(k, _)| k);
                 if let (Some(k), true) = (start, self.player.on_ground) {
                     self.start_ambush(k);
@@ -1377,7 +1384,7 @@ impl Game {
     }
 
     fn start_ambush(&mut self, k: usize) {
-        let (x0, x1) = (self.level.ambushes[k].x0, self.level.ambushes[k].x1);
+        let (x0, x1, y0) = (self.level.ambushes[k].x0, self.level.ambushes[k].x1, self.level.ambushes[k].y0);
         self.amb_active = Some(k);
         self.amb_wave = 0;
         self.amb_t = 0.7;
@@ -1395,7 +1402,8 @@ impl Game {
         // los enemigos que ya estaban dentro también cuentan
         for (i, e) in self.enemies.iter().enumerate() {
             let tx = (e.center().x / TS) as usize;
-            if !e.dead && e.kind != EK::Boss && tx > x0 && tx < x1 {
+            let ty = (e.center().y / TS) as usize;
+            if !e.dead && e.kind != EK::Boss && tx > x0 && tx < x1 && ty >= y0 {
                 self.amb_enemies.push(i);
             }
         }

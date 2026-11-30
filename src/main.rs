@@ -1,5 +1,6 @@
 mod art;
 mod boons;
+mod biomes;
 mod boss;
 mod audio;
 mod canvas;
@@ -12,6 +13,7 @@ mod dialogue;
 mod flow;
 mod font;
 mod game;
+mod hazards;
 mod items;
 mod level;
 mod meta;
@@ -49,7 +51,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, xolotl, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, xolotl, nivel1..nivel9, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let place = |g: &mut Game, tx: f32, ty: f32| {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
@@ -126,6 +128,13 @@ fn setup_scene(g: &mut Game, scene: &str) {
             g.go(flow::Event::EntrarPortal);
             let last = rooms::level_rooms(g.run.seed, 9).len() - 1;
             g.load_room(9, last, None);
+        }
+        n if n.starts_with("nivel") => {
+            // QZ_SCENE=nivel1..nivel9 (y QZ_SEED para variar la forma): primera sala de combate del nivel
+            let depth: u8 = n[5..].parse().unwrap_or(1);
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            g.load_room(depth.clamp(1, rooms::LEVELS), 0, None);
         }
         "jefe3" => {
             g.scene = Scene::Tamoanchan;

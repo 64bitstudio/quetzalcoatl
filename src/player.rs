@@ -7,7 +7,7 @@ use crate::art::hex;
 use crate::audio::Sfx;
 use crate::game::*;
 use crate::items::*;
-use crate::level::{PLAT, SOLID, SPIKE, TS};
+use crate::level::{PLAT, SOLID, SPIKE, TS, WATER};
 
 impl Game {
     pub(crate) fn update_player(&mut self, dt: f32, st: &Stats) {
@@ -55,6 +55,12 @@ impl Game {
             p.vel.y += GRAV * dt;
             p.vel.y = p.vel.y.min(330.0);
         }
+        // agua de los ríos del Mictlán: frena, hunde despacio y deja nadar (saltar desde dentro)
+        let in_water = self.level.tile_at(p.pos.x + PW / 2.0, p.pos.y + PH * 0.6) == WATER;
+        if in_water {
+            p.vel.x = p.vel.x.clamp(-speed * 0.65, speed * 0.65);
+            p.vel.y = p.vel.y.min(70.0);
+        }
 
         // salto (con coyote time, buffer y saltos aéreos)
         if jump_pressed() {
@@ -62,7 +68,7 @@ impl Game {
         } else {
             p.jump_buf -= dt;
         }
-        if p.on_ground {
+        if p.on_ground || in_water {
             p.coyote = 0.09;
             p.air_jumps = st.air_jumps;
         } else {

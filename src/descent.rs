@@ -67,6 +67,7 @@ impl Game {
         self.amb_enemies.clear();
         self.amb_backup.clear();
         self.spawn_level_objects();
+        self.load_hazards();
         self.doors = plan.doors.iter().map(|d| Door { pos: vec2(d.x, d.y), reward: d.reward, exit: d.exit, open: false }).collect();
         let start = self.level.start;
         let p = &mut self.player;
@@ -85,9 +86,14 @@ impl Game {
         if new_level {
             let bonus = self.village().xolotl_revives();
             self.xolotl.reset_level(bonus);
-            self.notice(format!("Nivel {depth}: {}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));
+            let biome = crate::biomes::BIOMES[(depth - 1) as usize].name;
+            self.notice(format!("Nivel {depth}: {} · {biome}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));
         } else {
-            self.notice(format!("Sala {}/{}", idx + 1, self.run.rooms), hex(0xcccccc));
+            let shape = match plan.shape {
+                rooms::Shape::Descenso => " · Desciende",
+                _ => "",
+            };
+            self.notice(format!("Sala {}/{}{shape}", idx + 1, self.run.rooms), hex(0xcccccc));
         }
         if plan.kind == RoomKind::Paso {
             self.room_cleared();
@@ -106,7 +112,9 @@ impl Game {
         if let Some(rw) = self.run.reward.take() {
             // la recompensa aparece al centro de la sala, sobre el piso
             let x = (self.level.w as f32 / 2.0).floor() * TS + TS / 2.0;
-            let pos = vec2(x, 8.0 * TS);
+            // sobre el piso de las puertas (en los descensos está al fondo)
+            let floor = self.doors.first().map(|d| d.pos.y).unwrap_or(9.0 * TS);
+            let pos = vec2(x, floor - TS);
             self.grant_reward(rw, pos);
             if self.codices.doubles_reward(self.run.room_time) && !self.doors.is_empty() {
                 self.grant_reward(rw, pos + vec2(24.0, 0.0));
