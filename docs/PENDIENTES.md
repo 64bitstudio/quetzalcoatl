@@ -75,4 +75,4 @@ Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`.
 ## Rediseño visual (definición aprobada 2026-11-30)
 
 - **P1–P3 tomadas por defecto** al dar el VoBo sin contestarlas: tabla de biomas tal cual, Tezcatlipoca crece solo en dibujo (hitbox igual) y prólogo redibujado con la propuesta 6. Revisar.
-- **Riesgo R1:** el arte sigue procedural; el nivel 1 es el piloto. Si no convence, replantear (p. ej. PNG a mano).
+- **Riesgo R1 (piloto, revisar):** el arte sigue procedural. El nivel 1 (río de sangre, cráneos tallados, puente de huesos) quedó en `docs/capturas/019-nivel1.png`; como el VoBo fue "dale hasta terminar", se siguió con los demás biomas sin esperar la revisión del piloto. Si no convence, replantear (p. ej. PNG a mano).
