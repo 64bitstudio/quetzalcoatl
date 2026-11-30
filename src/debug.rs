@@ -93,6 +93,10 @@ impl Game {
         if p.frenzy >= 100.0 && p.frenzy_t <= 0.0 {
             press |= auto::FRENZY;
         }
+        // orden a Xólotl de vez en cuando si hay enemigos despiertos
+        if frame % 180 == 90 && self.enemies.iter().any(|e| !e.dead && e.awake) {
+            press |= auto::XOLOTL;
+        }
         auto::set(down, press);
     }
 }

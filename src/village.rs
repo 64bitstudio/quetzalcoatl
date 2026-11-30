@@ -46,7 +46,6 @@ pub const HABITANTES: [Habitante; 9] = [
 
 /// Tope de poder permanente de toda la aldea (regla de horizontalidad).
 pub const MAX_VIDA_EXTRA: usize = 1;
-#[allow(dead_code)] // lo consume Xólotl en el ticket 008, que quita este allow
 pub const MAX_XOLOTL_REVIVE: usize = 1;
 
 pub fn habitante(id: &str) -> Option<&'static Habitante> {
@@ -96,8 +95,7 @@ impl Village<'_> {
     pub fn vida_extra(&self) -> i32 {
         self.unlocks().filter(|u| *u == Unlock::VidaExtra).count().min(MAX_VIDA_EXTRA) as i32
     }
-    #[allow(dead_code)] // lo consume Xólotl en el ticket 008, que quita este allow
-    pub fn xolotl_revives(&self) -> u32 {
+        pub fn xolotl_revives(&self) -> u32 {
         self.unlocks().filter(|u| *u == Unlock::XolotlRevive).count().min(MAX_XOLOTL_REVIVE) as u32
     }
     /// Cuántas estructuras dibuja la aldea (casas, fogatas, milpa, mercado…).

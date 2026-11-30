@@ -225,6 +225,7 @@ impl Game {
             self.draw_enemy(e);
         }
         if self.state != State::Dead {
+            self.draw_xolotl();
             self.draw_player_world();
         }
         for pr in &self.projs {

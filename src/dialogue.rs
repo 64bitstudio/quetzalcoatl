@@ -111,7 +111,7 @@ pub const DIALOGS: [Dialog; 19] = [
     ]),
     d!("x01", Xolotl, [], [
         "Hermano. Yo conozco los nueve pasos del Mictlán: guío a los muertos desde siempre.",
-        "Cuando me dejen bajar contigo, no te soltaré.",
+        "Bajo contigo. Si caes, te traigo de vuelta, una vez por cada nivel. Y si ves algo que morder, dime: Q.",
     ]),
     d!("x02", Xolotl, [Cond::Runs(2)], ["El río Apanohuaya se cruza mejor con un perro. Te lo digo por experiencia."]),
     d!("x03", Xolotl, [Cond::Codices(1)], [

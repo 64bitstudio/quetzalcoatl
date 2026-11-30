@@ -81,7 +81,10 @@ impl Game {
         p.dash_t = 0.0;
         self.checkpoint = start;
         self.cam = vec2(0.0, self.level.height_px() - VH);
+        self.place_xolotl();
         if new_level {
+            let bonus = self.village().xolotl_revives();
+            self.xolotl.reset_level(bonus);
             self.notice(format!("Nivel {depth}: {}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));
         } else {
             self.notice(format!("Sala {}/{}", idx + 1, self.run.rooms), hex(0xcccccc));

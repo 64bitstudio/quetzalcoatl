@@ -1290,6 +1290,8 @@ impl Game {
                     self.notice("¡Renaces de tus cenizas!", hex(0x3ec9a0));
                     self.burst(c, 40, hex(0x3ec9a0), 90.0, 1.0, -20.0);
                     self.audio.play(Sfx::Altar);
+                } else if self.xolotl_revive(st.max_hp) {
+                    // Xólotl, guía de los muertos, te devolvió
                 } else {
                     self.die();
                     break;
