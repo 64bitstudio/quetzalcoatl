@@ -21,5 +21,5 @@ Definición: `docs/definiciones/roguelite-mictlan.md`
 - **Arte:** 7 cuadros (`xolotl_canvas`) con piel gris oscuro y collar de jade. Se dibuja detrás del jugador y es pequeño, así que no tapa los ataques enemigos (revisado en las capturas de los niveles 1 a 9 y de los jefes).
 - **Pruebas:** `revives_once_per_level_plus_village_bonus`, `command_targets_nearest_enemy_in_front` y `only_fetches_cacao_and_bones`.
 - **Prueba de humo sin modo invencible** (semillas 7 y 8, 150 000 frames cada una): 22 partidas sin panics. Xólotl revivió al jugador 1 o 2 veces por partida (2 cuando la partida cruzó de nivel).
-- **Hallazgo de QA corregido** (commit `9b75739`, entra con el PR del 012): al recoger un objeto, Xólotl guardaba su índice; si la lista se reacomodaba, podía traer un pacto o una bendición y abrir una elección sin querer. Ahora vuelve a revisar el tipo de objeto al tomarlo.
+- **Hallazgo de QA corregido** (arreglo de QA que entró con el PR #13 del 012): al recoger un objeto, Xólotl guardaba su índice; si la lista se reacomodaba, podía traer un pacto o una bendición y abrir una elección sin querer. Ahora vuelve a revisar el tipo de objeto al tomarlo.
 

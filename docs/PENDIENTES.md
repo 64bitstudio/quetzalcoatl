@@ -27,7 +27,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
 - ~~**Jefes 6 y 9:**~~ Itzpapálotl y Mictlantecuhtli implementados en el 010.
 - **Mictecacíhuatl (HU-9 la menciona entre paréntesis):** el 010 implementa solo a Mictlantecuhtli; no aparece su consorte. Decidir si se agrega (p. ej. como tercera fase o invocación).
-- **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).
+- ~~**Huesos:**~~ se guardan desde el 007 (la mitad al caer).
 - **Nivel lineal anterior:** convertido en prólogo (006); el mapa completo sigue para escenas de depuración.
 - **Armas y atavíos:** desde el 007 se desbloquean con habitantes de la aldea (costos 20–150 huesos; revisar en el balance 013).
 - ~~**Biomas:**~~ cada nivel tiene su bioma, forma de sala y peligro desde el 009.
@@ -41,7 +41,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Récord del día (011):** se guarda el intento oficial (el primero del día) y el mejor nivel de práctica; la línea copiable sale en el resumen (tecla C) y también se imprime en la terminal.
 - **Partida diaria y Soles (011):** el Tonalli del día siempre se juega en el Sol 1 para que sea comparable; los desbloqueos de la aldea sí aplican.
 - **Modificadores de los 20 signos (011):** propuesta de diseño (p. ej. Miquiztli −1 vida y huesos ×2, Ácatl lluvia de flechas); revisar en el balance 013.
-- **Sin pantalla durante parte del trabajo (008–011):** la Mac tuvo la pantalla dormida/bloqueada y el juego no avanzaba cuadros; las capturas y pruebas del piloto de esos tickets se hacen antes de fusionarlos.
+- ~~**Sin pantalla durante parte del trabajo (008–011):**~~ las capturas y pruebas del piloto se hicieron antes de fusionar (PRs #9–#13).
 
 ## Juego (detectado en sesiones anteriores)
 
@@ -51,3 +51,11 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Fuente:** la fuente pixel 3×5 se ve gruesa; opción de una 5×7 más fina (podría entrar en ticket 012).
 - **Audio:** carga sin errores pero nunca se escuchó en una sesión de prueba.
 - ~~**Título:** la primera línea de controles se salía de la pantalla.~~ Resuelto en el 008 (tres líneas, con Q: Xólotl).
+
+## Balance y piloto (ticket 013)
+
+- **Duración de partida (P6, meta 20–30 min):** con el piloto en modo invencible, 13 partidas completas (niveles 1→9, semillas 11, 21, 31 y 41) duraron entre 15 y 22 min de juego, con una **media de 17.8 min**. Ese tiempo es solo de acción: el reloj se detiene en las elecciones de puertas, bendiciones y menús, y el piloto nunca muere ni duda. Una persona va más lento y además elige y lee, así que **probablemente** queda dentro de 20–30 min, pero **falta validarlo jugando**. No se cambiaron números de balance sin esos datos. Si al jugar sale corto, la palanca más directa es sumar una sala por nivel (hoy hay 5–7).
+- **Dificultad con el piloto que sí muere:** en 22 partidas (semillas 7 y 8) siempre cayó en los niveles 2–3, en unos 2–4 min, aun con Xólotl reviviéndolo. El piloto pelea mucho peor que una persona (no esquiva con intención), así que esto no mide la dificultad real; sirve de referencia para comparar cambios futuros.
+- **Límites del piloto (no son trabas del juego):** el piloto no encuentra la ruta hacia un enemigo que está en una cornisa a más de 3 tiles de altura; el vigilante lo detecta como `TRABA` y corta la corrida. En el prólogo, un enemigo volador a veces lo empuja al mismo foso. Ninguna de las dos le pasa a una persona, que puede rodear o saltar a tiempo.
+- **Mejora continua (regla 10):** el vigilante de trabas y `QZ_SEED`, que ahora también fija el azar del combate, permiten reproducir cualquier traba exacta. Propuesta: una prueba de humo con el piloto (`QZ_RUNLOG`, 3 semillas) como paso fijo antes de cerrar tickets que toquen salas o enemigos.
+

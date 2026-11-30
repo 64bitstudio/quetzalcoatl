@@ -15,7 +15,7 @@ Definición: `docs/definiciones/roguelite-mictlan.md`
 - `src/calendar.rs`: **tonalpohualli** con correlación GMT 584283 y el día en UTC−6. El tonalli se calcula con `Tonalli::of(jdn)`.
   - Pruebas contra fechas de referencia: 2012-12-21 = 4 Xóchitl y 1521-08-23 = 1 Cóatl, más el ciclo de 260 días y el día de hoy.
 - **Semilla y modificador:** `daily_seed` y los **20 modificadores** (`DayMod`), uno por signo. Prueba: la misma fecha da la misma semilla y el mismo modificador.
-- **Intento oficial:** solo uno por día (`RecordDiario::next_is_official`). Se marca y se guarda **al empezar**, así que cerrar el juego no lo repite (hallazgo de QA, commit `b87d11d`, en el PR del 012). Los récords oficial y de práctica se guardan por separado (prueba `one_official_attempt_per_day`).
+- **Intento oficial:** solo uno por día (`RecordDiario::next_is_official`). Se marca y se guarda **al empezar**, así que cerrar el juego no lo repite (hallazgo de QA, arreglo de QA que entró con el PR #13 del 012). Los récords oficial y de práctica se guardan por separado (prueba `one_official_attempt_per_day`).
 - **Línea de resultado:** `result_line`. En el Resumen, la tecla C la copia al portapapeles y también se imprime en la terminal.
 - **Cinco Soles:** `SUNS` y `sun_mods` acumulan sus modificadores: enemigos más agresivos, viento, meteoros e inundaciones. `max_sun` desbloquea los Soles en orden (prueba de que no se desborda con un guardado manipulado; arreglo de QA en el PR del 012). Se elige en Tamoanchan con izquierda y derecha. La partida diaria siempre es Sol 1.
 - **HUD:** arriba al centro, bajo el nombre de la sala, se muestra el Sol (desde el 2) y el signo del día en la partida diaria, con "(PRÁCTICA)" si no es el intento oficial.
