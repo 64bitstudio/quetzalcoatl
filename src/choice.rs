@@ -33,7 +33,8 @@ impl Game {
     pub(crate) fn open_choice(&mut self, god: God) {
         // determinista por semilla, nivel, sala y bendiciones ya tomadas
         let seed = mix_seed(rooms::room_seed(self.run.seed, self.run.depth, self.run.room) ^ (0xb00 + self.build.owned.len() as u64));
-        let options = boons::offer(god, &self.build, &mut Rng::new(seed), self.run.depth.max(1));
+        let bias = self.village().has(crate::village::Unlock::MasDuales);
+        let options = boons::offer(god, &self.build, &mut Rng::new(seed), self.run.depth.max(1), bias);
         if options.is_empty() {
             self.notice(format!("{} ya no tiene nada que ofrecerte", god.name()), hex(god.color()));
             return;

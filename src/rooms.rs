@@ -95,6 +95,13 @@ pub struct DoorPlan {
     pub exit: Exit,
 }
 
+/// Opciones que abre la aldea (horizontales): más puertas, más Códices.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RoomOpts {
+    pub three_doors: bool,
+    pub more_codices: bool,
+}
+
 pub struct RoomPlan {
     pub kind: RoomKind,
     pub level: Level,
@@ -126,7 +133,7 @@ pub fn level_rooms(seed: u64, depth: u8) -> Vec<RoomKind> {
     v
 }
 
-fn weights(depth: u8) -> Vec<(Reward, u32)> {
+fn weights(depth: u8, opts: RoomOpts) -> Vec<(Reward, u32)> {
     let mut w = vec![(Reward::Pluma, 10), (Reward::Curacion, 14), (Reward::Huesos, 16)];
     for g in GODS {
         w.push((Reward::Bendicion(g), 12));
@@ -134,12 +141,12 @@ fn weights(depth: u8) -> Vec<(Reward, u32)> {
     if depth >= 2 {
         w.push((Reward::Pacto, 6));
     }
-    w.push((Reward::Codice, 8));
+    w.push((Reward::Codice, if opts.more_codices { 16 } else { 8 }));
     w
 }
 
-fn pick_reward(r: &mut Rng, avoid: &[Reward], depth: u8) -> Reward {
-    let pool: Vec<(Reward, u32)> = weights(depth).into_iter().filter(|(w, _)| !avoid.contains(w)).collect();
+fn pick_reward(r: &mut Rng, avoid: &[Reward], depth: u8, opts: RoomOpts) -> Reward {
+    let pool: Vec<(Reward, u32)> = weights(depth, opts).into_iter().filter(|(w, _)| !avoid.contains(w)).collect();
     let total: u32 = pool.iter().map(|p| p.1).sum();
     let mut t = r.next_u32() % total;
     for (w, p) in &pool {
@@ -310,7 +317,7 @@ fn room_level(w: usize, tiles: Vec<u8>, spawns: Vec<Spawn>, depth: u8, boss: boo
 }
 
 /// Construye la sala `idx` del nivel `depth`.
-pub fn build_room(seed: u64, depth: u8, idx: usize) -> RoomPlan {
+pub fn build_room(seed: u64, depth: u8, idx: usize, opts: RoomOpts) -> RoomPlan {
     let kinds = level_rooms(seed, depth);
     let kind = kinds[idx.min(kinds.len() - 1)];
     let mut r = Rng::new(room_seed(seed, depth, idx));
@@ -326,9 +333,10 @@ pub fn build_room(seed: u64, depth: u8, idx: usize) -> RoomPlan {
             let wv = waves(&mut r, depth, &tiles, w, 9, w - 3);
             // puertas hacia la siguiente sala, con recompensa visible
             let n_doors = range(&mut r, 2, 3) as usize;
+            let n_doors = if opts.three_doors { 3 } else { n_doors };
             let mut rewards = Vec::new();
             for _ in 0..n_doors {
-                let rw = pick_reward(&mut r, &rewards, depth);
+                let rw = pick_reward(&mut r, &rewards, depth, opts);
                 rewards.push(rw);
             }
             let end_x = w - 16;
@@ -445,8 +453,8 @@ mod tests {
         for seed in [1u64, 42, 0xdead_beef, u64::MAX] {
             for depth in 1..=LEVELS {
                 for idx in 0..level_rooms(seed, depth).len() {
-                    let a = build_room(seed, depth, idx);
-                    let b = build_room(seed, depth, idx);
+                    let a = build_room(seed, depth, idx, RoomOpts::default());
+                    let b = build_room(seed, depth, idx, RoomOpts::default());
                     assert_eq!(a.level.tiles, b.level.tiles);
                     assert_eq!(a.doors, b.doors);
                     let sa: Vec<(f32, f32)> = a.waves().iter().flatten().map(|s| (s.x, s.y)).collect();
@@ -460,8 +468,8 @@ mod tests {
 
     #[test]
     fn different_seeds_give_variety() {
-        let a: Vec<Vec<u8>> = (0..5).map(|i| build_room(1, 1, i).level.tiles).collect();
-        let b: Vec<Vec<u8>> = (0..5).map(|i| build_room(2, 1, i).level.tiles).collect();
+        let a: Vec<Vec<u8>> = (0..5).map(|i| build_room(1, 1, i, RoomOpts::default()).level.tiles).collect();
+        let b: Vec<Vec<u8>> = (0..5).map(|i| build_room(2, 1, i, RoomOpts::default()).level.tiles).collect();
         assert_ne!(a, b);
     }
 
@@ -470,7 +478,7 @@ mod tests {
         for seed in 0..1000u64 {
             for depth in 1..=LEVELS {
                 for idx in 0..level_rooms(seed, depth).len() {
-                    let p = build_room(seed, depth, idx);
+                    let p = build_room(seed, depth, idx, RoomOpts::default());
                     if let Err(e) = traversable(&p) {
                         panic!("semilla {seed}, nivel {depth}, sala {idx}: {e}");
                     }
@@ -482,7 +490,7 @@ mod tests {
     #[test]
     fn combat_rooms_offer_2_or_3_distinct_rewards() {
         for seed in 0..200u64 {
-            let p = build_room(seed, 1, 0);
+            let p = build_room(seed, 1, 0, RoomOpts::default());
             assert_eq!(p.kind, RoomKind::Combate);
             assert!((2..=3).contains(&p.doors.len()));
             let rw: Vec<Reward> = p.doors.iter().map(|d| d.reward.unwrap()).collect();
@@ -497,7 +505,7 @@ mod tests {
     #[test]
     fn blessings_are_common_and_pacts_start_at_level_2() {
         let rewards = |depth: u8| -> Vec<Reward> {
-            (0..300u64).flat_map(|s| build_room(s, depth, 0).doors.into_iter().filter_map(|d| d.reward)).collect()
+            (0..300u64).flat_map(|s| build_room(s, depth, 0, RoomOpts::default()).doors.into_iter().filter_map(|d| d.reward)).collect()
         };
         let l1 = rewards(1);
         assert!(l1.iter().any(|r| matches!(r, Reward::Bendicion(_))));
@@ -507,11 +515,21 @@ mod tests {
     }
 
     #[test]
+    fn village_options_change_doors_and_codices() {
+        let three = RoomOpts { three_doors: true, ..RoomOpts::default() };
+        assert!((0..100u64).all(|s| build_room(s, 1, 0, three).doors.len() == 3));
+        let codices = |o: RoomOpts| -> usize {
+            (0..400u64).map(|s| build_room(s, 2, 0, o).doors.iter().filter(|d| d.reward == Some(Reward::Codice)).count()).sum()
+        };
+        assert!(codices(RoomOpts { more_codices: true, ..RoomOpts::default() }) > codices(RoomOpts::default()));
+    }
+
+    #[test]
     fn boss_and_passage_rooms() {
         for seed in 0..50u64 {
             for depth in 1..=LEVELS {
                 let last = level_rooms(seed, depth).len() - 1;
-                let p = build_room(seed, depth, last);
+                let p = build_room(seed, depth, last, RoomOpts::default());
                 match p.kind {
                     RoomKind::Jefe => {
                         assert!(p.level.spawns.iter().any(|s| matches!(s.kind, SpawnKind::Boss)));
@@ -535,10 +553,10 @@ mod tests {
 
     #[test]
     fn deeper_levels_have_more_and_harder_enemies() {
-        let count = |depth: u8| -> usize { (0..100u64).map(|s| build_room(s, depth, 0).waves().iter().flatten().count()).sum() };
+        let count = |depth: u8| -> usize { (0..100u64).map(|s| build_room(s, depth, 0, RoomOpts::default()).waves().iter().flatten().count()).sum() };
         assert!(count(8) > count(1));
         let kinds = |depth: u8| -> bool {
-            (0..100u64).any(|s| build_room(s, depth, 0).waves().iter().flatten().any(|sp| matches!(sp.kind, SpawnKind::Tzitzimitl)))
+            (0..100u64).any(|s| build_room(s, depth, 0, RoomOpts::default()).waves().iter().flatten().any(|sp| matches!(sp.kind, SpawnKind::Tzitzimitl)))
         };
         assert!(!kinds(1), "el nivel 1 no tiene tzitzimime");
         assert!(kinds(6));

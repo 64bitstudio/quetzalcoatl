@@ -25,6 +25,8 @@ pub struct Estadisticas {
     pub bajas_totales: u32,
     /// Zona más profunda alcanzada (1 = primera).
     pub zona_max: u8,
+    /// Códices encontrados en total.
+    pub codices: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -172,7 +174,7 @@ mod tests {
         d.habitantes = vec!["cihuacoatl".into(), "primer-humano".into()];
         d.desbloqueos.insert("arma:lanza".into());
         d.dialogos_vistos.insert("xolotl-01".into());
-        d.estadisticas = Estadisticas { partidas: 12, muertes: 11, victorias: 1, mejor_combo: 64, bajas_totales: 870, zona_max: 9 };
+        d.estadisticas = Estadisticas { partidas: 12, muertes: 11, victorias: 1, mejor_combo: 64, bajas_totales: 870, zona_max: 9, codices: 4 };
         d.diario.insert("2026-11-29".into(), RecordDiario { nivel_alcanzado: 6, tiempo_s: 1310, combo_max: 41, oficial: true });
         d.opciones.silencio = true;
         d.equipo = [3, 1, 2];

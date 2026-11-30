@@ -62,6 +62,18 @@ golpe es crítico), Colibrí (ráfaga hacia abajo en saltos aéreos), Luna (dobl
 máxima por sala sin daño, tope +3), Huesos (el cacao se vuelve huesos y valen el doble), Sol (recompensa doble si despejas
 en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una función pura de `Codices` con su prueba.
 
+## Tamoanchan (village.rs, dialogue.rs, refuge.rs)
+
+- `village.rs` (puro): 9 habitantes que cuestan huesos y abren **opciones horizontales**: armas sagradas (Bastón,
+  Xiuhcóatl, Lanza), atavíos por set, más Códices, siempre 3 puertas, más duales. Único poder permanente con tope:
+  +1 vida (Ticitl) y +1 revivir de Xólotl (ticket 008). `bones_kept`: al caer se conserva la mitad (redondeo hacia arriba),
+  al ganar todo (decisión P2).
+- `dialogue.rs` (puro): 19 diálogos de Cihuacóatl, Xólotl, el eco de Ehécatl y los primeros humanos, con condiciones
+  (partidas, muertes, nivel alcanzado, victorias, habitantes, Códices); `pick` da el primero no visto o repite el último.
+  `death_taunt` da la burla de Mictlantecuhtli según el nivel. **Narrativa en borrador** (decisión P8).
+- `refuge.rs`: pantalla de Tamoanchan con la aldea dibujada (templo, una casa por habitante, fogata, milpa, mercado)
+  y menú Descender / Crear habitantes / Hablar / Arma y atavíos (solo lo desbloqueado).
+
 ## Aleatoriedad
 
 - `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
@@ -87,6 +99,7 @@ en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una
 | `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
 | `choice.rs` | Pantalla de elección de bendición o pacto |
 | `codex.rs` | Códices: reglas puras que el juego consulta |
+| `village.rs` / `dialogue.rs` / `refuge.rs` | Aldea, diálogos y pantalla de Tamoanchan |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |

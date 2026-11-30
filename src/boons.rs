@@ -586,14 +586,20 @@ pub fn roll_rarity(r: &mut Rng, depth: u8) -> Rarity {
 }
 
 /// Hasta 3 opciones del dios de la puerta (incluye duales en las que participa, si se cumplen requisitos).
-pub fn offer(god: God, b: &Build, r: &mut Rng, depth: u8) -> Vec<Owned> {
+/// `dual_bias` (Tlamatini, el sabio): las duales elegibles cuentan doble.
+pub fn offer(god: God, b: &Build, r: &mut Rng, depth: u8, dual_bias: bool) -> Vec<Owned> {
     let mut pool: Vec<&BoonDef> =
         CATALOG.iter().filter(|d| (d.god == god || d.partner == Some(god)) && eligible(d, b)).collect();
+    if dual_bias {
+        let duals: Vec<&BoonDef> = pool.iter().copied().filter(|d| d.partner.is_some()).collect();
+        pool.extend(duals);
+    }
     let mut out = Vec::new();
     let n = if god == God::Tezcatlipoca { 2 } else { 3 };
     while out.len() < n && !pool.is_empty() {
         let i = (r.next_u32() as usize) % pool.len();
         let d = pool.remove(i);
+        pool.retain(|x| x.id != d.id);
         let rarity = if d.curse.is_some() || d.partner.is_some() { Rarity::Epica } else { roll_rarity(r, depth) };
         out.push(Owned { id: d.id, rarity });
     }
@@ -640,7 +646,7 @@ mod tests {
     fn offer_gives_three_options_from_that_god() {
         let mut r = Rng::new(5);
         for g in GODS {
-            let o = offer(g, &Build::default(), &mut r, 1);
+            let o = offer(g, &Build::default(), &mut r, 1, false);
             assert_eq!(o.len(), 3);
             assert!(o.iter().all(|x| def(x.id).god == g));
             assert!(o.iter().all(|x| def(x.id).partner.is_none()), "sin requisitos no hay duales");
@@ -655,27 +661,37 @@ mod tests {
         let b = with(&[(BoonId::DobleSalto, Rarity::Comun)]);
         let mut r = Rng::new(9);
         for _ in 0..200 {
-            assert!(offer(God::Ehecatl, &b, &mut r, 1).iter().all(|o| o.id != BoonId::DobleSalto));
-            assert!(offer(God::Xiuhtecuhtli, &b, &mut r, 1).iter().all(|o| o.id != BoonId::SerpienteDoble));
+            assert!(offer(God::Ehecatl, &b, &mut r, 1, false).iter().all(|o| o.id != BoonId::DobleSalto));
+            assert!(offer(God::Xiuhtecuhtli, &b, &mut r, 1, false).iter().all(|o| o.id != BoonId::SerpienteDoble));
         }
         let b = with(&[(BoonId::SerpienteDeFuego, Rarity::Comun)]);
-        assert!((0..200).any(|_| offer(God::Xiuhtecuhtli, &b, &mut r, 1).iter().any(|o| o.id == BoonId::SerpienteDoble)));
+        assert!((0..200).any(|_| offer(God::Xiuhtecuhtli, &b, &mut r, 1, false).iter().any(|o| o.id == BoonId::SerpienteDoble)));
     }
 
     #[test]
     fn duals_need_both_gods() {
         let mut r = Rng::new(3);
         let only_wind = with(&[(BoonId::PasoDelViento, Rarity::Comun)]);
-        assert!((0..300).all(|_| offer(God::Ehecatl, &only_wind, &mut r, 1).iter().all(|o| o.id != BoonId::Huracan)));
+        assert!((0..300).all(|_| offer(God::Ehecatl, &only_wind, &mut r, 1, false).iter().all(|o| o.id != BoonId::Huracan)));
         let both = with(&[(BoonId::PasoDelViento, Rarity::Comun), (BoonId::Granizo, Rarity::Comun)]);
-        assert!((0..300).any(|_| offer(God::Ehecatl, &both, &mut r, 1).iter().any(|o| o.id == BoonId::Huracan)));
-        assert!((0..300).any(|_| offer(God::Tlaloc, &both, &mut r, 1).iter().any(|o| o.id == BoonId::Huracan)));
+        assert!((0..300).any(|_| offer(God::Ehecatl, &both, &mut r, 1, false).iter().any(|o| o.id == BoonId::Huracan)));
+        assert!((0..300).any(|_| offer(God::Tlaloc, &both, &mut r, 1, false).iter().any(|o| o.id == BoonId::Huracan)));
+    }
+
+    #[test]
+    fn sage_makes_duals_more_frequent() {
+        let both = with(&[(BoonId::PasoDelViento, Rarity::Comun), (BoonId::Granizo, Rarity::Comun)]);
+        let count = |bias: bool| {
+            let mut r = Rng::new(11);
+            (0..600).filter(|_| offer(God::Ehecatl, &both, &mut r, 1, bias).iter().any(|o| o.id == BoonId::Huracan)).count()
+        };
+        assert!(count(true) > count(false));
     }
 
     #[test]
     fn pacts_offer_two_and_carry_curses() {
         let mut r = Rng::new(1);
-        let o = offer(God::Tezcatlipoca, &Build::default(), &mut r, 2);
+        let o = offer(God::Tezcatlipoca, &Build::default(), &mut r, 2, false);
         assert_eq!(o.len(), 2);
         let mut b = Build::default();
         b.add(Owned { id: BoonId::NocheSinLuna, rarity: Rarity::Epica }, 2);

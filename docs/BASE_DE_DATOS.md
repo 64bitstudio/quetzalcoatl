@@ -24,16 +24,17 @@ La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`
 | Campo | Tipo | Para qué |
 |---|---|---|
 | `version` | número | Versión del formato. Hoy `1`. |
-| `huesos` | número | Huesos rescatados acumulados (se gastan en Tamoanchan; ticket 007). |
-| `habitantes` | lista de texto | Habitantes creados en la aldea (ticket 007). |
+| `huesos` | número | Huesos acumulados para la aldea: al caer se conserva la mitad (redondeo hacia arriba) de los rescatados; al ganar, todos. |
+| `habitantes` | lista de texto | Ids de los habitantes creados (`amanteca`, `ehecatzin`, `tlacuilo`, `tlatlauhqui`, `pochteca`, `chalchiuhtli`, `tlamatini`, `ticitl`, `xoloitzcuintli`). |
 | `desbloqueos` | conjunto de texto | Desbloqueos horizontales. `"prologo"` = el prólogo ya se jugó. |
 | `soles_vencidos` | número | Cuántos de los Cinco Soles se han vencido (ticket 011). |
-| `dialogos_vistos` | conjunto de texto | Diálogos ya mostrados (ticket 007). |
+| `dialogos_vistos` | conjunto de texto | Ids de diálogos ya leídos (`c01`…, `x01`…, `e01`…, `m01`…). |
 | `estadisticas.partidas` | número | Partidas terminadas. |
 | `estadisticas.muertes` / `victorias` | número | Cómo terminaron. |
 | `estadisticas.mejor_combo` | número | Combo más alto de todas las partidas. |
 | `estadisticas.bajas_totales` | número | Enemigos derrotados en total. |
-| `estadisticas.zona_max` | número | Zona más profunda alcanzada (1 = primera). |
+| `estadisticas.zona_max` | número | Nivel del Mictlán más profundo alcanzado (1–9). |
+| `estadisticas.codices` | número | Códices encontrados en total (abre diálogos). |
 | `diario` | mapa `AAAA-MM-DD` → récord | Récord del Tonalli del día: `nivel_alcanzado`, `tiempo_s`, `combo_max`, `oficial` (ticket 011). |
 | `opciones.silencio` | sí/no | Si el audio está silenciado (tecla M). |
 | `equipo` | 3 números (0–3) | Arma sagrada, cabeza y capa elegidas en Tamoanchan (0 Quetzal, 1 Ehécatl, 2 Xiuhcóatl, 3 Jade). |

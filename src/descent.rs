@@ -35,7 +35,12 @@ impl Game {
     /// Carga la sala `idx` del nivel `depth`. El jugador conserva vida, energía, equipo y habilidades.
     pub(crate) fn load_room(&mut self, depth: u8, idx: usize, reward: Option<Reward>) {
         let idx = idx.min(rooms::level_rooms(self.run.seed, depth).len() - 1);
-        let plan = rooms::build_room(self.run.seed, depth, idx);
+        let v = self.village();
+        let opts = rooms::RoomOpts {
+            three_doors: v.has(crate::village::Unlock::TresPuertas),
+            more_codices: v.has(crate::village::Unlock::MasCodices),
+        };
+        let plan = rooms::build_room(self.run.seed, depth, idx, opts);
         let new_level = depth != self.run.depth;
         self.run.depth = depth;
         self.run.room = idx;

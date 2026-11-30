@@ -23,7 +23,7 @@ impl Game {
         if self.scene == Scene::Titulo {
             self.draw_title();
         } else if self.scene == Scene::Tamoanchan {
-            self.draw_tamoanchan();
+            self.draw_refuge();
         } else if self.scene == Scene::Resumen {
             self.draw_resumen();
         } else {

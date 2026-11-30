@@ -8,6 +8,7 @@ mod codex;
 mod combat;
 mod debug;
 mod descent;
+mod dialogue;
 mod flow;
 mod font;
 mod game;
@@ -15,6 +16,7 @@ mod items;
 mod level;
 mod meta;
 mod player;
+mod refuge;
 mod render;
 mod rng;
 mod rooms;
@@ -24,6 +26,7 @@ mod sprites;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod village;
 
 use macroquad::prelude::*;
 
@@ -45,7 +48,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, aldea, habitantes, hablar, prologo, penacho, resumen, sala, puertas, bendicion, pacto, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let place = |g: &mut Game, tx: f32, ty: f32| {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
@@ -57,6 +60,24 @@ fn setup_scene(g: &mut Game, scene: &str) {
         "title" => {}
         "refugio" => g.scene = Scene::Tamoanchan,
         "prologo" => g.go(flow::Event::Prologo),
+        "aldea" | "habitantes" | "hablar" => {
+            g.scene = Scene::Tamoanchan;
+            g.save.huesos = 180;
+            g.save.habitantes = ["amanteca", "ehecatzin", "tlacuilo", "pochteca"].iter().map(|s| s.to_string()).collect();
+            g.save.estadisticas.partidas = 3;
+            g.save.estadisticas.zona_max = 4;
+            g.save.estadisticas.codices = 1;
+            g.refuge.mode = match scene {
+                "habitantes" => refuge::Mode::Habitantes,
+                "hablar" => refuge::Mode::Hablar,
+                _ => refuge::Mode::Main,
+            };
+            if scene == "hablar" {
+                let ctx = g.dialogue_ctx();
+                let d = dialogue::pick(dialogue::Npc::Cihuacoatl, &ctx, &|_| false).unwrap().0;
+                g.refuge.talk = Some((dialogue::Npc::Cihuacoatl, d, 0));
+            }
+        }
         "penacho" => {
             g.scene = Scene::Tamoanchan;
             g.go(flow::Event::EntrarPortal);
