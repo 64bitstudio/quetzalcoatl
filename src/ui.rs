@@ -147,7 +147,12 @@ impl Game {
             if let Some(bi) = self.boss_idx {
                 let e = &self.enemies[bi];
                 if !e.dead && e.kind == EK::Boss {
-                    font::draw_centered("TEZCATLIPOCA", VW / 2.0, VH - 16.0, 1.0, hex(0xffd23f));
+                    let name = if self.boss_p2 { "ITZTLACOLIUHQUI".to_string() } else { self.boss_kind().short().to_uppercase() };
+                    font::draw_centered(&name, VW / 2.0, VH - 16.0, 1.0, hex(0xffd23f));
+                    if self.sacred_left > 0 {
+                        let t = format!("Huesos sagrados: {}/{} (recupéralos)", crate::boss::SACRED_BONES - self.sacred_left, crate::boss::SACRED_BONES);
+                        font::draw_centered(&t, VW / 2.0, VH - 24.0, 1.0, hex(0xfff2c0));
+                    }
                     bar(60.0, VH - 9.0, 200.0, 4.0, e.hp as f32 / e.max_hp as f32, hex(0xb02a2a));
                     draw_rectangle_lines(59.0, VH - 10.0, 202.0, 6.0, 1.0, hex(0xffd23f));
                 }

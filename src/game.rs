@@ -337,6 +337,8 @@ pub enum PickK {
     Boon(God),
     Pact,
     Codex(crate::codex::CodexId),
+    /// Hueso sagrado de la humanidad (trampa de Mictlantecuhtli).
+    Sacred,
 }
 
 pub struct Pickup {
@@ -540,6 +542,13 @@ pub fn compute_stats(eq: &Equip, m: &StatMods) -> Stats {
 }
 
 pub struct Game {
+    pub boss_marks: Vec<crate::boss::Mark>,
+    /// Trampa de Mictlantecuhtli: huesos sagrados por recuperar, si ya saltó y si ya se recuperaron.
+    pub sacred_left: u32,
+    pub trap_started: bool,
+    pub trap_done: bool,
+    /// Tezcatlipoca ya se volvió Itztlacoliuhqui.
+    pub boss_p2: bool,
     pub hazards: Vec<crate::hazards::Hazard>,
     pub xolotl: crate::xolotl::Xolotl,
     pub refuge: crate::refuge::RefugeUi,
@@ -654,6 +663,11 @@ impl Game {
             refuge: crate::refuge::RefugeUi::default(),
             xolotl: crate::xolotl::Xolotl::default(),
             hazards: Vec::new(),
+            boss_marks: Vec::new(),
+            sacred_left: 0,
+            trap_started: false,
+            trap_done: false,
+            boss_p2: false,
             build: Build::default(),
             codices: crate::codex::Codices::default(),
             choice: None,

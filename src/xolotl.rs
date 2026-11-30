@@ -228,7 +228,7 @@ impl Game {
         self.pickups
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.taken && p.vy == 0.0 && matches!(p.kind, PickK::Cacao | PickK::Bones(_)) && (p.pos - from).length() < range)
+            .filter(|(_, p)| !p.taken && p.vy == 0.0 && matches!(p.kind, PickK::Cacao | PickK::Bones(_) | PickK::Sacred) && (p.pos - from).length() < range)
             .min_by(|a, b| (a.1.pos - from).length().partial_cmp(&(b.1.pos - from).length()).unwrap())
             .map(|(i, _)| i)
     }

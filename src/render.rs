@@ -194,6 +194,7 @@ impl Game {
             }
         }
         self.draw_hazards();
+        self.draw_boss_marks();
         self.draw_doors();
         self.draw_signs();
         // altares
@@ -225,6 +226,11 @@ impl Game {
                 PickK::Pact => {
                     draw_circle(x, y, 10.0 + (self.time * 4.0).sin() * 1.5, with_alpha(hex(0xb05ae0), 0.25));
                     self.bank.god_icons[4].draw(x, y, false, 0.5, WHITE, false);
+                }
+                PickK::Sacred => {
+                    draw_circle(x, y, 10.0 + (self.time * 5.0).sin() * 1.5, with_alpha(hex(0xfff2c0), 0.3));
+                    draw_circle_lines(x, y, 13.0, 0.5, with_alpha(hex(0xffd23f), 0.7));
+                    self.bank.bones.draw(x, y, false, 0.5, WHITE, false);
                 }
                 PickK::Bones(_) => {
                     draw_circle(x, y, 7.0 + (self.time * 4.0).sin(), with_alpha(hex(0xe8e2cc), 0.18));
@@ -382,15 +388,52 @@ impl Game {
                 b.tzitzi[((e.t * 5.0) as usize) % 4].draw(foot.x, foot.y + 4.0, flip, 0.5, tint, flash);
             }
             EK::Boss => {
-                let bt = matches!(e.state, 1..=4) && ((e.t * 16.0) as i32) % 2 == 0;
-                let s = match e.state {
-                    1 | 11 => &b.boss.leap,
-                    2 | 4 => &b.boss.windup,
-                    3 => &b.boss.summon,
-                    41 => &b.boss.charge[((e.t * 10.0) as usize) % 2],
-                    _ => &b.boss.idle[((e.t * 2.0) as usize) % 2],
-                };
-                s.draw(foot.x, foot.y + 1.0, flip, 0.5, if bt { Color::new(1.0, 0.85, 0.85, 1.0) } else { tint }, e.flash > 0.0 || (bt && ((e.t * 32.0) as i32) % 4 == 0));
+                let wind = crate::boss::winding(e.state);
+                let bt = wind && ((e.t * 16.0) as i32) % 2 == 0;
+                let fl = e.flash > 0.0 || (bt && ((e.t * 32.0) as i32) % 4 == 0);
+                let tint = if bt { Color::new(1.0, 0.85, 0.85, 1.0) } else { tint };
+                match self.boss_kind() {
+                    crate::boss::BossKind::Tezcatlipoca => {
+                        let s = match e.state {
+                            1 | 11 => &b.boss.leap,
+                            2 | 4 | 5 => &b.boss.windup,
+                            3 | 90 => &b.boss.summon,
+                            41 => &b.boss.charge[((e.t * 10.0) as usize) % 2],
+                            _ => &b.boss.idle[((e.t * 2.0) as usize) % 2],
+                        };
+                        // Itztlacoliuhqui: obsidiana helada
+                        let tint = if self.boss_p2 { Color::new(tint.r * 0.75, tint.g * 0.88, tint.b, 1.0) } else { tint };
+                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                    }
+                    crate::boss::BossKind::Itzpapalotl => {
+                        let s = match e.state {
+                            11 => &b.itz[4],
+                            12 => &b.itz[5],
+                            1..=4 => &b.itz[if bt { 5 } else { 2 }],
+                            _ => &b.itz[[0, 1, 2, 1][((e.t * 9.0) as usize) % 4]],
+                        };
+                        if e.state == 12 {
+                            // aterrizada y expuesta: estrellas
+                            for k in 0..3 {
+                                let a = self.time * 8.0 + k as f32 * 2.1;
+                                px_rect(c.x + a.cos() * 10.0, e.pos.y - 6.0 + a.sin() * 2.0, 1.0, 1.0, hex(0xfff08a));
+                            }
+                        }
+                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                    }
+                    crate::boss::BossKind::Mictlantecuhtli => {
+                        let s = match e.state {
+                            1 | 50 => &b.mict[3],
+                            2 | 3 => &b.mict[2],
+                            _ => &b.mict[((e.t * 2.0) as usize) % 2],
+                        };
+                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                    }
+                }
+                if wind {
+                    let col = if blink { hex(0xffe040) } else { hex(0xff4040) };
+                    font::draw_centered("!", c.x, e.pos.y - 14.0, 2.0, col);
+                }
             }
         }
         // aviso de ataque
