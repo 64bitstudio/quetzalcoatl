@@ -734,7 +734,7 @@ impl Game {
     pub fn stats(&self) -> Stats {
         let mut s = compute_stats(&self.equip, &self.build.stat_mods(self.run.depth));
         s.max_hp += self.run.maize; // Códice del Maíz
-        s.max_hp += self.village().vida_extra(); // Ticitl, la curandera (tope +1)
+        s.max_hp += self.run_village().vida_extra(); // Ticitl, la curandera (tope +1)
         use crate::calendar::DayMod;
         match self.day_mod() {
             Some(DayMod::Hogar) => s.max_hp += 1,

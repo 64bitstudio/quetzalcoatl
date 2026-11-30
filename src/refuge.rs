@@ -52,6 +52,11 @@ impl Game {
         Village { habitantes: &self.save.habitantes }
     }
 
+    /// La aldea que aplica en la partida en curso (vacía en el Tonalli del día).
+    pub fn run_village(&self) -> Village<'_> {
+        Village::for_run(&self.save.habitantes, self.run.daily.is_some())
+    }
+
     pub fn dialogue_ctx(&self) -> Ctx {
         let e = &self.save.estadisticas;
         Ctx { runs: e.partidas, deaths: e.muertes, victories: e.victorias, depth: e.zona_max, habitants: self.save.habitantes.len(), codices: e.codices }
@@ -305,7 +310,7 @@ impl Game {
                             }
                             _ => "Tu primer intento de hoy es el oficial.".to_string(),
                         };
-                        format!("Hoy es {} ({}, {key}). {} Misma semilla para todos. {status}", t.name(), crate::calendar::SIGNS[t.sign].1, t.day_mod().describe())
+                        format!("Hoy es {} ({}, {key}). {} Misma semilla para todos y sin mejoras de la aldea. {status}", t.name(), crate::calendar::SIGNS[t.sign].1, t.day_mod().describe())
                     }
                     M_SOL if max == 1 => "Vence a Mictlantecuhtli para encender el 2.º Sol.".to_string(),
                     M_SOL => {

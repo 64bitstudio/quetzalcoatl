@@ -35,7 +35,7 @@ impl Game {
     /// Carga la sala `idx` del nivel `depth`. El jugador conserva vida, energía, equipo y habilidades.
     pub(crate) fn load_room(&mut self, depth: u8, idx: usize, reward: Option<Reward>) {
         let idx = idx.min(rooms::level_rooms(self.run.seed, depth).len() - 1);
-        let v = self.village();
+        let v = self.run_village();
         use crate::calendar::DayMod;
         let day = self.day_mod();
         let sun = self.sun_mods();
@@ -103,7 +103,7 @@ impl Game {
         self.cam = vec2(0.0, self.level.height_px() - VH);
         self.place_xolotl();
         if new_level {
-            let bonus = self.village().xolotl_revives() + u32::from(self.day_mod() == Some(crate::calendar::DayMod::Guia));
+            let bonus = self.run_village().xolotl_revives() + u32::from(self.day_mod() == Some(crate::calendar::DayMod::Guia));
             self.xolotl.reset_level(bonus);
             let biome = crate::biomes::BIOMES[(depth - 1) as usize].name;
             self.notice(format!("Nivel {depth}: {} · {biome}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));

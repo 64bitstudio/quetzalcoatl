@@ -112,7 +112,8 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
 - Tonalpohualli desde el día juliano con la correlación **GMT 584283** (probada: 21-dic-2012 = 4 Xóchitl; caída de
   Tenochtitlan, 13-ago-1521 juliano = 1 Cóatl). El día cuenta en hora del centro de México (UTC−6).
 - **Tonalli del día** (Tamoanchan → "Tonalli del día"): semilla `daily_seed(día)` igual para todos, Sol 1 y el
-  modificador del signo (20, uno por signo: `DayMod`). El primer intento del día es el **oficial**; el resumen muestra la
+  modificador del signo (20, uno por signo: `DayMod`). **Sin mejoras de la aldea** (`Game::run_village` →
+  `Village::for_run`): ni 3 puertas, ni más Códices o duales, ni vida o revivir extra, y arma y atavíos de Quetzal. El primer intento del día es el **oficial**; el resumen muestra la
   línea para compartir y la copia con C. Récords en `save.diario`.
 - **Cinco Soles**: tras ganar en el Sol n se abre el n+1 (`max_sun`). Se acumulan: 2 Jaguar (enemigos atacan 40 % más
   seguido), 3 Viento (ráfagas en todas las salas), 4 Lluvia de fuego (meteoros), 5 Agua (inundaciones). El Sol se ve en
