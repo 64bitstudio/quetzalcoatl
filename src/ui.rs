@@ -4,6 +4,9 @@ use macroquad::prelude::*;
 
 use crate::art::{hex, px_rect, with_alpha, VH, VW};
 use crate::font;
+
+/// Centro horizontal del cuadro de historia del título.
+const TX: f32 = VW * 0.62;
 use crate::game::{Game, State, EK};
 use crate::items::*;
 use crate::boons;
@@ -60,19 +63,19 @@ impl Game {
         font::draw_centered("LA SERPIENTE EMPLUMADA", VW / 2.0, 46.0, 1.0, hex(0x9ff0c0));
         if let Some(set) = self.bank.player.get(&Equip::default(), None) {
             let s = &set.idle[((self.time * 3.0) as usize) % 4];
-            s.draw(78.0, 148.0, false, 1.5, WHITE, false);
+            s.draw(VW * 0.24, VH - 50.0, false, 1.5, WHITE, false);
         }
-        panel(140.0, 62.0, 168.0, 66.0, hex(0xb07a1a));
+        panel(TX - 84.0, 70.0, 168.0, 66.0, hex(0xb07a1a));
         let story = "Los cuatro soles cayeron. Desciende los nueve niveles del Mictlán con Xólotl, roba a Mictlantecuhtli los huesos de la humanidad y llévalos a Tamoanchan para que nazca el Quinto Sol.";
         for (i, l) in font::wrap(story, 38).iter().enumerate() {
-            font::draw_centered(l, 224.0, 69.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
+            font::draw_centered(l, TX, 77.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
         }
         if ((self.time * 2.0) as i32) % 2 == 0 {
-            font::draw_centered("PRESIONA ENTER", 224.0, 116.0, 1.0, WHITE);
+            font::draw_centered("PRESIONA ENTER", TX, 124.0, 1.0, WHITE);
         }
-        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L", VW / 2.0, 155.0, 1.0, hex(0xcccccc));
-        font::draw_centered("Abajo+Z: lanzar/clavado  F: frenesí  Q: Xólotl  Poderes: X/K V/U B/I", VW / 2.0, 163.0, 1.0, hex(0xaaaaaa));
-        font::draw_centered("Menú: Tab   Silencio: M   Salir: Esc", VW / 2.0, 171.0, 1.0, hex(0x888888));
+        font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L", VW / 2.0, VH - 37.0, 1.0, hex(0xcccccc));
+        font::draw_centered("Abajo+Z: lanzar/clavado  F: frenesí  Q: Xólotl  Poderes: X/K V/U B/I", VW / 2.0, VH - 29.0, 1.0, hex(0xaaaaaa));
+        font::draw_centered("Menú: Tab   Silencio: M   Salir: Esc", VW / 2.0, VH - 21.0, 1.0, hex(0x888888));
         self.draw_save_msg();
     }
 

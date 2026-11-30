@@ -236,7 +236,7 @@ impl Game {
         if let Some(a) = self.altars.first_mut() {
             a.lit = true;
         }
-        self.cam = vec2(0.0, self.level.height_px() - VH);
+        self.cam = clamp_cam(vec2(0.0, self.level.height_px() - VH), 0.0, self.level.width_px(), self.level.height_px());
     }
 
     /// Crea enemigos, jefe, cofres, altares y objetos a partir de los puntos de aparición del mapa.
@@ -462,8 +462,7 @@ impl Game {
             let want = if w <= VW { l + w / 2.0 - VW / 2.0 } else { self.cam.x.clamp(l, r - VW) };
             self.cam.x += (want - self.cam.x) * k;
         }
-        self.cam.x = self.cam.x.clamp(min_x, self.level.width_px() - VW);
-        self.cam.y = self.cam.y.clamp(0.0, self.level.height_px() - VH);
+        self.cam = clamp_cam(self.cam, min_x, self.level.width_px(), self.level.height_px());
 
         // entrada a la arena del jefe
         if !self.boss_active && !self.boss_dead && p.pos.x > self.level.arena_x as f32 * TS + 8.0 {
@@ -491,5 +490,36 @@ impl Game {
             self.last_zone = z;
             self.notice(ZONE_NAMES[z], hex(0xf0dcb0));
         }
+    }
+}
+
+/// Limita la cámara al mapa. Si la sala es más angosta que la vista se centra; si es más baja,
+/// se alinea al piso y lo que sobra queda arriba (fondo), nunca bajo el suelo (ticket 015).
+pub fn clamp_cam(cam: Vec2, min_x: f32, level_w: f32, level_h: f32) -> Vec2 {
+    let x = if level_w - min_x <= VW { min_x + (level_w - min_x - VW) / 2.0 } else { cam.x.clamp(min_x, level_w - VW) };
+    let y = if level_h <= VH { level_h - VH } else { cam.y.clamp(0.0, level_h - VH) };
+    vec2(x, y)
+}
+
+#[cfg(test)]
+mod cam_tests {
+    use super::*;
+
+    #[test]
+    fn camera_never_shows_below_the_floor_or_past_the_walls() {
+        // sala grande: se respeta el rango normal
+        let c = clamp_cam(vec2(-50.0, 999.0), 0.0, 1000.0, 400.0);
+        assert_eq!(c, vec2(0.0, 400.0 - VH));
+        let c = clamp_cam(vec2(5000.0, -9.0), 0.0, 1000.0, 400.0);
+        assert_eq!(c, vec2(1000.0 - VW, 0.0));
+        // sala más baja que la vista (12 tiles = 192 px): se alinea al piso
+        let c = clamp_cam(vec2(30.0, -40.0), 0.0, 1000.0, 192.0);
+        assert_eq!(c.y + VH, 192.0, "el borde inferior de la vista coincide con el fondo de la sala");
+        // sala más angosta que la vista: se centra
+        let c = clamp_cam(vec2(70.0, 0.0), 0.0, 300.0, 400.0);
+        assert!((c.x + VW / 2.0 - 150.0).abs() < 1e-3);
+        // arena del jefe con min_x: nunca a la izquierda de la puerta
+        let c = clamp_cam(vec2(0.0, 0.0), 200.0, 2000.0, 400.0);
+        assert_eq!(c.x, 200.0);
     }
 }

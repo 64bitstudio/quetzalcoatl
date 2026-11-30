@@ -36,6 +36,8 @@ progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 ```sh
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run          # captura tras 90 frames y sale
 QZ_AUTO=1 QZ_SCENE=ambush QZ_FRAMES=2400 QZ_SHOT=shots/a.png cargo run   # pelea sola e imprime un resumen
+tools/capturas.sh shots/todo                 # todas las escenas con semilla fija (revisión visual de cada PR)
+tools/capturas.sh shots/n nivel1 nivel2      # solo algunas escenas
 ```
 
 Escenas: `title`, `refugio`, `diario`, `xolotl`, `jefe6`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.

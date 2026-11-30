@@ -59,7 +59,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
         g.player.pos = vec2(tx * TS + 4.0, ty * TS - 20.0);
         g.checkpoint = g.player.pos;
         g.player.safe = g.player.pos;
-        g.cam = vec2((g.player.pos.x - 160.0).max(0.0), g.level.height_px() - 180.0);
+        g.cam = vec2((g.player.pos.x - art::VW / 2.0).max(0.0), g.level.height_px() - art::VH);
     };
     match scene {
         "title" => {}
@@ -106,7 +106,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             g.room_cleared();
             g.amb_done = vec![true; g.amb_done.len()];
             g.player.pos.x = g.doors[0].pos.x - 40.0;
-            g.cam.x = (g.player.pos.x - 120.0).max(0.0);
+            g.cam.x = (g.player.pos.x - art::VW * 0.375).max(0.0);
         }
         "codices" => {
             g.scene = Scene::Tamoanchan;

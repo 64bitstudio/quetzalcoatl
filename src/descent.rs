@@ -100,7 +100,7 @@ impl Game {
         p.tornado_t = 0.0;
         p.dash_t = 0.0;
         self.checkpoint = start;
-        self.cam = vec2(0.0, self.level.height_px() - VH);
+        self.cam = crate::run::clamp_cam(vec2(0.0, self.level.height_px() - VH), 0.0, self.level.width_px(), self.level.height_px());
         self.place_xolotl();
         if new_level {
             let bonus = self.run_village().xolotl_revives() + u32::from(self.day_mod() == Some(crate::calendar::DayMod::Guia));
