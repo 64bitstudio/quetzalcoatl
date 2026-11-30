@@ -71,6 +71,7 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 |---|---|
 | `src/main.rs` | Ventana, bucle principal y escenas de depuración |
 | `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
+| `src/meta.rs` | Guardado persistente en JSON versionado |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
 | `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |

@@ -9,6 +9,7 @@ mod font;
 mod game;
 mod items;
 mod level;
+mod meta;
 mod player;
 mod render;
 mod rng;
@@ -141,6 +142,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
 #[macroquad::main(window_conf)]
 async fn main() {
     rand::srand(miniquad::date::now() as u64);
+    prevent_quit();
     let mut g = Game::new().await;
 
     let shot = std::env::var("QZ_SHOT").ok();
@@ -167,6 +169,7 @@ async fn main() {
         if let Some(path) = &shot {
             if frames == shot_frame {
                 get_screen_data().export_png(path);
+                g.persist();
                 eprintln!(
                     "[debug] frames={} escena={:?} descensos={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
                     frames, g.scene, g.runs, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
@@ -174,7 +177,8 @@ async fn main() {
                 break;
             }
         }
-        if g.quit {
+        if g.quit || is_quit_requested() {
+            g.persist();
             break;
         }
         next_frame().await;

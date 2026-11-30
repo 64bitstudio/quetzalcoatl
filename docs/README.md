@@ -26,6 +26,11 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
+## Progreso guardado
+
+Se guarda solo en un JSON local (ver `docs/BASE_DE_DATOS.md` para la ruta y el formato). Para probar sin tocar tu
+progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
+
 ## Escenas de depuración y piloto automático
 
 ```sh

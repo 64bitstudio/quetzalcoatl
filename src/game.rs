@@ -3,6 +3,7 @@
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 
+use crate::meta;
 use crate::flow::{transition, Event, Scene};
 use crate::run::{fresh_seed, RunState, RunSummary};
 use crate::art::{hex, RH, RW};
@@ -585,6 +586,9 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree) -> Stats {
 }
 
 pub struct Game {
+    pub save: meta::SaveData,
+    pub save_path: std::path::PathBuf,
+    pub save_msg: Option<String>,
     pub scene: Scene,
     pub run: RunState,
     pub summary: Option<RunSummary>,
@@ -669,7 +673,24 @@ impl Game {
         rt.texture.set_filter(FilterMode::Nearest);
         let level = level::build();
         let start = level.start;
+        let save_path = meta::default_path();
+        let (save, status) = meta::load(&save_path);
+        let save_msg = match status {
+            meta::LoadStatus::Recovered { backup, reason } => {
+                eprintln!("[guardado] {reason}; respaldo en {}", backup.display());
+                Some(format!(
+                    "No se pudo leer tu progreso guardado. Se respaldó como {} y empezaste uno nuevo.",
+                    backup.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
+                ))
+            }
+            _ => None,
+        };
+        let mut audio = Audio::new().await;
+        audio.muted = save.opciones.silencio;
         let mut g = Game {
+            save,
+            save_path,
+            save_msg,
             state: State::Playing,
             scene: Scene::Titulo,
             run: RunState::new(fresh_seed()),
@@ -680,7 +701,7 @@ impl Game {
             scenery: Scenery::new(),
             bank: Bank::new(),
             hitstop: 0.0,
-            audio: Audio::new().await,
+            audio,
             rt,
             player: Player::new(start),
             equip: Equip::default(),
@@ -786,12 +807,46 @@ impl Game {
     pub fn go(&mut self, e: Event) {
         let Some(next) = transition(self.scene, e) else { return };
         match next {
-            Scene::Partida => self.new_run(),
-            Scene::Resumen => self.summary = Some(self.make_summary(e == Event::Vencio)),
+            Scene::Partida => {
+                self.save_msg = None;
+                self.new_run();
+            }
+            Scene::Resumen => {
+                let s = self.make_summary(e == Event::Vencio);
+                self.record_run(&s);
+                self.summary = Some(s);
+            }
             _ => {}
+        }
+        // volver al refugio guarda el progreso
+        if next == Scene::Tamoanchan && self.scene == Scene::Resumen {
+            self.persist();
         }
         self.scene = next;
         self.state_t = 0.0;
+    }
+
+    /// Escribe el progreso a disco. Si falla, se le avisa al jugador (no se ignora en silencio).
+    pub fn persist(&mut self) {
+        self.save.opciones.silencio = self.audio.muted;
+        if let Err(e) = meta::save(&self.save_path, &self.save) {
+            eprintln!("[guardado] no se pudo guardar en {}: {e}", self.save_path.display());
+            self.save_msg = Some(format!("No se pudo guardar tu progreso ({e})."));
+        }
+    }
+
+    /// Suma la partida terminada a las estadísticas permanentes.
+    pub(crate) fn record_run(&mut self, s: &RunSummary) {
+        let st = &mut self.save.estadisticas;
+        st.partidas += 1;
+        if s.victory {
+            st.victorias += 1;
+        } else {
+            st.muertes += 1;
+        }
+        st.mejor_combo = st.mejor_combo.max(s.best_combo);
+        st.bajas_totales += s.kills;
+        st.zona_max = st.zona_max.max(s.zone as u8 + 1);
     }
 
     pub fn update(&mut self, dt: f32) {

@@ -1,4 +1,51 @@
-# Base de datos
+# Datos persistentes
 
-N/A — este proyecto no tiene base de datos. El progreso persistente será un archivo JSON local (ticket 002);
-su esquema se documentará aquí cuando exista.
+No hay base de datos ni servidor. El progreso entre partidas vive en **un archivo JSON local** (`src/meta.rs`).
+
+## Dónde está
+
+| Sistema | Ruta por defecto |
+|---|---|
+| macOS | `~/Library/Application Support/quetzalcoatl/save.json` |
+| Linux | `~/.local/share/quetzalcoatl/save.json` |
+| Windows | `%APPDATA%\quetzalcoatl\save.json` |
+
+`QZ_SAVE=<ruta>` la cambia (las pruebas, capturas y el piloto automático la usan para no tocar el progreso real).
+
+## Cuándo se guarda
+
+- Al volver a Tamoanchan desde el resumen de una partida.
+- Al salir del juego (Esc en el título o cerrar la ventana).
+
+La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`.
+
+## Esquema (versión 1)
+
+| Campo | Tipo | Para qué |
+|---|---|---|
+| `version` | número | Versión del formato. Hoy `1`. |
+| `huesos` | número | Huesos rescatados acumulados (se gastan en Tamoanchan; ticket 007). |
+| `habitantes` | lista de texto | Habitantes creados en la aldea (ticket 007). |
+| `desbloqueos` | conjunto de texto | Desbloqueos horizontales: armas, aspectos, entradas al pool… (tickets 004–008). |
+| `soles_vencidos` | número | Cuántos de los Cinco Soles se han vencido (ticket 011). |
+| `dialogos_vistos` | conjunto de texto | Diálogos ya mostrados (ticket 007). |
+| `estadisticas.partidas` | número | Partidas terminadas. |
+| `estadisticas.muertes` / `victorias` | número | Cómo terminaron. |
+| `estadisticas.mejor_combo` | número | Combo más alto de todas las partidas. |
+| `estadisticas.bajas_totales` | número | Enemigos derrotados en total. |
+| `estadisticas.zona_max` | número | Zona más profunda alcanzada (1 = primera). |
+| `diario` | mapa `AAAA-MM-DD` → récord | Récord del Tonalli del día: `nivel_alcanzado`, `tiempo_s`, `combo_max`, `oficial` (ticket 011). |
+| `opciones.silencio` | sí/no | Si el audio está silenciado (tecla M). |
+
+Todos los campos tienen valor por defecto: un guardado al que le falten campos (de una versión anterior del juego) se
+carga igual y los campos nuevos empiezan vacíos.
+
+## Si el archivo está dañado
+
+Si el JSON no se puede leer, no tiene versión, es de una versión desconocida o tiene campos con tipos incorrectos:
+
+1. Se mueve a `save.json.bak` (o `save.json.bak.1`, `.bak.2`… sin pisar respaldos anteriores).
+2. Se crea un `save.json` nuevo y válido.
+3. Se avisa al jugador en el título/Tamoanchan; el detalle técnico va al log (stderr).
+
+Si al guardar hay un error de disco, también se avisa al jugador en pantalla.
