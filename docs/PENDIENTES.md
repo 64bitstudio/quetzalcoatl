@@ -71,3 +71,8 @@ Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`.
 - **Otro límite conocido del piloto:** solo camina en horizontal hacia una emboscada que no se ha activado. Si la zona está en otro piso, no llega y el vigilante lo marca como `TRABA`.
 - **Prólogo:** antes de fijar el azar, un enemigo volador empujó varias veces al piloto al mismo foso del prólogo. Por eso las mediciones arrancan desde Tamoanchan.
 - **Mejora continua (regla 10):** el vigilante sale con código 2 aunque no haya `QZ_SHOT`, y `QZ_SEED` fija también el azar del combate. Propuesta: un script de humo con 3 semillas como paso fijo antes de cerrar tickets que toquen salas o enemigos. El script guardaría las líneas `[partida]` y `TRABA` en un archivo, para que las cifras se puedan comprobar.
+
+## Rediseño visual (definición aprobada 2026-11-30)
+
+- **P1–P3 tomadas por defecto** al dar el VoBo sin contestarlas: tabla de biomas tal cual, Tezcatlipoca crece solo en dibujo (hitbox igual) y prólogo redibujado con la propuesta 6. Revisar.
+- **Riesgo R1:** el arte sigue procedural; el nivel 1 es el piloto. Si no convence, replantear (p. ej. PNG a mano).
