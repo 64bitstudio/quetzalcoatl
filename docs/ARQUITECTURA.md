@@ -163,7 +163,7 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
 | `canvas.rs` / `sprites.rs` / `scenery.rs` | Arte procedural |
 | `level.rs` | Mapa, puntos de aparición, emboscadas |
 | `items.rs` | Armas sagradas (definen el combate) y atavíos cosméticos (cabeza y capa) |
-| `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel |
+| `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel: Jersey 10 (OFL, `assets/fonts/`), incrustada y rasterizada con `fontdue` a su rejilla (ticket 016) |
 
 ## Hacia dónde va
 

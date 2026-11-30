@@ -48,7 +48,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Salas con islas entre huecos:** el piloto automático cae seguido en el bloque de huecos de 2 tiles; para un jugador es un salto normal, pero conviene revisarlo al balancear (ticket 013).
 - **Balance sin prueba manual:** el combate frenético y las emboscadas solo se probaron con el piloto automático; falta jugarlo.
 - **Jefe:** Tezcatlipoca se ve algo delgado frente al personaje; el 010 le dio fase de Itztlacoliuhqui (tinte helado y pilares) pero no cambió su tamaño.
-- **Fuente:** la fuente pixel 3×5 se ve gruesa; opción de una 5×7 más fina (podría entrar en ticket 012).
+- ~~**Fuente:** la fuente pixel 3×5 se ve gruesa.~~ Resuelto en el 016: Jersey 10 (OFL), trazo fino y mayúsculas/minúsculas reales.
 - **Audio:** carga sin errores pero nunca se escuchó en una sesión de prueba.
 - ~~**Título:** la primera línea de controles se salía de la pantalla.~~ Resuelto en el 008 (tres líneas, con Q: Xólotl).
 
