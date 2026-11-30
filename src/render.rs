@@ -64,6 +64,17 @@ impl Game {
                 }
             }
         }
+        // aura de los jefes (ticket 024)
+        if self.boss_active {
+            if let Some(e) = self.enemies.iter().find(|e| e.kind == EK::Boss && !e.dead) {
+                let (c, k) = match self.boss_kind() {
+                    crate::boss::BossKind::Tezcatlipoca => (Color::new(0.6, 0.4, 1.0, 1.0), 0.3),
+                    crate::boss::BossKind::Itzpapalotl => (Color::new(1.0, 0.4, 0.3, 1.0), 0.32),
+                    crate::boss::BossKind::Mictlantecuhtli => (Color::new(0.45, 1.0, 0.7, 1.0), 0.35),
+                };
+                ls.push(Light::new(e.center() - vec2(0.0, 10.0), 60.0, c, k));
+            }
+        }
         // enemigos preparando un golpe: luz roja que late (ticket 023)
         for e in self.enemies.iter().filter(|e| !e.dead && e.state == 1 && e.kind != EK::Boss && e.spawn_t <= 0.0) {
             let pulse = 0.75 + (self.time * 14.0).sin() * 0.25;
@@ -718,7 +729,7 @@ impl Game {
                         };
                         // Itztlacoliuhqui: obsidiana helada
                         let tint = if self.boss_p2 { Color::new(tint.r * 0.75, tint.g * 0.88, tint.b, 1.0) } else { tint };
-                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                        s.draw(foot.x, foot.y + 1.0, flip, boss_scale(crate::boss::BossKind::Tezcatlipoca), tint, fl);
                     }
                     crate::boss::BossKind::Itzpapalotl => {
                         let s = match e.state {
@@ -734,7 +745,7 @@ impl Game {
                                 px_rect(c.x + a.cos() * 10.0, e.pos.y - 6.0 + a.sin() * 2.0, 1.0, 1.0, hex(0xfff08a));
                             }
                         }
-                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                        s.draw(foot.x, foot.y + 1.0, flip, boss_scale(crate::boss::BossKind::Itzpapalotl), tint, fl);
                     }
                     crate::boss::BossKind::Mictlantecuhtli => {
                         let s = match e.state {
@@ -742,12 +753,14 @@ impl Game {
                             2 | 3 => &b.mict[2],
                             _ => &b.mict[((e.t * 2.0) as usize) % 2],
                         };
-                        s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, fl);
+                        s.draw(foot.x, foot.y + 1.0, flip, boss_scale(crate::boss::BossKind::Mictlantecuhtli), tint, fl);
                     }
                 }
                 if wind {
                     let col = if blink { hex(0xffe040) } else { hex(0xff4040) };
-                    font::draw_centered("!", c.x, e.pos.y - 14.0, 2.0, col);
+                    // el "!" va sobre la cabeza del dibujo, que es más alto que el hitbox (ticket 024)
+                    let extra = (boss_scale(self.boss_kind()) - 0.5) * 2.0 * e.size.y;
+                    font::draw_centered("!", c.x, e.pos.y - 14.0 - extra, 2.0, col);
                 }
             }
         }
@@ -1080,5 +1093,29 @@ mod enemy_death_tests {
         assert!(r > 1.0);
         let (_, s, a) = enemy_death(DEATH_TIME, 1.0);
         assert!(s > 3.5 && a <= 0.0, "al terminar está hundido e invisible");
+    }
+}
+
+/// Escala de dibujo de cada jefe (el hitbox no cambia; decisión P2 de la definición del rediseño).
+/// Tezcatlipoca se ve 1.5 veces más grande que antes; los otros dos, algo más imponentes.
+pub fn boss_scale(k: crate::boss::BossKind) -> f32 {
+    match k {
+        crate::boss::BossKind::Tezcatlipoca => 0.75,
+        crate::boss::BossKind::Itzpapalotl => 0.55,
+        crate::boss::BossKind::Mictlantecuhtli => 0.6,
+    }
+}
+
+#[cfg(test)]
+mod boss_scale_tests {
+    use super::*;
+    use crate::boss::BossKind;
+
+    #[test]
+    fn tezcatlipoca_is_drawn_at_least_half_again_as_big() {
+        assert!(boss_scale(BossKind::Tezcatlipoca) >= 0.5 * 1.5, "antes se dibujaba a 0.5");
+        for k in [BossKind::Itzpapalotl, BossKind::Mictlantecuhtli] {
+            assert!(boss_scale(k) >= 0.5);
+        }
     }
 }
