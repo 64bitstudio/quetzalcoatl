@@ -5,7 +5,10 @@ edition = "2021"
 description = "Plataformas 2D pixel art: Quetzalcoatl contra Tezcatlipoca"
 
 [dependencies]
+dirs = "7.0.0"
 macroquad = { version = "0.4", features = ["audio"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 
 # Dependencias optimizadas incluso en debug para que `cargo run` vaya fluido.
 [profile.dev.package."*"]

@@ -1,0 +1,25 @@
+# Pendientes para revisar con el PO
+
+Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en curso. Se revisan todas juntas al final.
+
+## Decisiones abiertas de la definición
+
+- **P7 — Plataforma y control:** ¿Steam/itch en PC? ¿gamepad en v1? (necesaria antes del ticket 012).
+- **P8 — Narrativa:** ¿la escribo yo en español con términos en náhuatl, o hay guion/tono de referencia? (antes del ticket 007).
+- **P9 — Tutorial:** ¿el nivel lineal actual se vuelve prólogo jugable, o tutorial corto en Tamoanchan? (antes del ticket 006).
+- **P4 — Revisión cultural:** no hay revisor externo de nombres/representación; sigue como riesgo.
+
+## Infra y proceso
+
+- **SonarQube:** bloqueado hasta que se genere `SONARQUBE_CLI_TOKEN_VM` en `~/dev-infra/.env`.
+- **CI/Jenkins:** decidido "sin CI ni infra" por ahora; reconsiderar `bootstrap-project-branches.sh` + Jenkinsfile más adelante.
+- **Mejora de hook (regla 10):** el QA post-merge avisa "no hay CI en main" en cada PR aunque no tener CI fue decisión del PO.
+  Propuesta: que el hook lea un indicador del repo (p. ej. archivo `.no-ci`) y omita ese aviso. Es infra compartida, no se tocó.
+
+## Juego (detectado en sesiones anteriores)
+
+- **Balance sin prueba manual:** el combate frenético y las emboscadas solo se probaron con el piloto automático; falta jugarlo.
+- **Jefe:** Tezcatlipoca se ve algo delgado frente al personaje; opción de hacerlo más grande y con más animación (entra en ticket 010).
+- **Fuente:** la fuente pixel 3×5 se ve gruesa; opción de una 5×7 más fina (podría entrar en ticket 012).
+- **Audio:** carga sin errores pero nunca se escuchó en una sesión de prueba.
+- **Título:** la primera línea de controles se sale de la pantalla por ambos lados (detectado en el ticket 002; viene del ticket del combate frenético). Arreglo trivial: partirla en dos líneas.

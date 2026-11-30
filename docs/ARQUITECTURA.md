@@ -12,7 +12,7 @@ Tamoanchan --Salir--> Título
 ```
 
 `Game::go(evento)` aplica la transición y sus efectos: entrar a Partida crea una partida nueva (`new_run`, semilla fresca);
-entrar a Resumen arma el `RunSummary`. Morir o ganar **termina la partida** (ya no se reaparece en el último altar).
+entrar a Resumen arma el `RunSummary` y lo suma a las estadísticas permanentes; volver del Resumen a Tamoanchan guarda a disco. Morir o ganar **termina la partida** (ya no se reaparece en el último altar).
 Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 
 ## Aleatoriedad
@@ -34,6 +34,7 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 |---|---|
 | `flow.rs` | Escenas y transiciones de alto nivel |
 | `rng.rs` | RNG con semilla (PCG32) |
+| `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |

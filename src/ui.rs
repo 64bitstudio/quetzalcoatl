@@ -135,6 +135,7 @@ impl Game {
         font::draw_centered("Mover: flechas/A D  Saltar: espacio/W  Atacar: Z/J (x3)  Esquivar: C/L  Menú: Tab", VW / 2.0, 155.0, 1.0, hex(0xcccccc));
         font::draw_centered("Abajo+Z: lanzar al aire / clavado   F: frenesí   Habilidades: X/K V/U B/I", VW / 2.0, 163.0, 1.0, hex(0xaaaaaa));
         font::draw_centered("Silencio: M   Salir: Esc", VW / 2.0, 171.0, 1.0, hex(0x888888));
+        self.draw_save_msg();
     }
 
     pub fn draw_hud(&self) {
@@ -365,7 +366,9 @@ impl Game {
         panel(140.0, 54.0, 168.0, 74.0, hex(0xb07a1a));
         let mut lines = font::wrap("Abajo espera el Mictlán y los huesos de la humanidad que guarda Mictlantecuhtli.", 38);
         lines.push(String::new());
-        lines.push(format!("Descensos: {}", self.runs));
+        let est = &self.save.estadisticas;
+        lines.push(format!("Descensos: {}   Victorias: {}", est.partidas, est.victorias));
+        lines.push(format!("Mejor combo: {}   Bajas: {}", est.mejor_combo, est.bajas_totales));
         lines.extend(font::wrap("La aldea crecerá con los huesos que rescates.", 38));
         for (i, l) in lines.iter().enumerate() {
             font::draw_centered(l, 224.0, 60.0 + i as f32 * 8.0, 1.0, hex(0xf0dcb0));
@@ -374,6 +377,19 @@ impl Game {
             font::draw_centered("ENTER: DESCENDER AL MICTLÁN", 224.0, 112.0, 1.0, WHITE);
         }
         font::draw_centered("Esc: volver al título   M: silencio", VW / 2.0, 168.0, 1.0, hex(0xaaaaaa));
+        self.draw_save_msg();
+    }
+
+    /// Aviso de problemas con el guardado (archivo dañado respaldado o error al escribir).
+    fn draw_save_msg(&self) {
+        if let Some(m) = &self.save_msg {
+            let lines = font::wrap(m, 74);
+            let h = 6.0 + lines.len() as f32 * 7.0;
+            draw_rectangle(8.0, 132.0, VW - 16.0, h, Color::new(0.25, 0.03, 0.05, 0.85));
+            for (i, l) in lines.iter().enumerate() {
+                font::draw(l, 12.0, 135.0 + i as f32 * 7.0, 1.0, hex(0xffb0b0));
+            }
+        }
     }
 
     /// Resumen al terminar una partida (por muerte o victoria).
