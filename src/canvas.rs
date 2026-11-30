@@ -420,7 +420,6 @@ impl Spr {
 // el arte, parte del kit aún no tiene llamadas fuera de sus pruebas.
 
 /// Luminancia perceptual (0..1).
-#[allow(dead_code)]
 pub fn luma(c: Color) -> f32 {
     0.299 * c.r + 0.587 * c.g + 0.114 * c.b
 }
@@ -478,7 +477,6 @@ pub fn shade6(r: &Ramp6, n: Vec3, x: i32, y: i32) -> Color {
     }]
 }
 
-#[allow(dead_code)]
 impl Canvas {
     /// Contorno con luz: los bordes de abajo y la derecha (lado de la sombra, la luz viene de arriba a
     /// la izquierda) son casi negros; los de arriba y la izquierda conservan algo del color.
@@ -514,6 +512,7 @@ impl Canvas {
             }
         }
     }
+    #[allow(dead_code)]
     /// Textura de material sobre lo ya pintado: ruido fractal que sube o baja un tono de la rampa.
     /// `kind`: 0 roca (grumos), 1 hueso (vetas horizontales), 2 obsidiana (facetas con brillo).
     pub fn grain(&mut self, r: &Ramp6, kind: u8, seed: i32) {

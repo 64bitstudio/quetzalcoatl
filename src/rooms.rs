@@ -452,6 +452,7 @@ fn waves(r: &mut Rng, depth: u8, ground: &[(usize, usize)], air: &[(usize, usize
 
 fn room_level(g: G, spawns: Vec<Spawn>, depth: u8, start: (f32, f32), ambushes: Vec<AmbushDef>, hazards: Vec<HazardDef>) -> Level {
     Level {
+        serial: crate::level::next_serial(),
         w: g.w,
         h: g.h,
         tiles: g.t,

@@ -579,6 +579,8 @@ pub struct Game {
     pub rt: RenderTarget,
     /// Mapa de luz con color (ticket 017).
     pub light: crate::light::LightMap,
+    /// Terreno horneado de la sala actual (ticket 018).
+    pub terrain: Option<crate::terrain::Terrain>,
     pub player: Player,
     pub equip: Equip,
     pub enemies: Vec<Enemy>,
@@ -689,6 +691,7 @@ impl Game {
             audio,
             rt,
             light: crate::light::LightMap::new(),
+            terrain: None,
             player: Player::new(start),
             equip: Equip::default(),
             enemies: Vec::new(),
