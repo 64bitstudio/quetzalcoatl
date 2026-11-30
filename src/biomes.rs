@@ -650,19 +650,3 @@ pub fn water_tile(li: usize) -> Canvas {
     }
     cv
 }
-
-/// Textura de oscuridad para "Aguas oscuras": negro con un hueco de luz suave en el centro.
-pub fn darkness(w: i32, h: i32, radius: f32) -> Canvas {
-    let mut cv = Canvas::new(w, h);
-    let c = vec2(w as f32 / 2.0, h as f32 / 2.0);
-    for y in 0..h {
-        for x in 0..w {
-            let d = (vec2(x as f32, y as f32) - c).length() / radius;
-            let a = ((d - 0.55) / 0.45).clamp(0.0, 1.0);
-            // escalones con dithering, al estilo pixel art
-            let q = ((a + bayer(x, y) * 0.15) * 5.0).floor().clamp(0.0, 5.0) / 5.0;
-            cv.set(x, y, Color::new(0.0, 0.01, 0.03, q * 0.96));
-        }
-    }
-    cv
-}

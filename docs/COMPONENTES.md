@@ -13,7 +13,7 @@
 | HUD del descenso | `ui.rs::draw_hud` | "NIVEL n - SALA r/total" y huesos de la partida, arriba al centro |
 | Peligros | `hazards.rs::draw_hazards` | Cerros con grietas de aviso, navajas que destellan antes de brotar, estandarte con aura y barra de vida, blanco rojo de flechas, respiradero que brilla antes del humo |
 | Agua | `render.rs::draw_world` | Tile translúcido con oleaje animado (más oscuro en el nivel 8) |
-| Oscuridad (nivel 8) | `hazards.rs::draw_darkness` | Velo negro con un círculo de luz alrededor del jugador |
+| Oscuridad (nivel 8) | `light.rs` (ambiente casi negro) + aura en `render.rs::gather_lights` | Solo se ve lo que alumbra Quetzalcóatl, los proyectiles y las recompensas (ticket 017) |
 | HUD: Xólotl | `ui.rs::draw_hud` | Silueta de xolo y reviviciones que le quedan en el nivel (gris si ya no) |
 | Xólotl en el mundo | `xolotl.rs::draw_xolotl` | Xoloitzcuintle gris con collar de jade (correr, saltar, morder, quieto) detrás del jugador; círculo ámbar sobre el enemigo marcado |
 | HUD: bendiciones y Códices | `ui.rs::draw_hud` | Gemas del color de cada dios, marcas de amate por Códice y maldiciones activas en morado |

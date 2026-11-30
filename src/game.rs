@@ -577,6 +577,8 @@ pub struct Game {
     pub hitstop: f32,
     pub audio: Audio,
     pub rt: RenderTarget,
+    /// Mapa de luz con color (ticket 017).
+    pub light: crate::light::LightMap,
     pub player: Player,
     pub equip: Equip,
     pub enemies: Vec<Enemy>,
@@ -686,6 +688,7 @@ impl Game {
             hitstop: 0.0,
             audio,
             rt,
+            light: crate::light::LightMap::new(),
             player: Player::new(start),
             equip: Equip::default(),
             enemies: Vec::new(),

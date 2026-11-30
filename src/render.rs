@@ -13,6 +13,38 @@ use crate::level::{PLAT, SOLID, SPIKE, TS, WATER};
 use crate::scenery;
 
 impl Game {
+    /// Luces del cuadro (ticket 017): el aura de Quetzalcóatl, los proyectiles y las recompensas.
+    /// Los biomas agregan las suyas (lava, antorchas, agua) en los tickets 019–021.
+    pub(crate) fn gather_lights(&mut self) {
+        use crate::light::Light;
+        let dark = crate::hazards::draws_darkness(self.run.depth) && self.scene == Scene::Partida;
+        let mut ls = std::mem::take(&mut self.light.lights);
+        ls.clear();
+        let pc = self.player.center();
+        // en las Aguas oscuras el aura es la única luz (el radio de la antigua textura de oscuridad)
+        if dark {
+            ls.push(Light::new(pc, 78.0, Color::new(0.62, 0.66, 0.7, 1.0), 1.0));
+        } else {
+            ls.push(Light::new(pc, 40.0, Color::new(0.35, 1.0, 0.75, 1.0), 0.1));
+        }
+        for pr in self.projs.iter().filter(|p| !p.dead) {
+            let (c, r, i) = match pr.kind {
+                PK::Fire => (Color::new(1.0, 0.55, 0.15, 1.0), 26.0, 0.45),
+                PK::Wind => (Color::new(0.7, 1.0, 0.95, 1.0), 16.0, 0.2),
+                PK::Skull => (Color::new(0.55, 1.0, 0.45, 1.0), 20.0, 0.35),
+                PK::Shard => (Color::new(0.75, 0.5, 1.0, 1.0), 14.0, 0.3),
+                PK::Wave => (Color::new(0.4, 0.9, 1.0, 1.0), 20.0, 0.3),
+                PK::Rain => (Color::new(0.5, 0.7, 1.0, 1.0), 10.0, 0.15),
+                PK::Arrow => continue,
+            };
+            ls.push(Light::new(pr.pos, r, c, i));
+        }
+        for pk in self.pickups.iter().filter(|p| !p.taken) {
+            ls.push(Light::new(pk.pos, 14.0, Color::new(1.0, 0.85, 0.5, 1.0), 0.18));
+        }
+        self.light.lights = ls;
+    }
+
     pub(crate) fn draw(&mut self) {
         self.bank.player.ensure(&self.equip, None);
         self.bank.player.ensure(&self.equip, self.plume());
@@ -36,8 +68,11 @@ impl Game {
             wc.render_target = Some(self.rt.clone());
             set_camera(&wc);
             self.draw_world(cx, cy);
+            self.gather_lights();
+            let dark = crate::hazards::draws_darkness(self.run.depth) && self.scene == Scene::Partida;
+            self.light.render(vec2(cx, cy), crate::light::ambient(self.run.depth, dark));
             set_camera(&screen_cam);
-            self.draw_darkness();
+            self.light.composite();
             self.draw_hud();
             match self.state {
                 State::Menu => self.draw_menu(),

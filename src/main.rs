@@ -18,6 +18,7 @@ mod game;
 mod hazards;
 mod items;
 mod level;
+mod light;
 mod meta;
 mod player;
 mod refuge;
@@ -235,6 +236,8 @@ async fn main() {
     let mut watch_key = (0, 0u8, 0usize);
     let mut watch_since = 0u32;
     let mut stuck = false;
+    // rendimiento (ticket 017): tiempo real entre cuadros y el peor cuadro, sin contar los primeros 30
+    let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     if let Ok(scene) = std::env::var("QZ_SCENE") {
         setup_scene(&mut g, &scene);
     }
@@ -268,6 +271,12 @@ async fn main() {
             }
         }
         g.draw();
+        let real_dt = get_frame_time();
+        if frames > 30 * speed {
+            perf_sum += real_dt;
+            perf_n += 1;
+            perf_max = perf_max.max(real_dt);
+        }
         if (shot.is_some() && frames >= shot_frame) || stuck {
             if stuck {
                 eprintln!("[debug] TRABA: 4 min en la misma sala");
@@ -280,6 +289,9 @@ async fn main() {
                 "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={} xolotl_revivio={}",
                 g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave, g.xolotl.revived
             );
+            if perf_n > 0 {
+                eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms cuadros={}", perf_n as f32 / perf_sum, perf_max * 1000.0, perf_n);
+            }
             for e in g.enemies.iter().filter(|e| !e.dead) {
                 eprintln!(
                     "[debug] enemigo {:?} pos=({:.0},{:.0}) vida={} escudo={} estado={} despierto={} aparece={:.2} en_solido={} jugador=({:.0},{:.0}) nivel={}x{}",

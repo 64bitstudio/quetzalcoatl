@@ -134,6 +134,23 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
    daño recibido → combo → emboscadas → efectos → cámara (`run.rs::update_play`).
 3. `draw` pinta en un render target de 768×432 (lógica en 384×216, 2 píxeles de arte por unidad; ticket 015) y lo escala a la ventana con `fit_scale`: entero si casi la llena, fraccionario si la escala entera dejaría mucho borde (la ventana por defecto de 1280×720). La cámara pasa por `run::clamp_cam`: centra las salas angostas y alinea al piso las bajas (las salas miden 12 bloques = 192 px, menos que los 216 de la vista).
 
+4. **Luz (ticket 017, `light.rs`):**
+   - **Acumulación:** tras dibujar el mundo, `gather_lights` junta las luces del cuadro (aura de Quetzalcóatl, proyectiles y recompensas). `LightMap::render` las suma en un render target de 384×216, que parte del color ambiente del bioma.
+   - **Composición:** `composite` lo multiplica sobre la escena al doble (`2 × escena × luz`). El ambiente gris 0.5 es neutro; más oscuro apaga la escena y las luces la aclaran hasta el doble.
+   - **Nivel 8:** las Aguas oscuras usan un ambiente casi negro en lugar de la antigua textura `darkness`.
+   - **Shaders:** son dos materiales GLSL mínimos, uno aditivo y otro multiplicativo.
+
+### Kit de estilo (ticket 017, `canvas.rs`)
+
+Primitivas para el rediseño visual (`docs/definiciones/rediseno-visual.md`, D3):
+
+- `Ramp6`: rampa de 6 tonos (contorno, oscuro, sombra, medio, luz, brillo) con sombras frías y luces cálidas. `shade6` elige el tono según la normal.
+- `outline_lit`: contorno casi negro abajo y a la derecha, con algo de color arriba y a la izquierda.
+- `rim`: brillo de borde.
+- `grain`: textura de material (roca, hueso, obsidiana).
+
+Las consumen los tickets 018–024 conforme se migra el arte.
+
 ## Módulos
 
 | Módulo | Responsabilidad |
