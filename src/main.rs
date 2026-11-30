@@ -1,11 +1,18 @@
 mod art;
+mod boss;
 mod audio;
 mod canvas;
 mod combat;
+mod debug;
+mod flow;
 mod font;
 mod game;
 mod items;
 mod level;
+mod player;
+mod render;
+mod rng;
+mod run;
 mod scenery;
 mod skills;
 mod sprites;
@@ -15,6 +22,7 @@ mod ui;
 
 use macroquad::prelude::*;
 
+use flow::Scene;
 use game::{Game, State};
 use items::{Set, Slot, SLOTS};
 use level::TS;
@@ -32,7 +40,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, resumen, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let give_all = |g: &mut Game| {
         for slot in SLOTS {
@@ -49,11 +57,22 @@ fn setup_scene(g: &mut Game, scene: &str) {
     };
     match scene {
         "title" => {}
+        "refugio" => g.scene = Scene::Tamoanchan,
+        "resumen" => {
+            g.scene = Scene::Partida;
+            g.kills = 23;
+            g.best_combo = 17;
+            g.play_time = 412.0;
+            place(g, 130.0, 9.0);
+            g.go(flow::Event::Murio);
+        }
         "play" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             place(g, 14.0, 8.0);
         }
         "build" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             give_all(g);
             g.equip.put(Slot::Cabeza, Set::Fuego);
@@ -63,6 +82,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 78.0, 9.0);
         }
         "menu" => {
+            g.scene = Scene::Partida;
             g.state = State::Menu;
             g.player.points = 3;
             g.skills.owned[0] = [true, true, false, false];
@@ -72,6 +92,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 30.0, 9.0);
         }
         "equip" => {
+            g.scene = Scene::Partida;
             g.state = State::Menu;
             g.menu_tab = 1;
             give_all(g);
@@ -81,6 +102,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 30.0, 9.0);
         }
         "mictlan" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             give_all(g);
             g.equip.put(Slot::Cabeza, Set::Viento);
@@ -89,6 +111,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 150.0, 9.0);
         }
         "ambush" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             give_all(g);
             g.equip.put(Slot::Cabeza, Set::Fuego);
@@ -97,6 +120,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 42.0, 9.0);
         }
         "temple" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             give_all(g);
             g.skills.owned[1] = [true, true, true, false];
@@ -104,6 +128,7 @@ fn setup_scene(g: &mut Game, scene: &str) {
             place(g, 115.0, 9.0);
         }
         "boss" => {
+            g.scene = Scene::Partida;
             g.state = State::Playing;
             give_all(g);
             g.equip.put(Slot::Arma, Set::Jade);
@@ -119,7 +144,7 @@ async fn main() {
     let mut g = Game::new().await;
 
     let shot = std::env::var("QZ_SHOT").ok();
-    let autopilot = std::env::var("QZ_AUTO").is_ok();
+    let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let mut frames = 0u32;
     if let Ok(scene) = std::env::var("QZ_SCENE") {
@@ -128,8 +153,13 @@ async fn main() {
 
     loop {
         let dt = get_frame_time().min(1.0 / 30.0);
-        if autopilot && g.state == State::Playing {
-            g.autopilot(frames);
+        if autopilot {
+            if g.scene == Scene::Partida && g.state == State::Playing {
+                g.autopilot(frames);
+            } else {
+                // fuera de la partida, el piloto confirma para recorrer el ciclo completo
+                game::auto::set(0, if frames.is_multiple_of(40) { game::auto::ATK } else { 0 });
+            }
         }
         g.update(dt);
         g.draw();
@@ -138,8 +168,8 @@ async fn main() {
             if frames == shot_frame {
                 get_screen_data().export_png(path);
                 eprintln!(
-                    "[debug] frames={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
-                    frames, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
+                    "[debug] frames={} escena={:?} descensos={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
+                    frames, g.scene, g.runs, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
                 );
                 break;
             }
