@@ -611,7 +611,116 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             }
         }
     }
-    vec![layer(s, 0.0, 0.0, 0.0), layer(far, 0.12, VH - 110.0, 0.0), layer(near, 0.3, VH - 100.0, if li == 3 { 30.0 } else { 0.0 })]
+    let mid = mid_layer(b, li, far_dark);
+    vec![
+        layer(s, 0.0, 0.0, 0.0),
+        layer(far, 0.12, VH - 110.0, 0.0),
+        layer(mid, 0.2, VH - 104.0, 0.0),
+        layer(near, 0.3, VH - 100.0, if li == 3 { 30.0 } else { 0.0 }),
+    ]
+}
+
+/// Capa intermedia de paralaje (ticket 018): siluetas entre el horizonte y la capa cercana.
+/// Pilares labrados en los niveles de piedra, agujas en los de obsidiana y peñascos en el resto.
+fn mid_layer(b: &Biome, li: usize, far_dark: Color) -> Canvas {
+    let mut cv = Canvas::wrapped(640, 200);
+    let body = mix(far_dark, hex(b.rock[0]), 0.45);
+    let lit = mix(body, hex(b.accent), 0.18);
+    let seed = 520 + li as i32;
+    match b.rock_style {
+        Rock::Labrada => {
+            // pilares y dinteles en ruinas
+            let mut x = 20.0;
+            while x < 640.0 {
+                let w = 16.0 + h01(x as i32, 1, seed) * 14.0;
+                let top = 60.0 + h01(x as i32, 2, seed) * 70.0;
+                cv.rect(x as i32, top as i32, w as i32, 200 - top as i32, body);
+                cv.rect(x as i32, top as i32, 2, 200 - top as i32, lit);
+                cv.rect(x as i32 - 3, top as i32 - 4, w as i32 + 6, 5, body);
+                x += 60.0 + h01(x as i32, 3, seed) * 90.0;
+            }
+        }
+        Rock::Vidrio => {
+            // agujas de obsidiana
+            let mut x = 0.0;
+            while x < 640.0 {
+                let hgt = 60.0 + h01(x as i32, 4, seed) * 110.0;
+                let half = 6.0 + h01(x as i32, 5, seed) * 10.0;
+                cv.poly(&[vec2(x - half, 200.0), vec2(x + 1.0, 200.0 - hgt), vec2(x + half, 200.0)], body);
+                cv.line(vec2(x + 1.0, 200.0 - hgt), vec2(x - half * 0.4, 200.0), lit);
+                x += 22.0 + h01(x as i32, 6, seed) * 40.0;
+            }
+        }
+        Rock::Natural => {
+            for x in 0..640 {
+                let n = fbm(x as f32 / 40.0, 0.0, seed, 16);
+                let top = (90.0 + n * 90.0) as i32;
+                for y in top..200 {
+                    cv.set(x, y, if y < top + 2 { lit } else { body });
+                }
+            }
+        }
+    }
+    cv
+}
+
+/// Primer plano (ticket 018): siluetas oscuras y semitransparentes al pie de la pantalla que se mueven
+/// más rápido que el mundo. `kind`: 0 peñascos, 1 huesos, 2 picos, 3 plantas.
+pub fn foreground(color: Color, kind: u8, seed: i32) -> Canvas {
+    let mut cv = Canvas::wrapped(640, 64);
+    let c = Color::new(color.r, color.g, color.b, 0.9);
+    for x in 0..640 {
+        let n = fbm(x as f32 / 26.0, 0.0, seed, 24);
+        let top = (40.0 + n * 26.0) as i32;
+        for y in top.min(63)..64 {
+            cv.set(x, y, c);
+        }
+    }
+    let mut x = 10.0;
+    while x < 640.0 {
+        let hx = h01(x as i32, 9, seed);
+        let base = 48.0;
+        match kind {
+            1 => {
+                // costillas y cráneos
+                for k in 0..4 {
+                    let a = -0.6 + k as f32 * 0.4;
+                    cv.line(vec2(x, base), vec2(x + a.sin() * 14.0, base - 14.0 - hx * 8.0), c);
+                }
+                cv.ellipse(x + 10.0, base - 2.0, 5.0, 4.0, c);
+            }
+            2 => {
+                let h = 14.0 + hx * 18.0;
+                cv.poly(&[vec2(x - 4.0, base + 4.0), vec2(x, base - h), vec2(x + 4.0, base + 4.0)], c);
+            }
+            3 => {
+                for k in 0..5 {
+                    let a = -0.9 + k as f32 * 0.45;
+                    let tip = vec2(x + a.sin() * 18.0, base - 10.0 - (1.0 - a.abs()) * 16.0 - hx * 6.0);
+                    cv.line(vec2(x, base + 4.0), tip, c);
+                    cv.line(vec2(x + 1.0, base + 4.0), tip + vec2(1.0, 0.0), c);
+                }
+            }
+            _ => {
+                cv.ellipse(x, base, 10.0 + hx * 10.0, 8.0 + hx * 6.0, c);
+            }
+        }
+        x += 70.0 + hx * 110.0;
+    }
+    cv
+}
+
+/// Primer plano de cada nivel: color casi negro de su roca y el tipo de silueta.
+pub fn foreground_for(li: usize) -> Canvas {
+    let b = &BIOMES[li];
+    let kind = match li {
+        0 | 8 => 1,
+        2 | 3 => 2,
+        4 => 3,
+        _ => 0,
+    };
+    let dark = hex(b.rock[0]);
+    foreground(Color::new(dark.r * 0.5, dark.g * 0.5, dark.b * 0.6, 1.0), kind, 610 + li as i32)
 }
 
 /// Arte generado de un bioma: superficies (3), rellenos (3), plataforma, decoraciones (3) y fondo.
@@ -621,6 +730,24 @@ pub struct BiomeArt {
     pub plat: Canvas,
     pub decos: Vec<Canvas>,
     pub bg: Vec<Layer>,
+}
+
+/// Estilo del terreno horneado de cada nivel (ticket 018): roca, lo que cuelga del techo y acento.
+pub fn terrain_style(li: usize) -> (crate::terrain::Style, crate::terrain::Hang, Color) {
+    use crate::terrain::{Hang, Style};
+    let b = &BIOMES[li];
+    let style = match b.rock_style {
+        Rock::Natural => Style::Natural,
+        Rock::Labrada => Style::Labrada,
+        Rock::Vidrio => Style::Vidrio,
+    };
+    let hang = match li {
+        0 | 8 => Hang::Huesos,
+        2 | 3 => Hang::Astillas,
+        6 | 7 => Hang::Goteo,
+        _ => Hang::Roca,
+    };
+    (style, hang, hex(b.accent))
 }
 
 pub fn art(li: usize) -> BiomeArt {

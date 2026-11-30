@@ -89,7 +89,15 @@ pub struct HazardDef {
     pub phase: f32,
 }
 
+/// Número de serie para cada `Level` nuevo.
+pub fn next_serial() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct Level {
+    /// Identificador único de cada nivel construido (el terreno horneado sabe cuándo cambió la sala).
+    pub serial: u64,
     pub w: usize,
     pub h: usize,
     pub tiles: Vec<u8>,
@@ -328,6 +336,7 @@ pub fn build() -> Level {
     ];
 
     Level {
+        serial: next_serial(),
         w,
         h,
         tiles: b.tiles,
@@ -364,6 +373,7 @@ pub fn build_prologue() -> Level {
     spawns.extend([sign(0, 5, 8), sign(1, 10, 8), sign(2, 25, 8), sign(3, 33, 8), sign(4, 54, 8), sign(5, 64, 8), sign(6, 114, 8)]);
     spawns.push(Spawn { kind: SpawnKind::Altar, x: 3.0 * TS + TS / 2.0, y: 9.0 * TS });
     Level {
+        serial: next_serial(),
         w,
         h: full.h,
         tiles,

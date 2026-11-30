@@ -50,6 +50,10 @@ pub struct Scenery {
     /// Agua: [río, aguas oscuras].
     pub water: Vec<Spr>,
     pub top: Vec<Vec<Spr>>,
+    /// Primer plano por zona (ticket 018).
+    pub fg: Vec<Layer>,
+    /// Fuentes del terreno horneado por zona (ticket 018).
+    pub tile_src: Vec<crate::terrain::TileSrc>,
     pub fill: Vec<Vec<Spr>>,
     pub plat: Vec<Spr>,
     pub spike: Spr,
@@ -915,22 +919,34 @@ fn bg_arena() -> Vec<Layer> {
 
 impl Scenery {
     pub fn new() -> Scenery {
+        use crate::terrain::{ramp_from, Hang, Style, TileSrc};
         let mut top = Vec::new();
         let mut fills = Vec::new();
+        let mut tile_src = Vec::new();
+        let mut fg: Vec<Layer> = [(0x0a1a0c, 3u8), (0x140c08, 0), (0x0c0614, 1), (0x1a1008, 0)]
+            .iter()
+            .enumerate()
+            .map(|(z, (c, k))| layer(crate::biomes::foreground(hex(*c), *k, 600 + z as i32), 1.3, VH - 30.0, 0.0))
+            .collect();
         for z in 0..4 {
-            let tops: Vec<Spr> = (0..3)
-                .map(|v| {
-                    let cv = match z {
-                        0 => selva_top(v),
-                        1 => templo_top(v),
-                        2 => mict_top(v),
-                        _ => arena_top(v),
-                    };
-                    Spr::new(&cv, 0.0, 8.0)
+            let top_cv: Vec<Canvas> = (0..3)
+                .map(|v| match z {
+                    0 => selva_top(v),
+                    1 => templo_top(v),
+                    2 => mict_top(v),
+                    _ => arena_top(v),
                 })
                 .collect();
-            top.push(tops);
-            fills.push((0..3).map(|v| Spr::new(&fill(z, v), 0.0, 0.0)).collect());
+            let fill_cv: Vec<Canvas> = (0..3).map(|v| fill(z, v)).collect();
+            top.push(top_cv.iter().map(|cv| Spr::new(cv, 0.0, 8.0)).collect());
+            fills.push(fill_cv.iter().map(|cv| Spr::new(cv, 0.0, 0.0)).collect());
+            let (style, hang, accent) = match z {
+                0 => (Style::Natural, Hang::Raices, 0x9be07a),
+                1 => (Style::Labrada, Hang::Roca, 0xffd23f),
+                2 => (Style::Natural, Hang::Huesos, 0xb08aff),
+                _ => (Style::Natural, Hang::Roca, 0xf0c070),
+            };
+            tile_src.push(TileSrc { ramp: ramp_from(&fill_cv[0]), special: fill_cv[2].clone(), tops: top_cv, style, hang, accent: hex(accent) });
         }
         let deco = vec![
             (0..4).map(|i| Spr::new(&deco_selva(i), 20.0, 32.0)).collect(),
@@ -945,6 +961,9 @@ impl Scenery {
         // zonas 4..=12: los 9 biomas del Mictlán (ticket 009)
         for li in 0..crate::biomes::BIOMES.len() {
             let a = crate::biomes::art(li);
+            let (style, hang, accent) = crate::biomes::terrain_style(li);
+            fg.push(layer(crate::biomes::foreground_for(li), 1.3, VH - 30.0, 0.0));
+            tile_src.push(crate::terrain::TileSrc { ramp: crate::terrain::ramp_from(&a.fills[0]), special: a.fills[2].clone(), tops: a.tops.clone(), style, hang, accent });
             top.push(a.tops.iter().map(|c| Spr::new(c, 0.0, 8.0)).collect());
             fills.push(a.fills.iter().map(|c| Spr::new(c, 0.0, 0.0)).collect());
             plat.push(Spr::new(&a.plat, 0.0, 0.0));
@@ -953,6 +972,8 @@ impl Scenery {
             deco_chance.push(crate::biomes::BIOMES[li].deco_chance);
         }
         Scenery {
+            fg,
+            tile_src,
             deco_chance,
             water: [0, 7].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
             top,
@@ -979,6 +1000,19 @@ impl Scenery {
                 draw_texture_ex(&l.tex, x, l.y, tint, DrawTextureParams { dest_size: Some(vec2(l.w, l.h)), ..Default::default() });
                 x += l.w;
             }
+        }
+    }
+}
+
+impl Scenery {
+    /// Dibuja el primer plano de la zona (coordenadas de pantalla).
+    pub fn draw_fg(&self, zone: usize, cam_x: f32) {
+        let Some(l) = self.fg.get(zone) else { return };
+        let off = cam_x * l.factor;
+        let mut x = (-(off.rem_euclid(l.w)) * 2.0).round() / 2.0;
+        while x < VW {
+            draw_texture_ex(&l.tex, x, l.y, WHITE, DrawTextureParams { dest_size: Some(vec2(l.w, l.h)), ..Default::default() });
+            x += l.w;
         }
     }
 }

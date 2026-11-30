@@ -151,6 +151,23 @@ Primitivas para el rediseño visual (`docs/definiciones/rediseno-visual.md`, D3)
 
 Las consumen los tickets 018–024 conforme se migra el arte.
 
+### Terreno horneado (ticket 018, `terrain.rs`)
+
+**Cuándo se hornea:** el terreno sólido ya no se dibuja bloque a bloque. Cuando cambia de nivel (`Level::serial`), `Game::ensure_terrain` hornea la sala en texturas de 16 bloques de ancho; tarda 14–43 ms por sala, solo en el cambio.
+
+**Qué hace el horno:**
+- **Forma:** reduce la máscara de 8 vecinos a uno de los 47 casos ("blob"), redondea las esquinas exteriores, rellena las interiores y hace irregulares los bordes expuestos. Arriba casi plano, porque ahí se camina.
+- **Roca:** la pinta en coordenadas de mundo, así no se ve la rejilla. Estilos: natural con estratos y grietas, sillares labrados u obsidiana facetada.
+- **Superficie:** pega la costra de cada bioma, con variantes que no se repiten seguidas.
+- **Salientes:** cuelgan de los techos estalactitas, raíces, huesos, astillas o goteo, según el bioma.
+- **Acabado:** pasa `outline_lit` y brillo de borde.
+
+**Lo que no cambia:**
+- La colisión: todo es dibujo.
+- Los muros temporales (emboscadas, puerta del jefe) no se hornean y se pintan con los bloques de siempre encima.
+
+**Paralaje:** cada bioma tiene cielo, lejano, intermedio (pilares, agujas o peñascos) y cercano, más un primer plano semitransparente que se mueve más rápido que el mundo (`Scenery::draw_fg`).
+
 ## Módulos
 
 | Módulo | Responsabilidad |
@@ -180,6 +197,7 @@ Las consumen los tickets 018–024 conforme se migra el arte.
 | `canvas.rs` / `sprites.rs` / `scenery.rs` | Arte procedural |
 | `level.rs` | Mapa, puntos de aparición, emboscadas |
 | `items.rs` | Armas sagradas (definen el combate) y atavíos cosméticos (cabeza y capa) |
+| `terrain.rs` / `light.rs` | Terreno horneado sin cuadrícula (018) y mapa de luz (017) |
 | `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel: Jersey 10 (OFL, `assets/fonts/`), incrustada y rasterizada con `fontdue` a su rejilla (ticket 016) |
 
 ## Hacia dónde va

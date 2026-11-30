@@ -28,6 +28,7 @@ mod rooms;
 mod run;
 mod scenery;
 mod sprites;
+mod terrain;
 #[cfg(test)]
 mod tests;
 mod ui;

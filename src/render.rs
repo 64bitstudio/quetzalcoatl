@@ -45,6 +45,30 @@ impl Game {
         self.light.lights = ls;
     }
 
+    /// Hornea el terreno de la sala si cambió de nivel (ticket 018).
+    pub(crate) fn ensure_terrain(&mut self) {
+        if self.terrain.as_ref().is_some_and(|t| t.matches(&self.level)) {
+            return;
+        }
+        let t0 = std::time::Instant::now();
+        let l = &self.level;
+        let w = l.w as i32;
+        let zone = |tx: i32| l.zone_at_tile(tx.clamp(0, w - 1));
+        let seed = (l.serial % 9973) as i32;
+        let mut chunks = Vec::new();
+        let mut x0 = 0;
+        while x0 < w {
+            let x1 = (x0 + crate::terrain::CHUNK).min(w);
+            let cv = crate::terrain::bake(l, x0, x1, &zone, &self.scenery.tile_src, seed);
+            chunks.push((x0, cv.to_texture()));
+            x0 = x1;
+        }
+        if std::env::var("QZ_SHOT").is_ok() {
+            eprintln!("[debug] terreno horneado: {}x{} bloques en {:.0} ms", l.w, l.h, t0.elapsed().as_secs_f32() * 1000.0);
+        }
+        self.terrain = Some(crate::terrain::Terrain { serial: l.serial, base: l.tiles.iter().map(|&t| t == SOLID).collect(), w: l.w, h: l.h, chunks });
+    }
+
     pub(crate) fn draw(&mut self) {
         self.bank.player.ensure(&self.equip, None);
         self.bank.player.ensure(&self.equip, self.plume());
@@ -67,7 +91,11 @@ impl Game {
             let mut wc = Camera2D::from_display_rect(Rect::new(cx, cy, VW, VH));
             wc.render_target = Some(self.rt.clone());
             set_camera(&wc);
+            self.ensure_terrain();
             self.draw_world(cx, cy);
+            set_camera(&screen_cam);
+            let fz = self.level.zone_at_tile(((cx + VW / 2.0) / TS) as i32);
+            self.scenery.draw_fg(fz, cx);
             self.gather_lights();
             let dark = crate::hazards::draws_darkness(self.run.depth) && self.scene == Scene::Partida;
             self.light.render(vec2(cx, cy), crate::light::ambient(self.run.depth, dark));
@@ -157,6 +185,17 @@ impl Game {
         let ty0 = (cy / TS).floor() as i32 - 1;
         let ty1 = ty0 + (VH / TS) as i32 + 3;
         let mut decos = Vec::new();
+        // terreno horneado (ticket 018): una textura por cada 16 bloques
+        if let Some(t) = &self.terrain {
+            for (bx, tex) in &t.chunks {
+                let (x, w) = (*bx as f32 * TS, tex.width() / 2.0);
+                if x + w < cx - TS || x > cx + VW + TS {
+                    continue;
+                }
+                draw_texture_ex(tex, x, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, tex.height() / 2.0)), ..Default::default() });
+            }
+        }
+        let baked = |tx: i32, ty: i32| self.terrain.as_ref().is_some_and(|t| t.baked(tx, ty));
         for ty in ty0..ty1 {
             for tx in tx0..tx1 {
                 if tx < 0 || tx >= self.level.w as i32 || ty < 0 || ty >= self.level.h as i32 {
@@ -171,13 +210,15 @@ impl Game {
                         let set = if top { &self.scenery.top[zone] } else { &self.scenery.fill[zone] };
                         // la variante 2 de relleno es un bloque especial (glifo, cráneo): que sea rara
                         let v = if top { scenery::variant(tx, ty, 3) } else if scenery::variant(tx, ty, 9) == 0 { 2 } else { scenery::variant(tx, ty, 2) };
-                        set[v].draw(x, y, false, 0.5, WHITE, false);
-                        // sombra en los costados expuestos para dar volumen
-                        if self.level.get(tx - 1, ty) != SOLID {
-                            px_rect(x, y, 1.0, TS, Color::new(0.0, 0.0, 0.05, 0.35));
-                        }
-                        if self.level.get(tx + 1, ty) != SOLID {
-                            px_rect(x + TS - 1.5, y, 1.5, TS, Color::new(0.0, 0.0, 0.05, 0.45));
+                        // muros temporales (emboscada, puerta del jefe): bloque a bloque como antes
+                        if !baked(tx, ty) {
+                            set[v].draw(x, y, false, 0.5, WHITE, false);
+                            if self.level.get(tx - 1, ty) != SOLID {
+                                px_rect(x, y, 1.0, TS, Color::new(0.0, 0.0, 0.05, 0.35));
+                            }
+                            if self.level.get(tx + 1, ty) != SOLID {
+                                px_rect(x + TS - 1.5, y, 1.5, TS, Color::new(0.0, 0.0, 0.05, 0.45));
+                            }
                         }
                         if top && self.level.get(tx, ty - 1) != PLAT {
                             let h = art::hash(tx as i64, ty as i64 * 7 + 3);
