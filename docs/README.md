@@ -40,6 +40,11 @@ tools/capturas.sh shots/todo                 # todas las escenas con semilla fij
 tools/capturas.sh shots/n nivel1 nivel2      # solo algunas escenas
 ```
 
+Con `QZ_SHOT`, la salida de depuración incluye `[debug] rendimiento: fps_medio=… peor_cuadro=…ms` (tiempo real entre cuadros; medir con `QZ_SPEED=1`).
+
+```
+```
+
 Escenas: `title`, `refugio`, `diario`, `xolotl`, `jefe6`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
 
 `QZ_GOD=1` (solo depuración) mantiene la vida llena para probar el recorrido completo del descenso.

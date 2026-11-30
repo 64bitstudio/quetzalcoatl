@@ -437,16 +437,6 @@ impl Game {
         }
     }
 
-    /// Aguas oscuras: la luz solo alcanza alrededor de Quetzalcóatl (coordenadas de pantalla).
-    pub(crate) fn draw_darkness(&self) {
-        if !draws_darkness(self.run.depth) || self.scene != crate::flow::Scene::Partida {
-            return;
-        }
-        let c = self.player.center() - self.cam;
-        let (w, h) = (VW * 2.0, VH * 2.0);
-        draw_texture_ex(&self.scenery.darkness, c.x - w / 2.0, c.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-    }
-
     /// Teyollocualoyan: el enemigo más cercano se come tu corazón y se cura.
     pub(crate) fn steal_heart(&mut self, from: Vec2, dmg: i32) {
         if !heart_steal(self.run.depth) {

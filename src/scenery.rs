@@ -49,8 +49,6 @@ pub struct Scenery {
     pub deco_chance: Vec<u32>,
     /// Agua: [río, aguas oscuras].
     pub water: Vec<Spr>,
-    /// Oscuridad de "Aguas oscuras" (hueco de luz centrado).
-    pub darkness: Texture2D,
     pub top: Vec<Vec<Spr>>,
     pub fill: Vec<Vec<Spr>>,
     pub plat: Vec<Spr>,
@@ -957,7 +955,6 @@ impl Scenery {
         Scenery {
             deco_chance,
             water: [0, 7].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
-            darkness: crate::biomes::darkness(VW as i32, VH as i32, 70.0).to_texture(),
             top,
             fill: fills,
             plat,
