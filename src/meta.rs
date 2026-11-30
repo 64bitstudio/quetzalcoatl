@@ -57,6 +57,8 @@ pub struct SaveData {
     /// Clave: fecha `AAAA-MM-DD`.
     pub diario: BTreeMap<String, RecordDiario>,
     pub opciones: Opciones,
+    /// Arma sagrada, cabeza y capa elegidas en Tamoanchan (índices de set).
+    pub equipo: [u8; 3],
 }
 
 impl Default for SaveData {
@@ -71,6 +73,7 @@ impl Default for SaveData {
             estadisticas: Estadisticas::default(),
             diario: BTreeMap::new(),
             opciones: Opciones::default(),
+            equipo: [0, 0, 0],
         }
     }
 }
@@ -172,6 +175,7 @@ mod tests {
         d.estadisticas = Estadisticas { partidas: 12, muertes: 11, victorias: 1, mejor_combo: 64, bajas_totales: 870, zona_max: 9 };
         d.diario.insert("2026-11-29".into(), RecordDiario { nivel_alcanzado: 6, tiempo_s: 1310, combo_max: 41, oficial: true });
         d.opciones.silencio = true;
+        d.equipo = [3, 1, 2];
         d
     }
 

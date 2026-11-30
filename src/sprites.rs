@@ -42,6 +42,7 @@ pub fn pal() -> Pal {
     }
 }
 
+#[derive(Clone)]
 struct HeadPal {
     hood: Ramp,
     plume: Ramp,
@@ -678,9 +679,15 @@ pub const PH_C: i32 = 64;
 pub const P_AX: f32 = 40.0;
 pub const P_AY: f32 = 60.0;
 
-pub fn player_canvas(eq: &Equip, p: &P) -> Canvas {
+pub fn player_canvas(eq: &Equip, p: &P, plume_god: Option<crate::boons::God>) -> Canvas {
     let pl = pal();
-    let hp = head_pal(eq.head);
+    let mut hp = head_pal(eq.head);
+    if let Some(g) = plume_god {
+        // el penacho toma el color del dios dominante de la build
+        let gc = g.color();
+        hp.plume = Ramp::of(gc);
+        hp.tip = Ramp::of(if g == crate::boons::God::Xiuhtecuhtli { 0xfff4a0 } else { 0xffffff });
+    }
     let suit = suit_ramp(eq.cape);
     let mut cv = Canvas::new(PW_C, PH_C);
     let hip = vec2(P_AX, P_AY - 21.0 + p.bob);
@@ -866,9 +873,9 @@ pub struct PlayerSet {
     pub hurt: Spr,
 }
 
-fn make_set(eq: &Equip) -> PlayerSet {
+fn make_set(eq: &Equip, plume: Option<crate::boons::God>) -> PlayerSet {
     let w = eq.weapon;
-    let s = |p: P| Spr::new(&player_canvas(eq, &p), P_AX, P_AY);
+    let s = |p: P| Spr::new(&player_canvas(eq, &p, plume), P_AX, P_AY);
     PlayerSet {
         idle: (0..4).map(|i| s(pose_idle(w, i))).collect(),
         run: (0..6).map(|i| s(pose_run(w, i))).collect(),
@@ -888,18 +895,18 @@ fn make_set(eq: &Equip) -> PlayerSet {
 
 #[derive(Default)]
 pub struct PlayerCache {
-    map: HashMap<(u8, u8, u8), PlayerSet>,
+    map: HashMap<(u8, u8, u8, u8), PlayerSet>,
 }
 
 impl PlayerCache {
-    fn key(eq: &Equip) -> (u8, u8, u8) {
-        (eq.head as u8, eq.cape as u8, eq.weapon as u8)
+    fn key(eq: &Equip, plume: Option<crate::boons::God>) -> (u8, u8, u8, u8) {
+        (eq.head as u8, eq.cape as u8, eq.weapon as u8, plume.map(|g| g as u8 + 1).unwrap_or(0))
     }
-    pub fn ensure(&mut self, eq: &Equip) {
-        self.map.entry(Self::key(eq)).or_insert_with(|| make_set(eq));
+    pub fn ensure(&mut self, eq: &Equip, plume: Option<crate::boons::God>) {
+        self.map.entry(Self::key(eq, plume)).or_insert_with(|| make_set(eq, plume));
     }
-    pub fn get(&self, eq: &Equip) -> Option<&PlayerSet> {
-        self.map.get(&Self::key(eq))
+    pub fn get(&self, eq: &Equip, plume: Option<crate::boons::God>) -> Option<&PlayerSet> {
+        self.map.get(&Self::key(eq, plume))
     }
 }
 
@@ -1452,37 +1459,6 @@ pub struct BossSet {
 
 // ---------------------------------------------------------------- objetos e íconos
 
-fn chest_canvas(open: bool) -> Canvas {
-    let pl = pal();
-    let mut cv = Canvas::new(40, 34);
-    let body = Canvas::new(40, 34);
-    let mut b = body;
-    b.rect(6, 16, 28, 14, pl.wood.m());
-    b.bevel(&pl.wood);
-    for x in [6, 32] {
-        b.rect(x, 16, 2, 14, pl.gold.m());
-    }
-    b.rect(6, 22, 28, 2, pl.gold.s());
-    b.ellipse_shaded(20.0, 23.0, 3.2, 3.2, &pl.gold);
-    b.set(20, 23, pl.red.m());
-    cv.blit(&b, 0, 0, false);
-    let mut lid = Canvas::new(40, 34);
-    if open {
-        lid.poly(&[vec2(7.0, 16.0), vec2(10.0, 4.0), vec2(30.0, 4.0), vec2(33.0, 16.0), vec2(30.0, 12.0), vec2(10.0, 12.0)], pl.wood.m());
-        lid.bevel(&pl.wood);
-        cv.rect(8, 15, 24, 2, hex(0xfff4a0));
-    } else {
-        lid.poly(&[vec2(5.0, 17.0), vec2(6.0, 11.0), vec2(12.0, 8.0), vec2(28.0, 8.0), vec2(34.0, 11.0), vec2(35.0, 17.0)], pl.wood.m());
-        lid.bevel(&pl.wood);
-        for x in [9, 30] {
-            lid.rect(x, 9, 2, 8, pl.gold.m());
-        }
-    }
-    cv.blit(&lid, 0, 0, true);
-    cv.outline();
-    cv
-}
-
 fn altar_canvas() -> Canvas {
     let stone = Ramp::of(0x9a9080);
     let mut cv = Canvas::new(40, 40);
@@ -1574,84 +1550,6 @@ fn heart(full: bool) -> Canvas {
     if full {
         cv.set(4, 3, WHITE);
         cv.set(3, 4, r.l());
-    }
-    cv.outline();
-    cv
-}
-
-fn skill_icon(b: usize, t: usize) -> Canvas {
-    let pl = pal();
-    let mut cv = Canvas::new(22, 22);
-    let c = vec2(11.0, 11.0);
-    let wind = Ramp::of(0xbfe4ff);
-    let fire = Ramp::hex4(0xa02008, 0xff6a10, 0xffb020, 0xfff4a0);
-    match (b, t) {
-        (0, 0) => {
-            feather(&mut cv, vec2(5.0, 19.0), -1.1, 15.0, 0.0, 2.0, &wind, &Ramp::of(0x3a80c8), 0.25);
-            feather(&mut cv, vec2(11.0, 19.0), -1.2, 15.0, 0.0, 2.0, &wind, &Ramp::of(0x3a80c8), 0.25);
-        }
-        (0, 1) => {
-            for (k, y) in [6.0, 11.0, 16.0].iter().enumerate() {
-                cv.capsule(vec2(3.0 + k as f32 * 2.0, *y), vec2(19.0, *y), 1.2, &wind);
-            }
-        }
-        (0, 2) => {
-            cv.taper(vec2(6.0, 17.0), vec2(15.0, 17.0), 2.5, 2.0, &pl.sandal);
-            cv.capsule(vec2(8.0, 16.0), vec2(8.0, 8.0), 1.8, &pl.skin);
-            feather(&mut cv, vec2(9.0, 12.0), -2.6, 9.0, 0.0, 1.6, &wind, &wind, 0.0);
-        }
-        (0, _) => {
-            for i in 0..30 {
-                let a = i as f32 * 0.42;
-                let r = 1.0 + i as f32 * 0.3;
-                cv.ellipse_shaded(c.x + a.cos() * r, c.y + a.sin() * r * 0.8, 1.2, 1.2, &wind);
-            }
-        }
-        (1, 0) => {
-            cv.taper(vec2(4.0, 18.0), vec2(16.0, 6.0), 2.4, 1.2, &pl.obsidian);
-            cv.taper(vec2(14.0, 9.0), vec2(18.0, 2.0), 2.0, 0.4, &fire);
-        }
-        (1, 1) => {
-            for i in 0..12 {
-                let x = 3.0 + i as f32 * 1.4;
-                cv.ellipse_shaded(x, 11.0 + (i as f32 * 0.9).sin() * 4.0, 1.8, 1.8, &fire);
-            }
-        }
-        (1, 2) => {
-            for i in 0..8 {
-                let a = i as f32 * TAU / 8.0;
-                cv.taper(c, c + vec2(a.cos(), a.sin()) * 9.0, 2.2, 0.4, &fire);
-            }
-            cv.ellipse_shaded(c.x, c.y, 3.0, 3.0, &fire);
-        }
-        (1, _) => {
-            for (x, y) in [(5.0, 6.0), (11.0, 3.0), (16.0, 8.0)] {
-                cv.taper(vec2(x, y), vec2(x + 2.0, y + 10.0), 0.4, 2.4, &fire);
-            }
-        }
-        (2, 0) => {
-            cv.ellipse_shaded(7.5, 8.0, 4.5, 4.5, &pl.jade);
-            cv.ellipse_shaded(14.5, 8.0, 4.5, 4.5, &pl.jade);
-            cv.poly(&[vec2(3.0, 9.5), vec2(19.0, 9.5), vec2(11.0, 19.0)], pl.jade.s());
-        }
-        (2, 1) => {
-            cv.ellipse_shaded(11.0, 14.0, 5.0, 5.0, &pl.red);
-            cv.poly(&[vec2(6.5, 12.0), vec2(15.5, 12.0), vec2(11.0, 3.0)], pl.red.m());
-            cv.set(9, 12, WHITE);
-        }
-        (2, 2) => {
-            cv.ellipse_shaded(c.x, c.y, 8.5, 8.5, &pl.jade);
-            cv.ellipse(c.x, c.y, 5.0, 5.0, pl.gold.m());
-            cv.ellipse(c.x, c.y, 2.5, 2.5, pl.jade.l());
-        }
-        _ => {
-            for i in 0..8 {
-                let a = PI + i as f32 * PI / 7.0;
-                cv.taper(vec2(11.0, 15.0), vec2(11.0, 15.0) + vec2(a.cos(), a.sin()) * 9.0, 1.3, 0.3, &pl.gold);
-            }
-            cv.ellipse_shaded(11.0, 15.0, 4.5, 4.5, &pl.gold);
-            cv.rect(2, 16, 18, 4, pl.jade.s());
-        }
     }
     cv.outline();
     cv
@@ -1897,13 +1795,10 @@ pub struct Bank {
     pub bat: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
-    pub chest: Spr,
-    pub chest_open: Spr,
     pub altar: Spr,
     pub feather: Spr,
     pub cacao: Spr,
     pub icons: Vec<Spr>,
-    pub skill_icons: Vec<Spr>,
     pub heart_full: Spr,
     pub heart_empty: Spr,
     pub wind: Spr,
@@ -1939,14 +1834,8 @@ impl Bank {
                 icons.push(Spr::new(&item_icon(slot, set), 16.0, 16.0));
             }
         }
-        let mut skill_icons = Vec::new();
-        for b in 0..3 {
-            for t in 0..4 {
-                skill_icons.push(Spr::new(&skill_icon(b, t), 11.0, 11.0));
-            }
-        }
         let mut player = PlayerCache::default();
-        player.ensure(&Equip::default());
+        player.ensure(&Equip::default(), None);
         Bank {
             player,
             skeleton: (0..4).map(|i| Spr::new(&skeleton_canvas(i, 0, 0), 20.0, 42.0)).collect(),
@@ -1980,13 +1869,10 @@ impl Bank {
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,
-            chest: Spr::new(&chest_canvas(false), 20.0, 30.0),
-            chest_open: Spr::new(&chest_canvas(true), 20.0, 30.0),
             altar: Spr::new(&altar_canvas(), 20.0, 38.0),
             feather: Spr::new(&feather_pick(), 9.0, 15.0),
             cacao: Spr::new(&cacao_pick(), 9.0, 12.0),
             icons,
-            skill_icons,
             heart_full: Spr::new(&heart(true), 0.0, 0.0),
             heart_empty: Spr::new(&heart(false), 0.0, 0.0),
             wind: Spr::new(&wind_blade(), 10.0, 12.0),

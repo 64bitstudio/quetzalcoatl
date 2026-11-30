@@ -12,7 +12,6 @@ use crate::items::*;
 use crate::level::{self, SpawnKind, PLAT, TS};
 use crate::boons::{Build, God};
 use crate::rooms::{self, Reward};
-use crate::skills::SkillTree;
 
 /// Estado propio de una partida: su semilla y el RNG reproducible (mapa, recompensas, botín).
 pub struct RunState {
@@ -34,6 +33,8 @@ pub struct RunState {
     pub maize: i32,
     /// Esquiva perfecta pendiente de duplicar la próxima bendición (Códice del Espejo).
     pub mirror: bool,
+    /// La partida es el prólogo (tutorial).
+    pub prologue: bool,
 }
 
 impl RunState {
@@ -51,6 +52,7 @@ impl RunState {
             room_hurt: false,
             maize: 0,
             mirror: false,
+            prologue: false,
         }
     }
 }
@@ -75,8 +77,8 @@ pub struct RunSummary {
     pub time: f32,
     pub kills: u32,
     pub best_combo: u32,
-    pub level: i32,
-    pub skills: usize,
+    pub boons: usize,
+    pub codices: usize,
     pub seed: u64,
 }
 
@@ -104,19 +106,47 @@ impl Game {
             time: self.play_time,
             kills: self.kills,
             best_combo: self.best_combo.max(self.combo),
-            level: self.player.lvl,
-            skills: self.skills.total(),
+            boons: self.build.owned.len(),
+            codices: self.codices.owned.len(),
             seed: self.run.seed,
         }
     }
 
     pub(crate) fn reset_world(&mut self) {
-        self.level = level::build();
+        self.reset_world_with(level::build());
+    }
+
+    /// Juega el prólogo (tutorial) una vez antes del primer descenso.
+    pub(crate) fn start_prologue(&mut self) {
+        self.reset_world_with(level::build_prologue());
+        self.run = RunState::new(fresh_seed());
+        self.run.prologue = true;
+        self.run.cleared = true;
+        self.state = State::Playing;
+        let x = level::PROLOGUE_EXIT_X as f32 * TS + TS / 2.0;
+        self.doors = vec![crate::descent::Door { pos: vec2(x, 9.0 * TS), reward: None, exit: crate::rooms::Exit::Refugio, open: true }];
+        self.notice("Prólogo: P para saltarlo", hex(0xaaaaaa));
+    }
+
+    /// El prólogo ya no se vuelve a pedir.
+    pub(crate) fn finish_prologue(&mut self) {
+        self.run.prologue = false;
+        if self.save.desbloqueos.insert("prologo".to_string()) {
+            self.persist();
+        }
+    }
+
+    /// Arma y atavíos guardados en Tamoanchan.
+    pub(crate) fn saved_equip(&self) -> Equip {
+        let set = |i: u8| SETS[(i as usize).min(3)];
+        Equip { weapon: set(self.save.equipo[0]), head: set(self.save.equipo[1]), cape: set(self.save.equipo[2]) }
+    }
+
+    pub(crate) fn reset_world_with(&mut self, level: crate::level::Level) {
+        self.level = level;
         let start = self.level.start;
         self.player = Player::new(start);
-        self.equip = Equip::default();
-        self.inv = Inventory::default();
-        self.skills = SkillTree::default();
+        self.equip = self.saved_equip();
         self.build = Build::default();
         self.codices = crate::codex::Codices::default();
         self.choice = None;
@@ -124,7 +154,6 @@ impl Game {
         self.projs.clear();
         self.parts.clear();
         self.pickups.clear();
-        self.chests.clear();
         self.altars.clear();
         self.texts.clear();
         self.notices.clear();
@@ -139,7 +168,6 @@ impl Game {
         self.kills = 0;
         self.deaths = 0;
         self.play_time = 0.0;
-        self.feathers = 0;
         self.hint_t = 14.0;
         self.combo = 0;
         self.combo_t = 0.0;
@@ -151,6 +179,7 @@ impl Game {
         self.amb_enemies.clear();
         self.amb_backup.clear();
         self.doors.clear();
+        self.signs.clear();
         self.spawn_level_objects();
         if let Some(a) = self.altars.first_mut() {
             a.lit = true;
@@ -172,9 +201,9 @@ impl Game {
                         self.enemies.push(e);
                     }
                 }
-                SpawnKind::Chest(slot, set) => self.chests.push(Chest { pos: vec2(s.x, s.y), opened: false, slot, set }),
                 SpawnKind::Altar => self.altars.push(Altar { pos: vec2(s.x, s.y), lit: false }),
                 SpawnKind::Feather => self.pickups.push(Pickup { kind: PickK::Feather, pos: vec2(s.x, s.y - 8.0), base_y: s.y - 8.0, vy: 0.0, t: 1.0, taken: false }),
+                SpawnKind::Sign(i) => self.signs.push((vec2(s.x, s.y), i)),
                 SpawnKind::Cacao => self.pickups.push(Pickup { kind: PickK::Cacao, pos: vec2(s.x, s.y - 6.0), base_y: s.y - 6.0, vy: 0.0, t: 1.0, taken: false }),
             }
         }
@@ -222,20 +251,6 @@ impl Game {
 
     pub(crate) fn update_objects(&mut self, dt: f32, st: &Stats) {
         let prect = self.player.rect();
-        // cofres
-        let mut opened = Vec::new();
-        for ch in self.chests.iter_mut() {
-            let r = Rect::new(ch.pos.x - 7.0, ch.pos.y - 8.0, 14.0, 8.0);
-            if !ch.opened && r.overlaps(&prect) {
-                ch.opened = true;
-                opened.push((ch.pos, ch.slot, ch.set));
-            }
-        }
-        for (pos, slot, set) in opened {
-            self.pickups.push(Pickup { kind: PickK::Item(slot, set), pos: pos - vec2(0.0, 10.0), base_y: pos.y - 18.0, vy: -140.0, t: 0.0, taken: false });
-            self.burst(pos - vec2(0.0, 6.0), 18, hex(0xf2c14e), 60.0, 0.6, 60.0);
-            self.audio.play(Sfx::Pickup);
-        }
         // objetos sueltos
         let mut taken = Vec::new();
         let level = &self.level;
@@ -266,20 +281,14 @@ impl Game {
         self.pickups.retain(|p| !p.taken);
         for (kind, pos) in taken {
             match kind {
-                PickK::Item(slot, set) => {
-                    self.inv.add(slot, set);
-                    self.equip.put(slot, set);
-                    self.notice(format!("¡Obtuviste: {}!", item_name(slot, set)), set.color());
-                    self.notice("Se equipó. Tab: cambiar equipo", hex(0xcccccc));
-                    self.audio.play(Sfx::LevelUp);
-                    self.burst(pos, 30, set.color(), 80.0, 0.8, 0.0);
-                    let ns = self.stats();
-                    self.player.hp = self.player.hp.min(ns.max_hp);
-                }
                 PickK::Feather => {
-                    self.player.points += 1;
-                    self.feathers += 1;
-                    self.notice("Pluma de quetzal: +1 punto de habilidad", hex(0x3fd68a));
+                    if let Some(o) = self.build.upgrade_random(&mut self.run.rng) {
+                        let d = crate::boons::def(o.id);
+                        self.notice(format!("Pluma de quetzal: {} ahora es {}", d.name, o.rarity.name()), hex(o.rarity.color()));
+                    } else {
+                        self.run.bones += 10;
+                        self.notice("Pluma de quetzal: +10 huesos (aún no tienes bendiciones)", hex(0x3fd68a));
+                    }
                     self.audio.play(Sfx::LevelUp);
                     self.burst(pos, 20, hex(0x3fd68a), 60.0, 0.7, 0.0);
                 }

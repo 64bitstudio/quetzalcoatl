@@ -26,7 +26,7 @@ La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`
 | `version` | número | Versión del formato. Hoy `1`. |
 | `huesos` | número | Huesos rescatados acumulados (se gastan en Tamoanchan; ticket 007). |
 | `habitantes` | lista de texto | Habitantes creados en la aldea (ticket 007). |
-| `desbloqueos` | conjunto de texto | Desbloqueos horizontales: armas, aspectos, entradas al pool… (tickets 004–008). |
+| `desbloqueos` | conjunto de texto | Desbloqueos horizontales. `"prologo"` = el prólogo ya se jugó. |
 | `soles_vencidos` | número | Cuántos de los Cinco Soles se han vencido (ticket 011). |
 | `dialogos_vistos` | conjunto de texto | Diálogos ya mostrados (ticket 007). |
 | `estadisticas.partidas` | número | Partidas terminadas. |
@@ -36,6 +36,7 @@ La escritura es atómica: se escribe `save.json.tmp` y se renombra a `save.json`
 | `estadisticas.zona_max` | número | Zona más profunda alcanzada (1 = primera). |
 | `diario` | mapa `AAAA-MM-DD` → récord | Récord del Tonalli del día: `nivel_alcanzado`, `tiempo_s`, `combo_max`, `oficial` (ticket 011). |
 | `opciones.silencio` | sí/no | Si el audio está silenciado (tecla M). |
+| `equipo` | 3 números (0–3) | Arma sagrada, cabeza y capa elegidas en Tamoanchan (0 Quetzal, 1 Ehécatl, 2 Xiuhcóatl, 3 Jade). |
 
 Todos los campos tienen valor por defecto: un guardado al que le falten campos (de una versión anterior del juego) se
 carga igual y los campos nuevos empiezan vacíos.

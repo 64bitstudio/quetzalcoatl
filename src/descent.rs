@@ -6,7 +6,6 @@ use macroquad::prelude::*;
 use crate::art::{hex, VH};
 use crate::audio::Sfx;
 use crate::game::*;
-use crate::items::{SETS, SLOTS};
 use crate::level::TS;
 use crate::rooms::{self, Exit, Reward, RoomKind, LEVELS, LEVEL_NAMES};
 
@@ -49,8 +48,8 @@ impl Game {
         self.enemies.clear();
         self.projs.clear();
         self.pickups.clear();
-        self.chests.clear();
         self.altars.clear();
+        self.signs.clear();
         self.texts.clear();
         self.pending_hurt.clear();
         self.explosions.clear();
@@ -121,19 +120,6 @@ impl Game {
     fn grant_reward(&mut self, rw: Reward, pos: Vec2) {
         let pop = |kind: PickK, dx: f32| Pickup { kind, pos: pos + vec2(dx, 0.0), base_y: pos.y, vy: -150.0, t: 0.0, taken: false };
         match rw {
-            Reward::Equipo => {
-                let missing: Vec<_> = SLOTS
-                    .iter()
-                    .flat_map(|sl| SETS.iter().map(move |se| (*sl, *se)))
-                    .filter(|(sl, se)| !self.inv.has(*sl, *se))
-                    .collect();
-                if missing.is_empty() {
-                    self.pickups.push(pop(PickK::Feather, 0.0));
-                } else {
-                    let (sl, se) = missing[(self.run.rng.next_u32() as usize) % missing.len()];
-                    self.pickups.push(pop(PickK::Item(sl, se), 0.0));
-                }
-            }
             Reward::Pluma => self.pickups.push(pop(PickK::Feather, 0.0)),
             Reward::Curacion => {
                 self.pickups.push(pop(PickK::Cacao, -8.0));
@@ -160,7 +146,7 @@ impl Game {
 
     /// Cruzar una puerta abierta.
     pub(crate) fn update_doors(&mut self) {
-        if !self.run.cleared || self.level.zone.is_none() {
+        if !self.run.cleared || (self.level.zone.is_none() && !self.run.prologue) {
             return;
         }
         let pr = self.player.rect();
@@ -175,6 +161,7 @@ impl Game {
                 let next = self.run.room + 1;
                 self.load_room(self.run.depth, next, reward);
             }
+            Exit::Refugio => self.go(crate::flow::Event::FinPrologo),
             Exit::Nivel => {
                 let depth = (self.run.depth + 1).min(LEVELS);
                 let reward = reward.or(Some(rooms::first_reward(self.run.seed.wrapping_add(depth as u64))));
