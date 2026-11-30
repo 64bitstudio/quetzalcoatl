@@ -12,6 +12,11 @@ impl Game {
         let pc = p.center();
         let mut down = 0;
         let mut press = 0;
+        // salas de descenso: bajar por los huecos hasta la cámara del fondo
+        let descending = self.level.h > 14
+            && self.amb_active.is_none()
+            && !self.run.cleared
+            && self.level.ambushes.first().is_some_and(|a| pc.y / TS < a.y0 as f32);
         let target = self
             .enemies
             .iter()
@@ -22,7 +27,20 @@ impl Game {
                     && ((e.center() - pc).length() < 220.0 || self.amb_active.is_some() || self.boss_active)
             })
             .min_by(|a, b| (a.center() - pc).length().partial_cmp(&(b.center() - pc).length()).unwrap());
-        if let Some(e) = target {
+        if descending {
+            let row = ((p.pos.y + PH + 1.0) / TS).floor() as i32;
+            let col = (pc.x / TS).floor() as i32;
+            let hole = (1..self.level.w as i32 - 1).filter(|x| self.level.get(*x, row) != SOLID).min_by_key(|x| (x - col).abs());
+            if let Some(hx) = hole {
+                let dx = hx as f32 * TS + TS / 2.0 - pc.x;
+                if dx.abs() > 3.0 {
+                    down |= if dx > 0.0 { auto::RIGHT } else { auto::LEFT };
+                } else if self.level.get(hx, row) == PLAT && p.on_ground {
+                    down |= auto::DOWN;
+                    press |= auto::JUMP;
+                }
+            }
+        } else if let Some(e) = target {
             let d = e.center() - pc;
             let threat = self.enemies.iter().any(|o| !o.dead && o.state == 1 && o.timer < 0.12 && (o.center() - pc).length() < 50.0);
             if threat && frame.is_multiple_of(2) {
@@ -73,7 +91,7 @@ impl Game {
         }
         // navegación: saltar paredes y huecos que estén justo adelante
         let dir = if down & auto::RIGHT != 0 { 1 } else if down & auto::LEFT != 0 { -1 } else { 0 };
-        if dir != 0 && p.on_ground {
+        if dir != 0 && p.on_ground && !descending {
             let tx = ((pc.x + dir as f32 * 10.0) / TS).floor() as i32;
             let feet = ((p.pos.y + PH - 1.0) / TS).floor() as i32;
             let wall = self.level.get(tx, feet) == SOLID || self.level.get(tx, feet - 1) == SOLID;

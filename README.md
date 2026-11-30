@@ -52,6 +52,10 @@ Requiere Rust estable (`rustup`). El arte se renderiza a 640×360 (lógica de ju
 Cada partida es un **descenso por los 9 niveles del Mictlán** (5–7 salas por nivel, jefes en 3, 6 y 9). Al despejar una
 sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** con lo rescatado.
 
+Cada nivel tiene su bioma, su forma de sala (pasillos de cueva, arenas cerradas, descensos verticales) y su peligro: el
+río Apanohuaya y su corriente, los cerros que chocan, el cerro de navajas, el viento de obsidiana, los estandartes,
+la lluvia de flechas, los que devoran corazones, las aguas oscuras y el humo sin salida.
+
 - **Arma sagrada** (se elige en Tamoanchan): Macuahuitl (equilibrada), Bastón de Ehécatl (cuchillas de viento),
   Xiuhcóatl (quema), Lanza de Jade (alcance y robo de vida). Cabeza y capa son atavíos cosméticos.
 - **Bendiciones** (dentro de la partida): Ehécatl mejora tu esquiva, Tláloc tu ataque (rayos), Xiuhtecuhtli tu especial
@@ -76,7 +80,8 @@ sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** c
 | `src/xolotl.rs` | Xólotl, el compañero: seguir, traer, morder, orden y revivir |
 | `src/village.rs` / `src/dialogue.rs` / `src/refuge.rs` | Aldea de Tamoanchan, diálogos y su pantalla |
 | `src/boons.rs` / `src/choice.rs` | Bendiciones de los dioses, pactos de Tezcatlipoca y su pantalla de elección |
-| `src/rooms.rs` / `src/descent.rs` | Generador de salas y puertas del descenso; carga de salas y recompensas |
+| `src/rooms.rs` / `src/descent.rs` | Generador de salas (formas, puertas, oleadas, peligros) y carga de salas y recompensas |
+| `src/biomes.rs` / `src/hazards.rs` | Arte de los 9 biomas del Mictlán y sus peligros |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
 | `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
@@ -98,6 +103,6 @@ cargo test                                            # salas, bendiciones, Cód
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `xolotl`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `xolotl`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

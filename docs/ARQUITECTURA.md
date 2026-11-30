@@ -19,9 +19,22 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 ## El descenso (salas y puertas)
 
 - `rooms.rs` (puro, sin gráficos): cada nivel del Mictlán (1–9) tiene 5–7 salas (`level_rooms`); la última es de
-  **paso** (altar + puerta al siguiente nivel) o de **jefe** en los niveles 3, 6 y 9. `build_room` arma la sala con un
-  bloque de inicio, 2–3 bloques de 12×12 hechos a mano y un bloque final con 2–3 puertas. Los bordes de todo bloque son
-  piso plano en la fila 9, así cualquier combinación encaja.
+  **paso** (santuario cerrado con altar + puerta al siguiente nivel) o de **jefe** en los niveles 3, 6 y 9.
+- **Formas de sala (ticket 009)**: cada sala de combate tiene una `Shape` según el tema del nivel (`level_shapes`):
+  - **Pasillo** de cueva: bloques de 12×12 a mano con techo y estalactitas; en los niveles de río (1 y 8) los fosos son agua.
+  - **Arena** cerrada de 22–28 tiles (1–2 pantallas): paredes, techo, escalones y dos pisos de plataformas.
+  - **Descenso** vertical de 20 tiles de ancho y 27–35 de alto: cornisas con huecos que zigzaguean hasta una cámara al
+    fondo. La emboscada solo empieza al llegar ahí (`AmbushDef::y0`).
+- `reachable` (puro) modela el moveset de forma conservadora: caminar, caer, bajar de plataformas y saltar 2 de alto y
+  3 de largo. Al generar, una sala sin camino a sus puertas o a sus enemigos se descarta y se reintenta; las pruebas lo
+  comprueban con 1000 semillas en todos los niveles.
+- **Peligros** (`rooms::hazards` los coloca, `hazards.rs` los anima): corriente del río (1; Xólotl ayuda a cruzar),
+  cerros que chocan (2), navajas de obsidiana (3), ráfagas de viento con navajas (4), estandartes que protegen a los
+  enemigos y se rompen a golpes (5), lluvia de flechas sobre tu posición (6), robo de corazones al recibir daño (7),
+  oscuridad con luz alrededor del jugador (8) y respiraderos de humo (9). Todos avisan antes de dañar, dañan también a
+  los enemigos y se apagan al despejar la sala.
+- **Biomas** (`biomes.rs`): paleta, tiles, plataformas, decoraciones y fondo de cada nivel, generados al arrancar como
+  zonas 4..=12 de `Scenery` (las 0–3 quedan para el prólogo).
 - Todo sale de `room_seed(semilla, nivel, sala)`: la misma semilla da las mismas salas, oleadas y recompensas
   ofrecidas, sin importar qué puertas se elijan.
 - `descent.rs`: `load_room` carga la sala (el jugador conserva vida, equipo y habilidades), la sala de combate usa el
@@ -104,7 +117,9 @@ Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` 
 | `flow.rs` | Escenas y transiciones de alto nivel |
 | `rng.rs` | RNG con semilla (PCG32) |
 | `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
-| `rooms.rs` | Generador de salas, puertas y oleadas por semilla (puro, con pruebas de recorrido) |
+| `rooms.rs` | Generador de salas (formas, puertas, oleadas y peligros) por semilla; puro, con pruebas de alcanzabilidad |
+| `biomes.rs` | Arte de los 9 biomas del Mictlán |
+| `hazards.rs` | Peligros de cada nivel en tiempo de juego |
 | `descent.rs` | Cargar/despejar salas, recompensas y puertas |
 | `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
 | `choice.rs` | Pantalla de elección de bendición o pacto |
