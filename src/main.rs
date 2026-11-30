@@ -4,6 +4,7 @@ mod audio;
 mod canvas;
 mod combat;
 mod debug;
+mod descent;
 mod flow;
 mod font;
 mod game;
@@ -13,6 +14,7 @@ mod meta;
 mod player;
 mod render;
 mod rng;
+mod rooms;
 mod run;
 mod scenery;
 mod skills;
@@ -41,7 +43,7 @@ fn window_conf() -> Conf {
 
 /// Escenas de depuración para capturas automáticas:
 /// `QZ_SCENE=<escena> QZ_SHOT=salida.png cargo run`
-/// Escenas: title, refugio, resumen, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
+/// Escenas: title, refugio, resumen, sala, puertas, jefe3, jefe9, play, build, menu, equip, mictlan, ambush, temple, boss. Con QZ_AUTO=1 pelea un piloto automático.
 fn setup_scene(g: &mut Game, scene: &str) {
     let give_all = |g: &mut Game| {
         for slot in SLOTS {
@@ -59,6 +61,30 @@ fn setup_scene(g: &mut Game, scene: &str) {
     match scene {
         "title" => {}
         "refugio" => g.scene = Scene::Tamoanchan,
+        "sala" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+        }
+        "puertas" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            g.room_cleared();
+            g.amb_done = vec![true; g.amb_done.len()];
+            g.player.pos.x = g.doors[0].pos.x - 40.0;
+            g.cam.x = (g.player.pos.x - 120.0).max(0.0);
+        }
+        "jefe9" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            let last = rooms::level_rooms(g.run.seed, 9).len() - 1;
+            g.load_room(9, last, None);
+        }
+        "jefe3" => {
+            g.scene = Scene::Tamoanchan;
+            g.go(flow::Event::EntrarPortal);
+            let last = rooms::level_rooms(g.run.seed, 3).len() - 1;
+            g.load_room(3, last, None);
+        }
         "resumen" => {
             g.scene = Scene::Partida;
             g.kills = 23;
@@ -146,6 +172,9 @@ async fn main() {
     let mut g = Game::new().await;
 
     let shot = std::env::var("QZ_SHOT").ok();
+    // QZ_SPEED=N: N actualizaciones por cuadro dibujado (pruebas de humo largas más rápidas)
+    let speed: u32 = std::env::var("QZ_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1).max(1);
+    let god = std::env::var("QZ_GOD").is_ok_and(|v| !v.is_empty() && v != "0");
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let mut frames = 0u32;
@@ -154,25 +183,31 @@ async fn main() {
     }
 
     loop {
-        let dt = get_frame_time().min(1.0 / 30.0);
-        if autopilot {
-            if g.scene == Scene::Partida && g.state == State::Playing {
-                g.autopilot(frames);
-            } else {
-                // fuera de la partida, el piloto confirma para recorrer el ciclo completo
-                game::auto::set(0, if frames.is_multiple_of(40) { game::auto::ATK } else { 0 });
+        let dt = if speed > 1 { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
+        for _ in 0..speed {
+            if autopilot {
+                if g.scene == Scene::Partida && g.state == State::Playing {
+                    g.autopilot(frames);
+                } else {
+                    // fuera de la partida, el piloto confirma para recorrer el ciclo completo
+                    game::auto::set(0, if frames.is_multiple_of(40) { game::auto::ATK } else { 0 });
+                }
             }
+            if god {
+                // depuración: vida llena siempre, para probar el recorrido completo del descenso
+                g.player.hp = g.stats().max_hp;
+            }
+            g.update(dt);
+            frames += 1;
         }
-        g.update(dt);
         g.draw();
-        frames += 1;
         if let Some(path) = &shot {
-            if frames == shot_frame {
+            if frames >= shot_frame {
                 get_screen_data().export_png(path);
                 g.persist();
                 eprintln!(
-                    "[debug] frames={} escena={:?} descensos={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
-                    frames, g.scene, g.runs, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
+                    "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} nivel={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={}",
+                    g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.player.lvl, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave
                 );
                 break;
             }

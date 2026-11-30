@@ -7,6 +7,7 @@ use crate::art::{self, hex, px_rect, with_alpha, RH, RW, VH, VW};
 use crate::font;
 use crate::flow::Scene;
 use crate::game::*;
+use crate::rooms::{Exit, Reward};
 use crate::items::*;
 use crate::level::{PLAT, SOLID, SPIKE, TS};
 use crate::scenery;
@@ -82,7 +83,8 @@ impl Game {
         let center = self.cam.x + VW / 2.0;
         let z = self.level.zone_at_tile((center / TS) as i32);
         self.draw_zone_bg(z, 1.0);
-        if z + 1 < 4 {
+        // la transición entre zonas solo existe en el nivel lineal; cada sala tiene una zona fija
+        if z + 1 < 4 && self.level.zone.is_none() {
             let b = self.level.zone_starts[z + 1] as f32 * TS;
             let fade = 200.0;
             if center > b - fade {
@@ -176,6 +178,7 @@ impl Game {
                 }
             }
         }
+        self.draw_doors();
         // altares
         for a in &self.altars {
             if a.lit {
@@ -206,6 +209,10 @@ impl Game {
                     self.bank.feather.draw(x, y, false, 0.5, WHITE, false);
                 }
                 PickK::Cacao => self.bank.cacao.draw(x, y, false, 0.5, WHITE, false),
+                PickK::Bones(_) => {
+                    draw_circle(x, y, 7.0 + (self.time * 4.0).sin(), with_alpha(hex(0xe8e2cc), 0.18));
+                    self.bank.bones.draw(x, y, false, 0.5, WHITE, false);
+                }
             }
         }
         for e in &self.enemies {
@@ -475,6 +482,43 @@ impl Game {
                     self.bank.slash.draw_rot(c.x + p.facing * 8.0, c.y + 4.0, rot, 0.5 * reach.max(0.8), with_alpha(col, 0.8));
                 }
                 _ => self.bank.slash.draw(c.x + p.facing * 2.0, c.y - 1.0, flip, 0.5 * reach.max(0.8), with_alpha(col, 0.75), false),
+            }
+        }
+    }
+
+    /// Puertas de salida con la recompensa visible encima (HU-1).
+    fn draw_doors(&self) {
+        let pr = self.player.rect();
+        for d in &self.doors {
+            let s = if d.open { &self.bank.door_open } else { &self.bank.door };
+            if d.open {
+                draw_circle(d.pos.x, d.pos.y - 12.0, 15.0 + (self.time * 3.0).sin(), with_alpha(hex(0x8a3ab8), 0.12));
+            }
+            s.draw(d.pos.x, d.pos.y, false, 0.5, WHITE, false);
+            let a = if d.open { 1.0 } else { 0.55 };
+            let iy = d.pos.y - 34.0 + (self.time * 2.5 + d.pos.x).sin() * 1.0;
+            let tint = with_alpha(WHITE, a);
+            let label = match (d.reward, d.exit) {
+                (Some(rw), _) => {
+                    match rw {
+                        Reward::Equipo => self.bank.chest.draw(d.pos.x, iy + 6.0, false, 0.35, tint, false),
+                        Reward::Pluma => self.bank.feather.draw(d.pos.x, iy, false, 0.5, tint, false),
+                        Reward::Curacion => self.bank.cacao.draw(d.pos.x, iy, false, 0.5, tint, false),
+                        Reward::Huesos => self.bank.bones.draw(d.pos.x, iy, false, 0.5, tint, false),
+                    }
+                    rw.label().to_string()
+                }
+                (None, Exit::Nivel) => format!("Nivel {}", self.run.depth + 1),
+                (None, Exit::Sala) => String::new(),
+            };
+            if !label.is_empty() {
+                font::draw_centered(&label, d.pos.x, iy - 12.0, 1.0, with_alpha(hex(0xf0dcb0), a));
+            }
+            if d.exit == Exit::Nivel && d.reward.is_some() {
+                font::draw_centered(&format!("Nivel {}", self.run.depth + 1), d.pos.x, d.pos.y + 2.0, 1.0, with_alpha(hex(0xd08aff), a));
+            }
+            if d.open && d.rect().overlaps(&pr) {
+                font::draw_centered("Arriba / E: entrar", d.pos.x, d.pos.y - 50.0, 1.0, WHITE);
             }
         }
     }

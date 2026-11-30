@@ -1657,6 +1657,74 @@ fn skill_icon(b: usize, t: usize) -> Canvas {
     cv
 }
 
+/// Puerta del Mictlán: marco de piedra con dintel de dos cabezas de serpiente. Abierta = vacío con brillo.
+fn door_canvas(open: bool) -> Canvas {
+    let pl = pal();
+    let stone = Ramp::of(0x8a8070);
+    let mut cv = Canvas::new(40, 52);
+    let mut f = Canvas::new(40, 52);
+    f.rect(6, 10, 28, 42, stone.m());
+    f.bevel(&stone);
+    cv.blit(&f, 0, 0, false);
+    // bloques del marco
+    for y in (12..52).step_by(8) {
+        for x in [7, 29] {
+            cv.rect(x, y, 4, 1, stone.d());
+        }
+    }
+    // vano
+    let mut v = Canvas::new(40, 52);
+    v.rect(11, 16, 18, 36, hex(0x0a0610));
+    if open {
+        v.recolor(|_, y, _| {
+            let t = (y as f32 - 16.0) / 36.0;
+            crate::art::mix(hex(0x5a1a7a), hex(0x05030a), t.clamp(0.0, 1.0))
+        });
+    } else {
+        v.recolor(|_, _, _| stone.s());
+        v.bevel(&stone.dim(0.85));
+    }
+    cv.blit(&v, 0, 0, true);
+    if !open {
+        // losa cerrada con glifo solar
+        cv.ellipse(20.0, 32.0, 5.0, 5.0, stone.d());
+        cv.ellipse(20.0, 32.0, 3.0, 3.0, stone.l());
+        cv.ellipse(20.0, 32.0, 1.2, 1.2, stone.d());
+    }
+    // dintel con cabezas de serpiente emplumada
+    let mut l = Canvas::new(40, 52);
+    l.rect(2, 6, 36, 7, stone.m());
+    l.bevel(&stone);
+    for (x, dir) in [(4.0f32, -1.0f32), (36.0, 1.0)] {
+        l.ellipse_shaded(x, 9.5, 4.0, 3.6, &Ramp::of(0x2e9a44));
+        l.set((x + dir * 1.5) as i32, 8, hex(0xffd23f));
+        l.line(vec2(x + dir * 2.0, 11.0), vec2(x + dir * 2.5, 13.0), pl.white.l());
+    }
+    for k in 0..7 {
+        let x = 8.0 + k as f32 * 4.0;
+        feather(&mut l, vec2(x, 6.0), -1.57 + (k as f32 - 3.0) * 0.12, 6.0, 0.0, 1.2, &Ramp::of(0x22c77a), &Ramp::of(0xd8343a), 0.3);
+    }
+    cv.blit(&l, 0, 0, true);
+    cv.outline();
+    cv
+}
+
+fn bones_canvas() -> Canvas {
+    let pl = pal();
+    let mut cv = Canvas::new(20, 16);
+    for (a, b) in [(vec2(4.0, 12.0), vec2(16.0, 4.0)), (vec2(4.0, 4.0), vec2(16.0, 12.0))] {
+        cv.capsule(a, b, 1.3, &pl.bone);
+        for p in [a, b] {
+            let d = (b - a).normalize();
+            let n = vec2(-d.y, d.x);
+            cv.ellipse_shaded(p.x + n.x * 1.2, p.y + n.y * 1.2, 1.6, 1.6, &pl.bone);
+            cv.ellipse_shaded(p.x - n.x * 1.2, p.y - n.y * 1.2, 1.6, 1.6, &pl.bone);
+        }
+    }
+    cv.outline();
+    cv
+}
+
 // ---------------------------------------------------------------- proyectiles y efectos
 
 fn wind_blade() -> Canvas {
@@ -1744,6 +1812,9 @@ pub struct Bank {
     pub jaguar: WarriorSet,
     pub eagle: WarriorSet,
     pub arrow: Spr,
+    pub door: Spr,
+    pub door_open: Spr,
+    pub bones: Spr,
     pub bat: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
@@ -1822,6 +1893,9 @@ impl Bank {
                 hurt: Spr::new(&warrior_canvas(1, &pose_hurt(Set::Jade)), P_AX, P_AY),
             },
             arrow: Spr::new(&arrow(), 9.0, 2.5),
+            door: Spr::new(&door_canvas(false), 20.0, 52.0),
+            door_open: Spr::new(&door_canvas(true), 20.0, 52.0),
+            bones: Spr::new(&bones_canvas(), 10.0, 8.0),
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,

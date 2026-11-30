@@ -5,7 +5,7 @@ use macroquad::prelude::*;
 use crate::art::{hex, px_rect, with_alpha, VH, VW};
 use crate::audio::Sfx;
 use crate::font;
-use crate::game::{confirm_pressed, xp_needed, Game, State, EK, ZONE_NAMES};
+use crate::game::{confirm_pressed, xp_needed, Game, State, EK};
 use crate::items::*;
 use crate::combat::{rank_of, xp_mult, COMBO_TIME};
 use crate::skills::{branch_color, Skill, BRANCHES, SKILLS};
@@ -159,6 +159,12 @@ impl Game {
         bar(5.0, 27.5, 58.0, 2.0, p.frenzy / 100.0, fc);
         let label = if full { "F: ¡FRENESÍ!" } else if p.frenzy_t > 0.0 { "¡FRENESÍ!" } else { "FRENESÍ" };
         font::draw_s(label, 67.0, 26.0, 1.0, fc);
+        if self.run.depth > 0 {
+            let t = format!("NIVEL {} - SALA {}/{}", self.run.depth, self.run.room + 1, self.run.rooms);
+            font::draw_s(&t, VW / 2.0 - font::text_width(&t, 1.0) / 2.0, 4.0, 1.0, hex(0xf0dcb0));
+            let b = format!("HUESOS {}", self.run.bones);
+            font::draw_s(&b, VW / 2.0 - font::text_width(&b, 1.0) / 2.0, 12.0, 1.0, hex(0xe8e2cc));
+        }
         self.draw_combat_hud();
         // equipo actual
         for (i, slot) in SLOTS.iter().enumerate() {
@@ -404,11 +410,12 @@ impl Game {
         };
         font::draw_centered(title, VW / 2.0, 22.0, 3.0, col);
         font::draw_centered(sub, VW / 2.0, 46.0, 1.0, hex(0xf0dcb0));
-        panel(70.0, 58.0, 180.0, 72.0, col);
+        panel(70.0, 56.0, 180.0, 90.0, col);
         let mins = (r.time / 60.0) as i32;
         let secs = (r.time % 60.0) as i32;
         let rows = [
-            ("Llegaste a", ZONE_NAMES[r.zone.min(ZONE_NAMES.len() - 1)].to_string()),
+            ("Llegaste a", r.place.clone()),
+            ("Huesos rescatados", format!("{}", r.bones)),
             ("Tiempo", format!("{mins}:{secs:02}")),
             ("Enemigos derrotados", format!("{}", r.kills)),
             ("Combo máximo", format!("{}", r.best_combo)),
@@ -416,12 +423,12 @@ impl Game {
             ("Semilla", format!("{:016X}", r.seed)),
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
-            let y = 64.0 + i as f32 * 10.0;
+            let y = 62.0 + i as f32 * 10.0;
             font::draw(k, 78.0, y, 1.0, hex(0xaaaaaa));
             font::draw(v, 242.0 - font::text_width(v, 1.0), y, 1.0, WHITE);
         }
         if self.state_t > 1.0 && ((self.time * 2.0) as i32) % 2 == 0 {
-            font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, 150.0, 1.0, WHITE);
+            font::draw_centered("ENTER: VOLVER A TAMOANCHAN", VW / 2.0, 156.0, 1.0, WHITE);
         }
     }
 

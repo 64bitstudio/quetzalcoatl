@@ -10,22 +10,35 @@ use crate::game::*;
 use crate::rng::{mix_seed, Rng};
 use crate::items::*;
 use crate::level::{self, SpawnKind, PLAT, TS};
+use crate::rooms::{self, Reward};
 use crate::skills::SkillTree;
 
 /// Estado propio de una partida: su semilla y el RNG reproducible (mapa, recompensas, botín).
 pub struct RunState {
     pub seed: u64,
     pub rng: Rng,
+    /// Nivel del Mictlán (1–9); 0 = fuera del descenso (nivel lineal de depuración).
+    pub depth: u8,
+    pub room: usize,
+    pub rooms: usize,
+    /// Recompensa que se entregará al despejar la sala actual.
+    pub reward: Option<Reward>,
+    pub cleared: bool,
+    pub bones: u32,
 }
 
 impl RunState {
     pub fn new(seed: u64) -> RunState {
-        RunState { seed, rng: Rng::new(seed) }
+        RunState { seed, rng: Rng::new(seed), depth: 0, room: 0, rooms: 0, reward: None, cleared: false, bones: 0 }
     }
 }
 
 /// Semilla nueva para una partida normal (el Tonalli del día usará una semilla por fecha).
+/// `QZ_SEED=<número>` la fija (depuración: reproducir una partida exacta).
 pub fn fresh_seed() -> u64 {
+    if let Some(s) = std::env::var("QZ_SEED").ok().and_then(|v| v.parse().ok()) {
+        return s;
+    }
     mix_seed(macroquad::miniquad::date::now().to_bits())
 }
 
@@ -33,7 +46,10 @@ pub fn fresh_seed() -> u64 {
 #[derive(Clone, Debug)]
 pub struct RunSummary {
     pub victory: bool,
-    pub zone: usize,
+    /// Nivel del Mictlán alcanzado (0 si fue el nivel lineal de depuración).
+    pub depth: u8,
+    pub place: String,
+    pub bones: u32,
     pub time: f32,
     pub kills: u32,
     pub best_combo: u32,
@@ -49,12 +65,20 @@ impl Game {
         self.run = RunState::new(fresh_seed());
         self.state = State::Playing;
         self.runs += 1;
+        let first = rooms::first_reward(self.run.seed);
+        self.load_room(1, 0, Some(first));
     }
 
     pub(crate) fn make_summary(&self, victory: bool) -> RunSummary {
         RunSummary {
             victory,
-            zone: self.level.zone_at_tile((self.player.center().x / TS) as i32),
+            depth: self.run.depth,
+            place: if self.run.depth > 0 {
+                format!("Nivel {}: {}", self.run.depth, rooms::LEVEL_NAMES[(self.run.depth - 1) as usize])
+            } else {
+                ZONE_NAMES[self.level.zone_at_tile((self.player.center().x / TS) as i32)].to_string()
+            },
+            bones: self.run.bones,
             time: self.play_time,
             kills: self.kills,
             best_combo: self.best_combo.max(self.combo),
@@ -101,6 +125,16 @@ impl Game {
         self.amb_active = None;
         self.amb_enemies.clear();
         self.amb_backup.clear();
+        self.doors.clear();
+        self.spawn_level_objects();
+        if let Some(a) = self.altars.first_mut() {
+            a.lit = true;
+        }
+        self.cam = vec2(0.0, self.level.height_px() - VH);
+    }
+
+    /// Crea enemigos, jefe, cofres, altares y objetos a partir de los puntos de aparición del mapa.
+    pub(crate) fn spawn_level_objects(&mut self) {
         let spawns = self.level.spawns.clone();
         for s in spawns {
             match s.kind {
@@ -119,10 +153,6 @@ impl Game {
                 SpawnKind::Cacao => self.pickups.push(Pickup { kind: PickK::Cacao, pos: vec2(s.x, s.y - 6.0), base_y: s.y - 6.0, vy: 0.0, t: 1.0, taken: false }),
             }
         }
-        if let Some(a) = self.altars.first_mut() {
-            a.lit = true;
-        }
-        self.cam = vec2(0.0, self.level.height_px() - VH);
     }
 
     pub(crate) fn update_play(&mut self, dt: f32) {
@@ -152,12 +182,13 @@ impl Game {
         self.apply_hurt(&st);
         self.update_combo(dt);
         self.update_ambush(dt);
+        self.update_doors();
         self.update_fx(dt);
         self.update_camera(dt);
         self.check_zone();
         if self.victory_t > 0.0 {
             self.victory_t -= dt;
-            if self.victory_t <= 0.0 {
+            if self.victory_t <= 0.0 && !self.boss_room_done() {
                 self.go(Event::Vencio);
             }
         }
@@ -225,6 +256,12 @@ impl Game {
                     self.notice("Pluma de quetzal: +1 punto de habilidad", hex(0x3fd68a));
                     self.audio.play(Sfx::LevelUp);
                     self.burst(pos, 20, hex(0x3fd68a), 60.0, 0.7, 0.0);
+                }
+                PickK::Bones(n) => {
+                    self.run.bones += n;
+                    self.ftext(pos - vec2(0.0, 8.0), format!("+{n} huesos"), hex(0xe8e2cc));
+                    self.audio.play(Sfx::Pickup);
+                    self.burst(pos, 16, hex(0xe8e2cc), 50.0, 0.6, 0.0);
                 }
                 PickK::Cacao => {
                     self.player.hp = (self.player.hp + 2).min(st.max_hp);
@@ -335,6 +372,9 @@ impl Game {
     }
 
     pub(crate) fn check_zone(&mut self) {
+        if self.level.zone.is_some() {
+            return; // en las salas del descenso el aviso es por nivel (load_room)
+        }
         let z = self.level.zone_at_tile((self.player.center().x / TS) as i32);
         if z != self.last_zone {
             self.last_zone = z;

@@ -1,0 +1,171 @@
+//! El descenso por salas (ticket 003): cargar una sala del generador, despejarla, entregar la recompensa
+//! elegida en la puerta anterior y cruzar a la siguiente sala o nivel.
+
+use macroquad::prelude::*;
+
+use crate::art::{hex, VH};
+use crate::audio::Sfx;
+use crate::game::*;
+use crate::items::{SETS, SLOTS};
+use crate::level::TS;
+use crate::rooms::{self, Exit, Reward, RoomKind, LEVELS, LEVEL_NAMES};
+
+/// Puerta de salida de una sala. Su recompensa se ve antes de cruzarla y se entrega al despejar la sala a la que lleva.
+pub struct Door {
+    pub pos: Vec2,
+    pub reward: Option<Reward>,
+    pub exit: Exit,
+    pub open: bool,
+}
+
+impl Door {
+    pub fn rect(&self) -> Rect {
+        Rect::new(self.pos.x - 8.0, self.pos.y - 24.0, 16.0, 24.0)
+    }
+}
+
+pub(crate) fn enter_pressed() -> bool {
+    is_key_pressed(KeyCode::E)
+        || is_key_pressed(KeyCode::Up)
+        || is_key_pressed(KeyCode::W)
+        || is_key_pressed(KeyCode::Enter)
+        || auto::pressed(auto::ENTER)
+}
+
+impl Game {
+    /// Carga la sala `idx` del nivel `depth`. El jugador conserva vida, energía, equipo y habilidades.
+    pub(crate) fn load_room(&mut self, depth: u8, idx: usize, reward: Option<Reward>) {
+        let idx = idx.min(rooms::level_rooms(self.run.seed, depth).len() - 1);
+        let plan = rooms::build_room(self.run.seed, depth, idx);
+        let new_level = depth != self.run.depth;
+        self.run.depth = depth;
+        self.run.room = idx;
+        self.run.rooms = rooms::level_rooms(self.run.seed, depth).len();
+        self.run.reward = reward;
+        self.run.cleared = false;
+        self.level = plan.level;
+        self.enemies.clear();
+        self.projs.clear();
+        self.pickups.clear();
+        self.chests.clear();
+        self.altars.clear();
+        self.texts.clear();
+        self.pending_hurt.clear();
+        self.explosions.clear();
+        self.boss_idx = None;
+        self.boss_active = false;
+        self.boss_dead = false;
+        self.victory_t = 0.0;
+        self.amb_done = vec![false; self.level.ambushes.len()];
+        self.amb_active = None;
+        self.amb_enemies.clear();
+        self.amb_backup.clear();
+        self.spawn_level_objects();
+        self.doors = plan.doors.iter().map(|d| Door { pos: vec2(d.x, d.y), reward: d.reward, exit: d.exit, open: false }).collect();
+        let start = self.level.start;
+        let p = &mut self.player;
+        p.pos = start;
+        p.vel = Vec2::ZERO;
+        p.safe = start;
+        p.facing = 1.0;
+        p.invuln = p.invuln.max(0.8);
+        p.attack_t = 0.0;
+        p.mv = Move::None;
+        p.tornado_t = 0.0;
+        p.dash_t = 0.0;
+        self.checkpoint = start;
+        self.cam = vec2(0.0, self.level.height_px() - VH);
+        if new_level {
+            self.notice(format!("Nivel {depth}: {}", LEVEL_NAMES[(depth - 1) as usize]), hex(0xf0dcb0));
+        } else {
+            self.notice(format!("Sala {}/{}", idx + 1, self.run.rooms), hex(0xcccccc));
+        }
+        if plan.kind == RoomKind::Paso {
+            self.room_cleared();
+        }
+    }
+
+    /// La sala quedó libre: se entrega la recompensa y se abren las puertas.
+    pub(crate) fn room_cleared(&mut self) {
+        if self.run.cleared {
+            return;
+        }
+        self.run.cleared = true;
+        for d in self.doors.iter_mut() {
+            d.open = true;
+        }
+        if let Some(rw) = self.run.reward.take() {
+            // la recompensa aparece al centro de la sala, sobre el piso
+            let x = (self.level.w as f32 / 2.0).floor() * TS + TS / 2.0;
+            let pos = vec2(x, 8.0 * TS);
+            self.grant_reward(rw, pos);
+        }
+        if !self.doors.is_empty() {
+            self.notice("¡Sala despejada! Elige una puerta (Arriba o E)", hex(0xffd23f));
+        }
+    }
+
+    fn grant_reward(&mut self, rw: Reward, pos: Vec2) {
+        let pop = |kind: PickK, dx: f32| Pickup { kind, pos: pos + vec2(dx, 0.0), base_y: pos.y, vy: -150.0, t: 0.0, taken: false };
+        match rw {
+            Reward::Equipo => {
+                let missing: Vec<_> = SLOTS
+                    .iter()
+                    .flat_map(|sl| SETS.iter().map(move |se| (*sl, *se)))
+                    .filter(|(sl, se)| !self.inv.has(*sl, *se))
+                    .collect();
+                if missing.is_empty() {
+                    self.pickups.push(pop(PickK::Feather, 0.0));
+                } else {
+                    let (sl, se) = missing[(self.run.rng.next_u32() as usize) % missing.len()];
+                    self.pickups.push(pop(PickK::Item(sl, se), 0.0));
+                }
+            }
+            Reward::Pluma => self.pickups.push(pop(PickK::Feather, 0.0)),
+            Reward::Curacion => {
+                self.pickups.push(pop(PickK::Cacao, -8.0));
+                self.pickups.push(pop(PickK::Cacao, 8.0));
+            }
+            Reward::Huesos => {
+                let n = 8 + self.run.depth as u32 * 4;
+                self.pickups.push(pop(PickK::Bones(n), 0.0));
+            }
+        }
+        self.burst(pos, 24, hex(0xffd23f), 70.0, 0.7, 0.0);
+    }
+
+    /// Cruzar una puerta abierta.
+    pub(crate) fn update_doors(&mut self) {
+        if !self.run.cleared || self.level.zone.is_none() {
+            return;
+        }
+        let pr = self.player.rect();
+        let Some(i) = self.doors.iter().position(|d| d.open && d.rect().overlaps(&pr)) else { return };
+        if !enter_pressed() {
+            return;
+        }
+        let (exit, reward) = (self.doors[i].exit, self.doors[i].reward);
+        self.audio.play(Sfx::Altar);
+        match exit {
+            Exit::Sala => {
+                let next = self.run.room + 1;
+                self.load_room(self.run.depth, next, reward);
+            }
+            Exit::Nivel => {
+                let depth = (self.run.depth + 1).min(LEVELS);
+                let reward = reward.or(Some(rooms::first_reward(self.run.seed.wrapping_add(depth as u64))));
+                self.load_room(depth, 0, reward);
+            }
+        }
+    }
+
+    /// El jefe cayó: en el nivel 9 se gana la partida; antes, se abre el paso al siguiente nivel.
+    pub(crate) fn boss_room_done(&mut self) -> bool {
+        if self.level.zone.is_some() && self.run.depth < LEVELS {
+            self.room_cleared();
+            true
+        } else {
+            false
+        }
+    }
+}

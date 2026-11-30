@@ -23,6 +23,7 @@ Requiere Rust estable (`rustup`). El arte se renderiza a 640×360 (lógica de ju
 | Mover | ← → / A D |
 | Saltar (mantener = más alto) | Espacio / ↑ / W |
 | Bajar de una plataforma | ↓ + Saltar |
+| Entrar por una puerta (sala despejada) | ↑ / W / E |
 | Atacar (cadena de 3 golpes; el 3.º rompe escudos) | Z / J |
 | Lanzador (manda al aire) | ↓ + Atacar en el suelo |
 | Malabares aéreos (hasta 3 golpes que te mantienen en el aire) | Atacar en el aire |
@@ -72,6 +73,7 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 | `src/main.rs` | Ventana, bucle principal y escenas de depuración |
 | `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
 | `src/meta.rs` | Guardado persistente en JSON versionado |
+| `src/rooms.rs` / `src/descent.rs` | Generador de salas y puertas del descenso; carga de salas y recompensas |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
 | `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
 | `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
@@ -93,6 +95,6 @@ cargo test                                            # reglas del nivel, stats 
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `resumen`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `resumen`, `sala`, `puertas`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).
