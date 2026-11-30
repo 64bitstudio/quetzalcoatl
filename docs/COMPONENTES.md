@@ -21,3 +21,13 @@
 | Resumen | `ui.rs::draw_resumen` | Al morir o ganar: burla de Mictlantecuhtli, lugar alcanzado, huesos rescatados/conservados, tiempo, bajas, combo, bendiciones/Códices, semilla |
 
 Con el pivote a roguelite se agregan Tamoanchan, elección de puertas/bendiciones y resumen de partida (ver definición).
+
+## Marcos y HUD (ticket 025)
+
+| Elemento | Dónde | Qué hace |
+|---|---|---|
+| Marco ornamental | `codice.rs::ornate_frame` | Marco de códice con greca escalonada continua (`greca_band`) y cráneos (`skull`) en las esquinas. Lo usan las tarjetas de bendición, pacto y puerta (del color del dios), el cuadro de historia del título, el resumen, el menú de build y el panel de Tamoanchan. |
+| Marco del título | `ui.rs::draw_title` | Banda roja, filete ocre, greca turquesa al pie y cráneos en las 4 esquinas de la pantalla. |
+| Placa del HUD | `ui.rs::HUD_PLATE` | Placa casi opaca detrás de la vida, el tonalli, los huesos y el frenesí, y del letrero de nivel. La prueba `hud_text_reads_over_the_brightest_and_darkest_biome` exige contraste ≥ 4.5 (WCAG AA) sobre fondo blanco, negro y naranja. |
+| Avisos | `ui.rs::draw_hud` | Llevan placa propia y se ocultan detrás de la elección de bendición o puerta. |
+| Barra del jefe | `ui.rs::draw_hud` | Centrada en la vista de 384 y con cráneos a los lados. |

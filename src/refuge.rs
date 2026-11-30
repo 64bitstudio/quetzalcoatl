@@ -324,7 +324,7 @@ impl Game {
         self.draw_village();
         // panel derecho
         let (px, py, pw, ph) = (VW - 164.0, 6.0, 154.0, 152.0);
-        crate::codice::frame(px, py, pw, ph, hex(crate::codice::OCRE));
+        crate::codice::ornate_frame(px, py, pw, ph, hex(crate::codice::OCRE));
         let ctx = self.dialogue_ctx();
         let seen = |id: &str| self.save.dialogos_vistos.contains(id);
         match self.refuge.mode {

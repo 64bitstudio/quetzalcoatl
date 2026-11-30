@@ -3,7 +3,7 @@
 
 use macroquad::prelude::*;
 
-use crate::art::{hex, px_rect, with_alpha, VH, VW};
+use crate::art::{hex, with_alpha, VH, VW};
 use crate::audio::Sfx;
 use crate::boons::{self, def, describe, God, Owned};
 use crate::font;
@@ -117,16 +117,17 @@ impl Game {
             let y = 42.0;
             let sel = ch.sel == i;
             let rc = hex(o.rarity.color());
-            draw_rectangle(x, y, cw, 110.0, if sel { Color::new(0.12, 0.07, 0.16, 0.96) } else { Color::new(0.06, 0.03, 0.09, 0.92) });
+            // tarjeta con marco ornamental del color del dios (ticket 025); la elegida late en blanco
             let border = if sel && ((self.time * 6.0) as i32) % 2 == 0 { WHITE } else { hex(d.god.color()) };
-            for (bx, by, bw, bh) in [(x, y, cw, 0.5), (x, y + 109.5, cw, 0.5), (x, y, 0.5, 110.0), (x + cw - 0.5, y, 0.5, 110.0)] {
-                px_rect(bx, by, bw, bh, border);
+            crate::codice::ornate_frame(x, y, cw, 110.0, border);
+            if sel {
+                draw_rectangle(x + 2.0, y + 2.0, cw - 4.0, 106.0, Color::new(1.0, 1.0, 1.0, 0.05));
             }
             self.bank.god_icons[d.god as usize].draw(x + cw / 2.0, y + 14.0, false, 0.5, WHITE, false);
             if let Some(p) = d.partner {
                 self.bank.god_icons[p as usize].draw(x + cw / 2.0 + 14.0, y + 14.0, false, 0.4, WHITE, false);
             }
-            let mut ly = y + 28.0;
+            let mut ly = y + 30.0;
             for l in font::wrap(d.name, 22) {
                 font::draw_centered(&l, x + cw / 2.0, ly, 1.0, WHITE);
                 ly += 7.0;
