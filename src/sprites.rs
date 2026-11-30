@@ -1725,6 +1725,63 @@ fn bones_canvas() -> Canvas {
     cv
 }
 
+/// Ícono de cada dios: Ehécatl espiral de viento, Tláloc rayo y anteojeras, Xiuhtecuhtli llama,
+/// Coatlicue serpiente enroscada, Tezcatlipoca espejo humeante.
+fn god_icon(i: usize) -> Canvas {
+    let pl = pal();
+    let mut cv = Canvas::new(28, 28);
+    let c = vec2(14.0, 14.0);
+    match i {
+        0 => {
+            let wind = Ramp::of(0xbfe4ff);
+            for k in 0..34 {
+                let a = k as f32 * 0.42;
+                let r = 1.0 + k as f32 * 0.33;
+                cv.ellipse_shaded(c.x + a.cos() * r, c.y + a.sin() * r * 0.85, 1.4, 1.4, &wind);
+            }
+        }
+        1 => {
+            let blue = Ramp::of(0x4a9cff);
+            for ex in [8.0, 20.0] {
+                cv.ellipse_shaded(ex, 9.0, 5.0, 5.0, &blue);
+                cv.ellipse(ex, 9.0, 2.6, 2.6, hex(0x0a1a3a));
+            }
+            cv.poly(&[vec2(15.0, 12.0), vec2(9.0, 20.0), vec2(14.0, 20.0), vec2(11.0, 27.0), vec2(20.0, 17.0), vec2(15.0, 17.0), vec2(18.0, 12.0)], hex(0xfff2a0));
+        }
+        2 => {
+            let fire = Ramp::hex4(0xa02008, 0xff6a10, 0xffb020, 0xfff4a0);
+            for (x, h) in [(9.0, 14.0), (14.0, 20.0), (19.0, 13.0)] {
+                cv.taper(vec2(x, 25.0), vec2(x + 1.0, 25.0 - h), 4.5, 0.6, &fire);
+            }
+            cv.ellipse_shaded(14.0, 22.0, 6.0, 4.0, &fire);
+        }
+        3 => {
+            let snake = Ramp::of(0x7ac05a);
+            let mut prev = vec2(5.0, 23.0);
+            for k in 1..=24 {
+                let t = k as f32 / 24.0;
+                let a = t * 9.0;
+                let r = 9.0 * (1.0 - t * 0.7);
+                let p = c + vec2(a.cos() * r, a.sin() * r * 0.8 + 2.0);
+                cv.capsule(prev, p, 1.9, &snake);
+                prev = p;
+            }
+            cv.ellipse_shaded(prev.x, prev.y, 2.6, 2.2, &snake);
+            cv.set(prev.x as i32, prev.y as i32 - 1, hex(0xffd23f));
+        }
+        _ => {
+            cv.ellipse_shaded(14.0, 16.0, 9.0, 9.0, &Ramp::of(0x5a5a70));
+            cv.ellipse_shaded(14.0, 16.0, 7.0, 7.0, &pl.obsidian);
+            for k in 0..4 {
+                let p = vec2(10.0 + k as f32 * 2.5, 6.0 - k as f32 * 1.2);
+                cv.ellipse(p.x, p.y, 2.5, 1.8, Color::new(0.75, 0.75, 0.82, 0.8));
+            }
+        }
+    }
+    cv.outline();
+    cv
+}
+
 // ---------------------------------------------------------------- proyectiles y efectos
 
 fn wind_blade() -> Canvas {
@@ -1815,6 +1872,7 @@ pub struct Bank {
     pub door: Spr,
     pub door_open: Spr,
     pub bones: Spr,
+    pub god_icons: Vec<Spr>,
     pub bat: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
@@ -1896,6 +1954,7 @@ impl Bank {
             door: Spr::new(&door_canvas(false), 20.0, 52.0),
             door_open: Spr::new(&door_canvas(true), 20.0, 52.0),
             bones: Spr::new(&bones_canvas(), 10.0, 8.0),
+            god_icons: (0..5).map(|i| Spr::new(&god_icon(i), 14.0, 14.0)).collect(),
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,

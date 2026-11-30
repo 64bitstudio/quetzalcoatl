@@ -3,6 +3,7 @@
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 
+use crate::boons::{Build, God, StatMods};
 use crate::meta;
 use crate::flow::{transition, Event, Scene};
 use crate::run::{fresh_seed, RunState, RunSummary};
@@ -152,6 +153,8 @@ pub enum State {
     Playing,
     Menu,
     Dead,
+    /// Eligiendo una bendición o pacto (el juego se pausa).
+    Choice,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -201,6 +204,8 @@ pub struct Enemy {
     pub on_ground: bool,
     pub tornado_tick: f32,
     pub summoned: bool,
+    /// Mojado por Diluvio: los rayos le hacen más daño.
+    pub wet: f32,
     pub atk_box: Option<Rect>,
     pub atk_hit: bool,
     pub shield_hp: i32,
@@ -249,6 +254,7 @@ impl Enemy {
             on_ground: false,
             tornado_tick: 0.0,
             summoned: false,
+            wet: 0.0,
             atk_box: None,
             atk_hit: false,
             shield_hp: if kind == EK::Shield { 5 } else { 0 },
@@ -327,6 +333,8 @@ pub enum PickK {
     Feather,
     Cacao,
     Bones(u32),
+    Boon(God),
+    Pact,
 }
 
 pub struct Pickup {
@@ -404,6 +412,8 @@ pub struct Player {
     pub dash_id: u32,
     pub counter_t: f32,
     pub crit_next: bool,
+    /// Multiplicador del contraataque tras una esquiva perfecta (2, o 3 con Esquiva divina).
+    pub counter_mult: i32,
     pub frenzy: f32,
     pub frenzy_t: f32,
 }
@@ -451,6 +461,7 @@ impl Player {
             dash_id: 0,
             counter_t: 0.0,
             crit_next: false,
+            counter_mult: 2,
             frenzy: 0.0,
             frenzy_t: 0.0,
         }
@@ -489,9 +500,10 @@ pub struct Stats {
     pub dash_gust: bool,
     pub lifesteal: f32,
     pub hp_regen: bool,
+    pub crit: f32,
 }
 
-pub fn compute_stats(eq: &Equip, sk: &SkillTree) -> Stats {
+pub fn compute_stats(eq: &Equip, sk: &SkillTree, m: &StatMods) -> Stats {
     let mut s = Stats {
         max_hp: 5,
         dmg: 0,
@@ -512,6 +524,7 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree) -> Stats {
         dash_gust: false,
         lifesteal: 0.0,
         hp_regen: false,
+        crit: 0.0,
     };
     match eq.head {
         Set::Viento => s.speed += 0.15,
@@ -582,12 +595,25 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree) -> Stats {
         s.shield = true;
         s.shield_cd = 4.0;
     }
-    s.melee_dmg += s.dmg;
-    s.fire_dmg += s.dmg;
+    // bendiciones de la partida
+    s.max_hp = (s.max_hp + m.max_hp_add).max(1);
+    s.speed += m.speed_add;
+    s.dash_cd *= m.dash_cd_mult;
+    s.air_jumps += m.air_jumps;
+    s.burn_mult += m.burn_mult_add;
+    s.crit = m.crit;
+    s.melee_burn |= m.melee_burn;
+    s.shield |= m.shield;
+    s.melee_dmg += s.dmg + m.melee_flat;
+    s.fire_dmg += s.dmg + m.fire_flat;
+    s.melee_dmg = (s.melee_dmg as f32 * m.dmg_mult).round() as i32;
+    s.fire_dmg = (s.fire_dmg as f32 * m.dmg_mult).round() as i32;
     s
 }
 
 pub struct Game {
+    pub build: Build,
+    pub choice: Option<crate::choice::Choice>,
     pub doors: Vec<crate::descent::Door>,
     pub save: meta::SaveData,
     pub save_path: std::path::PathBuf,
@@ -695,6 +721,8 @@ impl Game {
             save_path,
             save_msg,
             doors: Vec::new(),
+            build: Build::default(),
+            choice: None,
             state: State::Playing,
             scene: Scene::Titulo,
             run: RunState::new(fresh_seed()),
@@ -761,7 +789,21 @@ impl Game {
     }
 
     pub fn stats(&self) -> Stats {
-        compute_stats(&self.equip, &self.skills)
+        compute_stats(&self.equip, &self.skills, &self.build.stat_mods(self.run.depth))
+    }
+
+    /// Habilidad disponible: por el árbol (se retira en el ticket 006) o por una bendición.
+    pub fn power(&self, s: Skill) -> bool {
+        self.skills.has(s) || self.build.grants(s)
+    }
+
+    /// Cura respetando las maldiciones (Noche sin luna). Devuelve si curó.
+    pub fn heal(&mut self, n: i32, max_hp: i32) -> bool {
+        if n <= 0 || self.player.hp >= max_hp || !self.build.can_heal(self.run.depth) {
+            return false;
+        }
+        self.player.hp = (self.player.hp + n).min(max_hp);
+        true
     }
 
     pub fn notice(&mut self, text: impl Into<String>, color: Color) {
@@ -896,6 +938,7 @@ impl Game {
                 }
             }
             State::Menu => self.update_menu(),
+            State::Choice => self.update_choice(dt),
             State::Dead => {
                 self.update_fx(dt);
                 if self.state_t > 2.2 {

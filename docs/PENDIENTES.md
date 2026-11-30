@@ -4,9 +4,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 ## Decisiones abiertas de la definición
 
-- **P7 — Plataforma y control:** ¿Steam/itch en PC? ¿gamepad en v1? (necesaria antes del ticket 012).
-- **P8 — Narrativa:** ¿la escribo yo en español con términos en náhuatl, o hay guion/tono de referencia? (antes del ticket 007).
-- **P9 — Tutorial:** ¿el nivel lineal actual se vuelve prólogo jugable, o tutorial corto en Tamoanchan? (antes del ticket 006).
+- ~~P7, P8, P9~~ resueltas el 2026-11-29 (teclado en v1; narrativa borrador de Claude; prólogo jugable corto).
+- **Revisar la narrativa** escrita para Tamoanchan (ticket 007) — es borrador.
 - **P4 — Revisión cultural:** no hay revisor externo de nombres/representación; sigue como riesgo.
 
 ## Infra y proceso
@@ -18,7 +17,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 ## Alcance diferido (planeado en otros tickets)
 
-- **Recompensas de las puertas:** hoy solo equipo, pluma, cacao y huesos; bendiciones/Códices/tianguis/pactos llegan en 004–005.
+- **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices en 005; el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
+- **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
 - **Jefes 6 y 9:** las salas de jefe de los niveles 6 y 9 usan a Tezcatlipoca hasta el ticket 010 (Itzpapálotl, Mictlantecuhtli).
 - **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).
 - **Nivel lineal anterior:** ya no se juega en el descenso; queda para escenas de depuración hasta decidir P9 (ticket 006).

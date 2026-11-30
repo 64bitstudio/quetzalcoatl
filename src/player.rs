@@ -11,6 +11,7 @@ use crate::level::{PLAT, SOLID, SPIKE, TS};
 
 impl Game {
     pub(crate) fn update_player(&mut self, dt: f32, st: &Stats) {
+        let can_heal = self.build.can_heal(self.run.depth);
         let p = &mut self.player;
         p.invuln -= dt;
         p.attack_t -= dt;
@@ -24,7 +25,7 @@ impl Game {
             p.shield_t -= dt;
         }
         p.energy = (p.energy + st.regen * dt).min(100.0);
-        if st.hp_regen && p.hp < st.max_hp {
+        if st.hp_regen && can_heal && p.hp < st.max_hp {
             p.regen_t += dt;
             if p.regen_t >= 8.0 {
                 p.regen_t = 0.0;

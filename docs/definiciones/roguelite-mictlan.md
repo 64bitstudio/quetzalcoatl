@@ -343,10 +343,9 @@ classDiagram
 - **P6 — Duración:** partida completa de 20–30 min.
 - **P10 — Jefe del nivel 6:** Itzpapálotl.
 
-**Siguen abiertas** (no bloquean los primeros tickets; se resuelven antes del ticket que las usa):
-- **P7 — Plataforma y control:** ¿Steam/itch en PC? ¿gamepad en v1? (antes del ticket de pase de UI).
-- **P8 — Narrativa:** ¿la escribo yo en español con términos en náhuatl o hay guion/tono de referencia? (antes del ticket de Tamoanchan).
-- **P9 — Tutorial:** ¿prólogo jugable con el nivel actual o tutorial corto en Tamoanchan? (antes del ticket de migración).
+- **P7 — Plataforma y control** (2026-11-29): PC (Steam/itch), **solo teclado en v1**; gamepad después.
+- **P8 — Narrativa** (2026-11-29): la escribe Claude en español con términos en náhuatl; queda como **borrador para revisión del PO**.
+- **P9 — Tutorial** (2026-11-29): el nivel lineal se recorta a un **prólogo jugable corto** (selva + templo), que se juega una vez antes del primer descenso y se puede saltar.
 
 ## Riesgos y preguntas abiertas
 

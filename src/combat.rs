@@ -10,6 +10,7 @@ use crate::audio::Sfx;
 use crate::game::*;
 use crate::items::Set;
 use crate::level::{PLAT, SOLID, TS};
+use crate::boons::HitKind;
 use crate::skills::Skill;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,7 +41,6 @@ impl Hit {
 }
 
 pub const COMBO_TIME: f32 = 2.6;
-pub const FRENZY_TIME: f32 = 8.0;
 
 /// (golpes necesarios, nombre, color)
 pub const RANKS: [(u32, &str, u32); 5] =
@@ -113,6 +113,7 @@ impl Game {
             p.attack_t = 0.12;
             p.attack_dur = 0.12;
             let feet = vec2(center.x, pos.y + PH);
+            let os = self.build.on_slam();
             self.shake = self.shake.max(5.0);
             self.hitstop = 0.06;
             self.audio.play(Sfx::Explode);
@@ -122,11 +123,11 @@ impl Game {
                 .enemies
                 .iter()
                 .enumerate()
-                .filter(|(_, e)| !e.dead && e.spawn_t <= 0.0 && (e.kind != EK::Boss || self.boss_active) && (e.center() - feet).length() < 38.0)
+                .filter(|(_, e)| !e.dead && e.spawn_t <= 0.0 && (e.kind != EK::Boss || self.boss_active) && (e.center() - feet).length() < 38.0 * os.radius_mult)
                 .map(|(i, e)| (i, (e.center().x - feet.x).signum()))
                 .collect();
             for (i, dir) in targets {
-                let hit = Hit { breaker: true, burn: st.melee_burn, ..Hit::new(st.melee_dmg + 1, dir, Knock::Launch) };
+                let hit = Hit { breaker: true, burn: st.melee_burn || os.burn, ..Hit::new(st.melee_dmg + 1 + os.extra_dmg, dir, Knock::Launch) };
                 self.damage_enemy(i, hit, st);
             }
             for d in [-1.0, 1.0] {
@@ -136,7 +137,7 @@ impl Game {
 
         // esquiva (base para todos; con Ráfaga corta a quien atraviesas)
         if dash_pressed() && self.player.dash_cd <= 0.0 && self.player.dash_t <= 0.0 && (self.player.on_ground || self.player.air_dash) {
-            let rafaga = self.skills.has(Skill::Rafaga);
+            let rafaga = self.power(Skill::Rafaga);
             let p = &mut self.player;
             if !p.on_ground {
                 p.air_dash = false;
@@ -154,8 +155,22 @@ impl Game {
             p.mv = Move::None;
             let f = p.facing;
             self.audio.play(Sfx::Dash);
-            if st.dash_gust {
-                self.projs.push(Proj::new(PK::Wind, center, vec2(f * 260.0, 0.0), 8.0, 3 + st.dmg, 0.5, true, true, false));
+            let od = self.build.on_dodge(false);
+            if st.dash_gust || od.gust.is_some() {
+                let dmg = od.gust.unwrap_or(0).max(3) + st.dmg;
+                self.projs.push(Proj::new(PK::Wind, center, vec2(f * 260.0, 0.0), 8.0, dmg, 0.5, true, true, false));
+            }
+            if let Some(dmg) = od.storm {
+                let near: Vec<usize> = self
+                    .enemies
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| self.active_enemy(e) && (e.center() - center).length() < 60.0)
+                    .map(|(i, _)| i)
+                    .collect();
+                for i in near {
+                    self.lightning(i, dmg, 1.0, false, st);
+                }
             }
         }
 
@@ -235,7 +250,7 @@ impl Game {
 
         // Serpiente de fuego
         if shoot_pressed() {
-            if !self.skills.has(Skill::SerpienteFuego) {
+            if !self.power(Skill::SerpienteFuego) {
                 if self.texts.iter().all(|t| t.text != "Requiere Serpiente de fuego") {
                     self.ftext(center - vec2(0.0, 16.0), "Requiere Serpiente de fuego", hex(0xaaaaaa));
                 }
@@ -246,17 +261,22 @@ impl Game {
                 self.player.attack_dur = 0.15;
                 self.player.mv = Move::G1;
                 self.projs.push(Proj::new(PK::Fire, vec2(center.x + facing * 8.0, pos.y + 10.0), vec2(facing * 220.0, 0.0), 5.0, st.fire_dmg, 1.2, true, false, true));
+                if self.build.double_serpent() {
+                    let mut twin = Proj::new(PK::Fire, vec2(center.x + facing * 8.0, pos.y + 14.0), vec2(facing * 220.0, 0.0), 5.0, st.fire_dmg, 1.2, true, false, true);
+                    twin.t = std::f32::consts::PI / 14.0;
+                    self.projs.push(twin);
+                }
                 self.audio.play(Sfx::Shoot);
             }
         }
         // Torbellino
-        if ult_pressed() && self.skills.has(Skill::Torbellino) && self.player.tornado_t <= 0.0 && self.player.energy >= 50.0 {
+        if ult_pressed() && self.power(Skill::Torbellino) && self.player.tornado_t <= 0.0 && self.player.energy >= 50.0 {
             self.player.energy -= 50.0;
             self.player.tornado_t = 3.0;
             self.audio.play(Sfx::Dash);
         }
         // Fuego Nuevo
-        if ult2_pressed() && self.skills.has(Skill::NuevoFuego) && self.player.ult_cd <= 0.0 && self.player.energy >= 60.0 {
+        if ult2_pressed() && self.power(Skill::NuevoFuego) && self.player.ult_cd <= 0.0 && self.player.energy >= 60.0 {
             self.player.energy -= 60.0;
             self.player.ult_cd = 1.0;
             for i in 0..16 {
@@ -274,7 +294,7 @@ impl Game {
 
         // Frenesí
         if frenzy_pressed() && self.player.frenzy >= 100.0 && self.player.frenzy_t <= 0.0 {
-            self.player.frenzy_t = FRENZY_TIME;
+            self.player.frenzy_t = self.build.frenzy_time();
             self.hitstop = 0.2;
             self.shake = 6.0;
             self.audio.play(Sfx::Roar);
@@ -283,8 +303,13 @@ impl Game {
             self.burst(center, 30, hex(0x3fd68a), 90.0, 0.8, -30.0);
         }
         if self.player.frenzy_t > 0.0 {
+            let before = self.player.frenzy_t;
             self.player.frenzy_t -= dt;
-            self.player.frenzy = (self.player.frenzy_t / FRENZY_TIME * 100.0).max(0.0);
+            self.player.frenzy = (self.player.frenzy_t / self.build.frenzy_time() * 100.0).max(0.0);
+            // Humo negro: el frenesí cura 1 vida cada 2 s
+            if self.build.frenzy_heals() && (before / 2.0).floor() != (self.player.frenzy_t / 2.0).floor() {
+                self.heal(1, st.max_hp);
+            }
             if gen_range(0, 2) == 0 {
                 let a = gen_range(0.0, std::f32::consts::TAU);
                 let c = [hex(0xffd23f), hex(0x3fd68a), hex(0xd8343a)][gen_range(0, 3)];
@@ -323,6 +348,7 @@ impl Game {
             e.cd -= dt;
             e.stun -= dt;
             e.timer -= dt;
+            e.wet -= dt;
             let face = if d.x >= 0.0 { 1.0 } else { -1.0 };
 
             // aturdido / en el aire por un golpe: sin IA, solo física
@@ -749,7 +775,7 @@ impl Game {
                 _ => (Rect::new(p.pos.x - 6.0, p.pos.y + 8.0, PW + 12.0, 16.0), Hit { knock: Knock::Spike, ..base }),
             };
             if p.crit_next {
-                hit.dmg *= 2;
+                hit.dmg *= p.counter_mult;
                 hit.crit = true;
             }
             let swing = p.swing;
@@ -761,15 +787,69 @@ impl Game {
                 }
             }
             let any = !targets.is_empty();
+            let finisher = mv == Move::G3 || (mv == Move::Air && self.player.air_hits >= 3);
+            let kind = if finisher { HitKind::Finisher } else { HitKind::Normal };
+            let mut lifts = Vec::new();
             for i in targets {
                 self.enemies[i].last_swing = swing;
                 let c = self.enemies[i].center();
-                self.burst(c, if hit.crit { 16 } else { 7 }, if hit.crit { hex(0xffd23f) } else { hex(0xfff2b0) }, 60.0, 0.25, 0.0);
-                self.damage_enemy(i, hit, st);
-                if gen_range(0.0, 1.0) < st.lifesteal && self.player.hp < st.max_hp {
-                    self.player.hp += 1;
+                let mut h = hit;
+                if !h.crit && gen_range(0.0, 1.0) < st.crit {
+                    h.dmg *= 2;
+                    h.crit = true;
+                }
+                self.burst(c, if h.crit { 16 } else { 7 }, if h.crit { hex(0xffd23f) } else { hex(0xfff2b0) }, 60.0, 0.25, 0.0);
+                self.damage_enemy(i, h, st);
+                if gen_range(0.0, 1.0) < st.lifesteal && self.heal(1, st.max_hp) {
                     let pc = self.player.center();
                     self.ftext(pc - vec2(0.0, 14.0), "+1", hex(0x3ec9a0));
+                }
+                // bendiciones al golpear
+                let oh = self.build.on_hit(kind, gen_range(0.0, 1.0));
+                if oh.wet {
+                    self.enemies[i].wet = 3.0;
+                }
+                if let Some(d) = oh.lightning {
+                    self.lightning(i, d, oh.wet_bonus, oh.burning_bolts, st);
+                }
+                if let Some((d, n)) = oh.chain {
+                    let mut near: Vec<(usize, f32)> = self
+                        .enemies
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, e)| *j != i && self.active_enemy(e) && (e.center() - c).length() < 80.0)
+                        .map(|(j, e)| (j, (e.center() - c).length()))
+                        .collect();
+                    near.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+                    for (j, _) in near.into_iter().take(n) {
+                        let to = self.enemies[j].center();
+                        self.bolt_line(c, to);
+                        self.lightning(j, d, oh.wet_bonus, oh.burning_bolts, st);
+                    }
+                }
+                if mv == Move::Launch {
+                    let ol = self.build.on_launch();
+                    if let Some(d) = ol.snakes {
+                        self.burst(c, 10, hex(0x7ac05a), 50.0, 0.4, 0.0);
+                        self.damage_enemy(i, Hit::new(d, facing, Knock::Juggle), st);
+                    }
+                    if let Some(a) = ol.area {
+                        lifts.push((c, a));
+                    }
+                }
+            }
+            for (c, a) in lifts {
+                let more: Vec<usize> = self
+                    .enemies
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| self.active_enemy(e) && e.last_swing != swing && (e.center() - c).length() < a)
+                    .map(|(j, _)| j)
+                    .collect();
+                for j in more {
+                    self.enemies[j].last_swing = swing;
+                    let dir = (self.enemies[j].center().x - c.x).signum();
+                    self.damage_enemy(j, Hit { breaker: true, ..Hit::new(1, dir, Knock::Launch) }, st);
                 }
             }
             if any {
@@ -785,7 +865,7 @@ impl Game {
             }
         }
         // Ráfaga cortante
-        if self.player.dash_t > 0.0 && self.skills.has(Skill::Rafaga) {
+        if self.player.dash_t > 0.0 && self.power(Skill::Rafaga) {
             let r = self.player.rect();
             let r = Rect::new(r.x - 4.0, r.y, r.w + 8.0, r.h);
             let id = self.player.dash_id;
@@ -797,7 +877,8 @@ impl Game {
             }
             for i in targets {
                 self.enemies[i].last_dash = id;
-                self.damage_enemy(i, Hit::new(2 + st.dmg, facing, Knock::Light), st);
+                let cut = self.build.on_dodge(false).cut.unwrap_or(2);
+                self.damage_enemy(i, Hit::new(cut + st.dmg, facing, Knock::Light), st);
             }
         }
         // Torbellino: mantiene a los enemigos girando en el aire
@@ -897,11 +978,14 @@ impl Game {
                 self.perfect_cd = 1.2;
                 self.slowmo = 0.45;
                 self.player.counter_t = 0.9;
+                let od = self.build.on_dodge(true);
+                self.player.counter_mult = od.counter_mult;
+                self.player.energy = (self.player.energy + od.energy).min(100.0);
                 let c = self.player.center();
                 self.ftext(c - vec2(0.0, 18.0), "¡Esquiva perfecta!", hex(0x9ad8ff));
                 self.burst(c, 20, hex(0xdff4ff), 70.0, 0.5, 0.0);
                 self.audio.play(Sfx::Shield);
-                self.player.frenzy = (self.player.frenzy + 8.0).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 8.0 * self.build.frenzy_gain()).min(100.0);
             }
         }
         self.perfect_cd -= dt;
@@ -1012,7 +1096,7 @@ impl Game {
             self.combo_pop = 0.15;
             if self.player.frenzy_t <= 0.0 {
                 let before = self.player.frenzy;
-                self.player.frenzy = (self.player.frenzy + 3.0).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 3.0 * self.build.frenzy_gain()).min(100.0);
                 if before < 100.0 && self.player.frenzy >= 100.0 && self.frenzy_ready_note <= 0.0 {
                     self.frenzy_ready_note = 6.0;
                     self.notice("¡Frenesí listo! Presiona F", hex(0xffd23f));
@@ -1024,8 +1108,7 @@ impl Game {
                     self.audio.play(Sfx::Pickup);
                 }
             }
-            if self.combo.is_multiple_of(20) && self.player.hp < st.max_hp {
-                self.player.hp += 1;
+            if self.combo.is_multiple_of(20) && self.heal(1, st.max_hp) {
                 let pc = self.player.center();
                 self.ftext(pc - vec2(0.0, 16.0), "+1 racha", hex(0xff7a8a));
             }
@@ -1052,20 +1135,24 @@ impl Game {
             let gained = (xp as f32 * xp_mult(self.combo)).round() as i32;
             self.gain_xp(gained);
             if self.player.frenzy_t <= 0.0 {
-                self.player.frenzy = (self.player.frenzy + 8.0).min(100.0);
+                self.player.frenzy = (self.player.frenzy + 8.0 * self.build.frenzy_gain()).min(100.0);
             }
-            if self.skills.has(Skill::SangrePreciosa) {
+            if self.power(Skill::SangrePreciosa) {
                 self.player.energy = (self.player.energy + 10.0).min(100.0);
-                if gen_range(0.0, 1.0) < 0.35 && self.player.hp < st.max_hp {
-                    self.player.hp += 1;
+                if gen_range(0.0, 1.0) < 0.35 && self.heal(1, st.max_hp) {
                     let pc = self.player.center();
                     self.ftext(pc - vec2(0.0, 14.0), "+1", hex(0xd8343a));
                 }
             }
-            if frenzy && gen_range(0, 3) == 0 && self.player.hp < st.max_hp {
-                self.player.hp += 1;
+            let ok = self.build.on_kill(gen_range(0.0, 1.0));
+            if self.heal(ok.heal, st.max_hp) {
+                let pc = self.player.center();
+                self.ftext(pc - vec2(0.0, 14.0), "+1", hex(0x4a9cff));
             }
-            if was_burning && self.skills.has(Skill::Combustion) {
+            if frenzy && gen_range(0, 3) == 0 {
+                self.heal(1, st.max_hp);
+            }
+            if was_burning && self.power(Skill::Combustion) {
                 self.explosions.push((center, 4 + st.dmg));
             }
             if self.run.rng.chance(0.10) {
@@ -1120,6 +1207,8 @@ impl Game {
             if self.state != State::Playing {
                 break;
             }
+            let oh = self.build.on_hurt(dmg, self.run.depth);
+            let dmg = oh.dmg;
             let p = &mut self.player;
             if p.invuln > 0.0 || p.dash_t > 0.0 {
                 continue;
@@ -1152,9 +1241,13 @@ impl Game {
             if self.combo >= 5 {
                 self.ftext(c - vec2(0.0, 24.0), "Combo a la mitad", hex(0xff8a8a));
             }
-            self.combo /= 2;
+            if oh.lose_whole_combo {
+                self.combo = 0;
+            } else {
+                self.combo /= 2;
+            }
             if dead {
-                if self.skills.has(Skill::Renacer) && !self.player.revive_used {
+                if self.power(Skill::Renacer) && !self.player.revive_used {
                     self.player.revive_used = true;
                     self.player.hp = (st.max_hp / 2).max(1);
                     self.player.invuln = 2.0;
@@ -1308,7 +1401,7 @@ impl Game {
         }
         self.audio.play(Sfx::LevelUp);
         self.gain_xp(15);
-        self.player.frenzy = (self.player.frenzy + 40.0).min(100.0);
+        self.player.frenzy = (self.player.frenzy + 40.0 * self.build.frenzy_gain()).min(100.0);
         let c = self.player.center();
         for dx in [-10.0, 10.0] {
             self.pickups.push(Pickup { kind: PickK::Cacao, pos: c + vec2(dx, -10.0), base_y: c.y, vy: -150.0, t: 0.0, taken: false });
@@ -1321,5 +1414,32 @@ impl Game {
             let a = &self.level.ambushes[k];
             (a.x0 as f32 * TS, (a.x1 + 1) as f32 * TS)
         })
+    }
+
+    /// Línea de rayo visual entre dos puntos.
+    pub(crate) fn bolt_line(&mut self, a: Vec2, b: Vec2) {
+        let n = ((b - a).length() / 4.0).max(2.0) as i32;
+        for k in 0..=n {
+            let p = a.lerp(b, k as f32 / n as f32) + vec2(gen_range(-2.0, 2.0), gen_range(-2.0, 2.0));
+            self.parts.push(Part { pos: p, vel: Vec2::ZERO, life: 0.18, max: 0.18, color: if k % 2 == 0 { hex(0xeaf6ff) } else { hex(0x6ab0ff) }, size: 1.0, grav: 0.0 });
+        }
+    }
+
+    /// Rayo de Tláloc sobre un enemigo (cae del cielo). Más daño si está mojado.
+    pub(crate) fn lightning(&mut self, i: usize, dmg: i32, wet_bonus: f32, burn: bool, st: &Stats) {
+        if self.enemies[i].dead {
+            return;
+        }
+        let c = self.enemies[i].center();
+        let d = if self.enemies[i].wet > 0.0 { (dmg as f32 * wet_bonus).round() as i32 } else { dmg };
+        let mut prev = c - vec2(gen_range(-8.0, 8.0), 70.0);
+        for k in 1..=7 {
+            let q = vec2(c.x + gen_range(-5.0, 5.0), c.y - 70.0 + k as f32 * 10.0);
+            self.bolt_line(prev, q);
+            prev = q;
+        }
+        self.burst(c, 10, hex(0xbfe4ff), 70.0, 0.25, 0.0);
+        self.shake = self.shake.max(2.0);
+        self.damage_enemy(i, Hit { burn, ..Hit::new(d, 0.0, Knock::Light) }, st);
     }
 }
