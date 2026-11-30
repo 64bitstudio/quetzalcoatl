@@ -1,6 +1,6 @@
 # Definición: Rediseño visual — "El guerrero serpiente en el Mictlán"
 
-> Estado: **borrador para VoBo del PO**. Fecha: 2026-11-30.
+> Estado: **aprobado — VoBo del PO 2026-11-30** ("doy vobo dale hasta terminar"). Las preguntas P1–P3 no se contestaron por separado; se toman las opciones de menor riesgo indicadas abajo y quedan en `docs/PENDIENTES.md` para revisarlas al final.
 > Referencia: el moodboard de 6 propuestas que trajo el PO (`Gemini_Generated_Image_4j6spu4j6spu4j6s.jpeg`, se guarda como `docs/definiciones/rediseno-visual-moodboard.jpeg`).
 
 ## Resumen ejecutivo
@@ -215,9 +215,9 @@ Muestra el orden de los tickets. Los biomas, el protagonista y los enemigos pued
 - **R2 — Cultural (P4 sigue abierto).** El guerrero serpiente, el tzompantli y las grecas son representación cultural sensible, y sigue sin haber revisor externo.
 - **R3 — Rendimiento.** Más capas, más luces y más partículas. Se mide con el piloto automático: debe sostener 60 fps en la Mac del PO.
 - **R4 — Ticket 013 abierto.** El rediseño no cambia la física, así que la medición de duración que hará el PO sigue valiendo. Se recomienda cerrar el 013 primero o en paralelo.
-- **P1 — Tabla de biomas:** ¿el PO aprueba la asignación de propuesta por nivel?
-- **P2 — Hitbox de Tezcatlipoca:** ¿crece con el sprite (cambia el balance) o solo crece el dibujo?
-- **P3 — Prólogo:** ¿se redibuja con la propuesta 6 o se queda como está hoy (selva y templo con cielo)?
+- **P1 — Tabla de biomas:** se aplica la tabla tal como está (aprobada con el VoBo del documento).
+- **P2 — Hitbox de Tezcatlipoca:** solo crece el dibujo; el hitbox no cambia (no se toca el balance sin decisión explícita del PO).
+- **P3 — Prólogo:** se redibuja con la propuesta 6 (atardecer con la pirámide), como dice la tabla.
 
 ## Impacto estimado
 
