@@ -64,6 +64,11 @@ impl Game {
                 }
             }
         }
+        // enemigos preparando un golpe: luz roja que late (ticket 023)
+        for e in self.enemies.iter().filter(|e| !e.dead && e.state == 1 && e.kind != EK::Boss && e.spawn_t <= 0.0) {
+            let pulse = 0.75 + (self.time * 14.0).sin() * 0.25;
+            ls.push(Light::new(e.center(), 22.0, Color::new(1.0, 0.25, 0.15, 1.0), 0.3 * pulse));
+        }
         for pk in self.pickups.iter().filter(|p| !p.taken) {
             ls.push(Light::new(pk.pos, 14.0, Color::new(1.0, 0.85, 0.5, 1.0), 0.18));
         }
@@ -211,6 +216,32 @@ impl Game {
             let y = VH + 4.0 - life * VH;
             let a = (1.0 - life) * 0.55;
             draw_circle_lines(x, y, 1.0 + (i % 3) as f32 * 0.5, 0.5, Color::new(0.4, 1.0, 0.9, a));
+        }
+    }
+
+    /// Muerte de un enemigo (ticket 023): cae girando, se hunde y se desvanece; el murciélago cae en
+    /// picada y el Tzitzimitl se deshace hacia arriba.
+    pub(crate) fn draw_enemy_death(&self, e: &Enemy) {
+        let b = &self.bank;
+        let foot = vec2(e.pos.x + e.size.x / 2.0, e.pos.y + e.size.y);
+        let flip = e.facing < 0.0;
+        let (rot, sink, alpha) = enemy_death(e.dead_t, e.facing);
+        let tint = Color::new(1.0, 0.9, 0.9, alpha);
+        match e.kind {
+            EK::Skeleton => b.skel_hurt.draw_rot_flip(foot.x, foot.y + 1.0 + sink, rot, 0.5, tint, flip),
+            EK::Shield => b.shield_hurt.draw_rot_flip(foot.x, foot.y + 1.0 + sink, rot, 0.5, tint, flip),
+            EK::Archer => b.archer_hurt.draw_rot_flip(foot.x, foot.y + 1.0 + sink, rot, 0.5, tint, flip),
+            EK::Jaguar => b.jaguar.hurt.draw_rot_flip(foot.x, foot.y + 0.5 + sink, rot, 0.5, tint, flip),
+            EK::Eagle => b.eagle.hurt.draw_rot_flip(foot.x, foot.y + 0.5 + sink, rot, 0.5, tint, flip),
+            EK::Bat => {
+                let c = e.center() + vec2(0.0, e.dead_t * e.dead_t * 160.0);
+                b.bat[1].draw_rot_flip(c.x, c.y, e.dead_t * 9.0, 0.5, tint, flip);
+            }
+            EK::Tzitzimitl => {
+                let up = e.dead_t * 30.0;
+                b.tzitzi[0].draw(foot.x, foot.y + 4.0 - up, flip, 0.5, Color::new(0.8, 0.6, 1.0, alpha * 0.8), false);
+            }
+            EK::Boss => {}
         }
     }
 
@@ -497,7 +528,13 @@ impl Game {
             }
         }
         for e in &self.enemies {
-            if e.dead || e.pos.x + 60.0 < cx || e.pos.x - 60.0 > cx + VW {
+            if e.pos.x + 60.0 < cx || e.pos.x - 60.0 > cx + VW {
+                continue;
+            }
+            if e.dead {
+                if e.kind != EK::Boss && e.dead_t < DEATH_TIME {
+                    self.draw_enemy_death(e);
+                }
                 continue;
             }
             self.draw_enemy(e);
@@ -574,10 +611,22 @@ impl Game {
         let tint = if e.burn > 0.0 { Color::new(1.0, 0.72, 0.55, 1.0) } else if tele { Color::new(1.0, 0.8, 0.75, 1.0) } else { WHITE };
         let flip = e.facing < 0.0;
         let walk = ((e.t * 8.0) as usize) % 4;
+        // reposo (ticket 023): los de a pie respiran cuando están quietos
+        let foot = if e.state == 0 && e.vel.x.abs() <= 5.0 && matches!(e.kind, EK::Skeleton | EK::Shield | EK::Archer | EK::Jaguar) {
+            foot + vec2(0.0, ((e.t * 2.5).sin() * 0.5).round() * 0.5)
+        } else {
+            foot
+        };
         let b = &self.bank;
+        if tele {
+            // anticipación (ticket 023): un halo que late detrás del enemigo mientras prepara el golpe
+            let pulse = 0.5 + (self.time * 14.0).sin() * 0.5;
+            draw_circle(c.x, c.y - 2.0, 9.0 + pulse * 2.0, with_alpha(hex(0xff3a2a), 0.12 + pulse * 0.1));
+        }
         match e.kind {
             EK::Skeleton => {
                 let s = match e.state {
+                    _ if e.flash > 0.05 || e.stun > 0.0 => &b.skel_hurt,
                     1 => &b.skel_windup,
                     2 => &b.skel_strike,
                     _ => &b.skeleton[if e.vel.x.abs() > 5.0 { walk } else { 0 }],
@@ -585,7 +634,9 @@ impl Game {
                 s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, flash);
             }
             EK::Shield => {
-                let s = if e.shield_hp > 0 {
+                let s = if e.flash > 0.05 || e.stun > 0.0 {
+                    if e.shield_hp > 0 { &b.shield_hurt } else { &b.skel_hurt }
+                } else if e.shield_hp > 0 {
                     match e.state {
                         1 => &b.shield_windup,
                         2 => &b.shield_bash,
@@ -612,7 +663,13 @@ impl Game {
                         }
                     }
                 }
-                let s = if e.state == 1 { &b.archer_draw } else { &b.archer[if e.vel.x.abs() > 5.0 { walk } else { 0 }] };
+                let s = if e.flash > 0.05 || e.stun > 0.0 {
+                    &b.archer_hurt
+                } else if e.state == 1 {
+                    &b.archer_draw
+                } else {
+                    &b.archer[if e.vel.x.abs() > 5.0 { walk } else { 0 }]
+                };
                 s.draw(foot.x, foot.y + 1.0, flip, 0.5, tint, flash);
             }
             EK::Jaguar | EK::Eagle => {
@@ -994,5 +1051,34 @@ mod death_tests {
         assert!(rl > 0.0, "de frente a la izquierda cae hacia la derecha");
         let (_, c2) = death_fall(2.2, 1.0);
         assert!(c2.r < 0.5, "al final está apagado");
+    }
+}
+
+/// Duración de la animación de muerte de los enemigos.
+pub const DEATH_TIME: f32 = 0.6;
+
+/// Giro, hundimiento y opacidad de un enemigo que muere: cae hacia atrás (contrario a donde mira).
+pub fn enemy_death(t: f32, facing: f32) -> (f32, f32, f32) {
+    let k = (t / (DEATH_TIME * 0.6)).clamp(0.0, 1.0);
+    let rot = -facing.signum() * k * 1.4;
+    let sink = ((t - DEATH_TIME * 0.4) / (DEATH_TIME * 0.6)).clamp(0.0, 1.0) * 4.0;
+    let alpha = 1.0 - ((t - DEATH_TIME * 0.3) / (DEATH_TIME * 0.7)).clamp(0.0, 1.0);
+    (rot, sink, alpha)
+}
+
+#[cfg(test)]
+mod enemy_death_tests {
+    use super::*;
+
+    #[test]
+    fn enemies_fall_back_sink_and_vanish() {
+        let (r0, s0, a0) = enemy_death(0.0, 1.0);
+        assert_eq!((r0, s0, a0), (0.0, 0.0, 1.0));
+        let (r, _, _) = enemy_death(DEATH_TIME * 0.6, 1.0);
+        assert!(r < -1.0, "mirando a la derecha cae hacia la izquierda");
+        let (r, _, _) = enemy_death(DEATH_TIME * 0.6, -1.0);
+        assert!(r > 1.0);
+        let (_, s, a) = enemy_death(DEATH_TIME, 1.0);
+        assert!(s > 3.5 && a <= 0.0, "al terminar está hundido e invisible");
     }
 }

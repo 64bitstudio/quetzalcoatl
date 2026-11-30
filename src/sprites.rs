@@ -1003,14 +1003,22 @@ impl PlayerCache {
 // ---------------------------------------------------------------- enemigos
 
 /// Guerrero esqueleto. variant: 0 lancero, 1 portaescudo, 2 arquero. action: 0 caminar, 1 preparar, 2 atacar.
+/// Acabado del kit de estilo (ticket 023): contorno con luz y brillo de borde arriba del color dado.
+fn finish(cv: &mut Canvas, rim: Color) {
+    cv.outline_lit();
+    cv.rim(vec2(0.0, -1.0), rim, 0.3);
+}
+
+/// `action`: 0 caminar, 1 preparar, 2 golpear, 3 recibir daño (ticket 023).
 fn skeleton_canvas(i: usize, variant: u8, action: u8) -> Canvas {
     let pl = pal();
     let mut cv = Canvas::new(48, 44);
     let ph = i as f32 / 4.0 * TAU;
-    let hip = vec2(20.0, 27.0 - ph.sin().abs() * 0.6 + if action == 1 { 1.0 } else { 0.0 });
+    let hip = vec2(20.0, 27.0 - ph.sin().abs() * 0.6 + if action == 1 { 1.0 } else if action == 3 { 0.6 } else { 0.0 });
     let lean = match action {
         1 => -1.0,
         2 => 2.0,
+        3 => -2.8,
         _ => 0.0,
     };
     let sh = vec2(21.0 + lean, hip.y - 9.0);
@@ -1169,7 +1177,7 @@ fn skeleton_canvas(i: usize, variant: u8, action: u8) -> Canvas {
         }
         cv.blit(&sh2, 0, 0, true);
     }
-    cv.outline();
+    finish(&mut cv, hex(0xfff0d0));
     cv
 }
 
@@ -1203,7 +1211,7 @@ fn bat_canvas(i: usize) -> Canvas {
     }
     cv.set(c.x as i32 - 1, c.y as i32 - 1, WHITE);
     cv.set(c.x as i32 + 1, c.y as i32 - 1, WHITE);
-    cv.outline();
+    finish(&mut cv, hex(0xc8a0ff));
     cv
 }
 
@@ -1253,7 +1261,7 @@ fn xolotl_canvas(i: usize) -> Canvas {
     // collar de jade con cuenta
     cv.line(head + vec2(-3.0, 1.0), head + vec2(-1.0, 3.0), jade.m());
     cv.set(head.x as i32 - 2, head.y as i32 + 3, jade.l());
-    cv.outline();
+    finish(&mut cv, hex(0xffd890));
     cv
 }
 
@@ -1325,7 +1333,7 @@ fn tzitzi_canvas(i: usize) -> Canvas {
     for x in -2..=2 {
         cv.set((hd.x + x as f32) as i32, (hd.y + 4.0) as i32, pl.bone.d());
     }
-    cv.outline();
+    finish(&mut cv, hex(0xe0a0ff));
     cv
 }
 
@@ -1438,7 +1446,7 @@ pub fn warrior_canvas(kind: u8, p: &P) -> Canvas {
     let mut l = Canvas::new(PW_C, PH_C);
     arm(&mut l, &pl, shf, p.af.0, p.af.1, 1.0, &skin, &pl.gold, &pl.jade);
     cv.blit(&l, 0, 0, true);
-    cv.outline();
+    finish(&mut cv, hex(0xffe0b0));
     cv
 }
 
@@ -2075,6 +2083,9 @@ pub struct Bank {
     pub skeleton: Vec<Spr>,
     pub skel_windup: Spr,
     pub skel_strike: Spr,
+    pub skel_hurt: Spr,
+    pub shield_hurt: Spr,
+    pub archer_hurt: Spr,
     pub shield: Vec<Spr>,
     pub shield_windup: Spr,
     pub shield_bash: Spr,
@@ -2142,6 +2153,9 @@ impl Bank {
             skeleton: (0..4).map(|i| Spr::new(&skeleton_canvas(i, 0, 0), 20.0, 42.0)).collect(),
             skel_windup: Spr::new(&skeleton_canvas(0, 0, 1), 20.0, 42.0),
             skel_strike: Spr::new(&skeleton_canvas(0, 0, 2), 20.0, 42.0),
+            skel_hurt: Spr::new(&skeleton_canvas(1, 0, 3), 20.0, 42.0),
+            shield_hurt: Spr::new(&skeleton_canvas(1, 1, 3), 20.0, 42.0),
+            archer_hurt: Spr::new(&skeleton_canvas(1, 2, 3), 20.0, 42.0),
             shield: (0..4).map(|i| Spr::new(&skeleton_canvas(i, 1, 0), 20.0, 42.0)).collect(),
             shield_windup: Spr::new(&skeleton_canvas(0, 1, 1), 20.0, 42.0),
             shield_bash: Spr::new(&skeleton_canvas(0, 1, 2), 20.0, 42.0),

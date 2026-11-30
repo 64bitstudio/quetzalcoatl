@@ -335,7 +335,11 @@ impl Game {
         let aggr = if self.sun_mods().aggressive { 1.4 } else { 1.0 };
         let level = &self.level;
         for e in self.enemies.iter_mut() {
-            if e.dead || e.kind == EK::Boss {
+            if e.dead {
+                e.dead_t += dt;
+                continue;
+            }
+            if e.kind == EK::Boss {
                 continue;
             }
             if e.spawn_t > 0.0 {
