@@ -197,7 +197,13 @@ impl Game {
                     if h.rect().contains(pc) {
                         // Xólotl, que cruza a los muertos, te ayuda contra la corriente
                         let k = if xolotl_near { 0.4 } else { 1.0 };
-                        self.player.pos.x += dir as f32 * 46.0 * k * dt;
+                        // empuja solo si no hay pared en el borde de destino (no te mete en la roca)
+                        let dx = dir as f32 * 46.0 * k * dt;
+                        let p = self.player.pos;
+                        let edge = if dx > 0.0 { p.x + PW + dx } else { p.x + dx };
+                        if !self.level.solid_at(edge, p.y + 1.0) && !self.level.solid_at(edge, p.y + PH - 1.0) {
+                            self.player.pos.x += dx;
+                        }
                     }
                     if gen_range(0, 6) == 0 {
                         fx.push((vec2(gen_range(d.x, d.x + d.w), d.y + 1.0), 1, hex(0x9af0e0), dir as f32 * 40.0));

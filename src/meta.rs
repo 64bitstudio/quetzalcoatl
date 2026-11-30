@@ -41,10 +41,39 @@ pub struct RecordDiario {
     pub mejor_practica: u8,
 }
 
+impl RecordDiario {
+    /// ¿El próximo intento de ese día es el oficial? Solo si no hubo uno antes.
+    pub fn next_is_official(r: Option<&RecordDiario>) -> bool {
+        !r.is_some_and(|r| r.oficial)
+    }
+
+    /// Al empezar el intento oficial se marca de inmediato (y se guarda): cerrar el juego a la mitad no
+    /// lo deja repetir. Queda con resultado provisional de nivel 1.
+    pub fn start_official(&mut self) {
+        self.oficial = true;
+        self.nivel_alcanzado = self.nivel_alcanzado.max(1);
+    }
+
+    /// Resultado de una partida del día: el oficial guarda nivel (10 = victoria), tiempo y combo;
+    /// las prácticas solo mejoran `mejor_practica`.
+    pub fn apply(&mut self, official: bool, reached: u8, time_s: u32, combo: u32) {
+        if official {
+            self.oficial = true;
+            self.nivel_alcanzado = reached;
+            self.tiempo_s = time_s;
+            self.combo_max = combo;
+        } else {
+            self.mejor_practica = self.mejor_practica.max(reached);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opciones {
     pub silencio: bool,
+    /// Mostrar cifras con numerales de códice (barras, puntos, banderas…) en vez de arábigos.
+    pub numerales: bool,
 }
 
 /// Todo lo que sobrevive entre partidas. Los campos de tickets futuros (huesos, habitantes, desbloqueos,
@@ -257,6 +286,29 @@ mod tests {
         assert_eq!(st, LoadStatus::Loaded);
         assert_eq!(d.huesos, 42);
         assert_eq!(d.estadisticas, Estadisticas::default());
+        assert_eq!(d.sol, 1, "sin Sol elegido se juega el 1");
+        assert!(!d.opciones.numerales);
+        // récords diarios viejos sin `mejor_practica`
+        fs::write(&path, r#"{"version": 1, "diario": {"2026-11-29": {"nivel_alcanzado": 4, "oficial": true}}}"#).unwrap();
+        let (d, _) = load(&path);
+        let r = &d.diario["2026-11-29"];
+        assert_eq!((r.nivel_alcanzado, r.oficial, r.mejor_practica), (4, true, 0));
+    }
+
+    #[test]
+    fn one_official_attempt_per_day() {
+        assert!(RecordDiario::next_is_official(None));
+        let mut r = RecordDiario::default();
+        assert!(RecordDiario::next_is_official(Some(&r)));
+        // empezar el oficial ya lo consume, aunque la partida no termine
+        r.start_official();
+        assert!(!RecordDiario::next_is_official(Some(&r)));
+        r.apply(true, 6, 1200, 40);
+        assert_eq!((r.nivel_alcanzado, r.tiempo_s, r.combo_max), (6, 1200, 40));
+        // las prácticas no tocan el oficial; guardan su mejor nivel
+        r.apply(false, 8, 900, 99);
+        r.apply(false, 3, 100, 10);
+        assert_eq!((r.nivel_alcanzado, r.mejor_practica), (6, 8));
     }
 
     #[test]

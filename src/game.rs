@@ -866,15 +866,7 @@ impl Game {
         // Tonalli del día: el primer intento es el oficial; los demás cuentan como práctica
         if let Some((jdn, official)) = self.run.daily {
             let reached = if s.victory { 10 } else { s.depth };
-            let r = self.save.diario.entry(crate::calendar::date_key(jdn)).or_default();
-            if official {
-                r.oficial = true;
-                r.nivel_alcanzado = reached;
-                r.tiempo_s = s.time as u32;
-                r.combo_max = s.best_combo;
-            } else {
-                r.mejor_practica = r.mejor_practica.max(reached);
-            }
+            self.save.diario.entry(crate::calendar::date_key(jdn)).or_default().apply(official, reached, s.time as u32, s.best_combo);
         }
         // huesos que sobreviven a la partida (la mitad al caer)
         self.save.huesos += s.kept;

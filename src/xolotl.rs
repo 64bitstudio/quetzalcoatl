@@ -94,6 +94,11 @@ pub fn pick_target(player: Vec2, facing: f32, enemies: &[(Vec2, bool)], range: f
         .map(|(i, _)| i)
 }
 
+/// Xólotl solo trae cacao y huesos: nunca recompensas que abren elecciones (bendición, pacto, códice, pluma).
+pub fn fetchable(k: PickK) -> bool {
+    matches!(k, PickK::Cacao | PickK::Bones(_) | PickK::Sacred)
+}
+
 fn command_pressed() -> bool {
     is_key_pressed(KeyCode::Q) || auto::pressed(auto::XOLOTL)
 }
@@ -155,7 +160,8 @@ impl Game {
         // destino según la tarea
         let target = match self.xolotl.task {
             Task::Atacar(i) if self.xolotl.task_t > 0.0 && i < self.enemies.len() && !self.enemies[i].dead => self.enemies[i].center(),
-            Task::Traer(i) if self.xolotl.task_t > 0.0 && i < self.pickups.len() && !self.pickups[i].taken => self.pickups[i].pos,
+            // `pickups` se compacta cada cuadro: si el índice ya apunta a otra cosa, se olvida la tarea
+            Task::Traer(i) if self.xolotl.task_t > 0.0 && i < self.pickups.len() && !self.pickups[i].taken && fetchable(self.pickups[i].kind) => self.pickups[i].pos,
             _ => {
                 self.xolotl.task = Task::Seguir;
                 // a un lado del jugador; si ese lado es pared, al otro
@@ -197,7 +203,7 @@ impl Game {
         let xc = x.center();
         // recoger: el objeto vuela hacia el jugador
         if let Task::Traer(i) = x.task {
-            if i < self.pickups.len() && (self.pickups[i].pos - xc).length() < 10.0 {
+            if i < self.pickups.len() && fetchable(self.pickups[i].kind) && (self.pickups[i].pos - xc).length() < 10.0 {
                 let p = &mut self.pickups[i];
                 p.pos = pc;
                 p.base_y = pc.y;
@@ -228,7 +234,7 @@ impl Game {
         self.pickups
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.taken && p.vy == 0.0 && matches!(p.kind, PickK::Cacao | PickK::Bones(_) | PickK::Sacred) && (p.pos - from).length() < range)
+            .filter(|(_, p)| !p.taken && p.vy == 0.0 && fetchable(p.kind) && (p.pos - from).length() < range)
             .min_by(|a, b| (a.1.pos - from).length().partial_cmp(&(b.1.pos - from).length()).unwrap())
             .map(|(i, _)| i)
     }
@@ -290,6 +296,13 @@ mod tests {
         x.reset_level(1);
         assert!(x.try_revive() && x.try_revive(), "el criador de xolos da uno más");
         assert!(!x.try_revive());
+    }
+
+    #[test]
+    fn only_fetches_cacao_and_bones() {
+        assert!(fetchable(PickK::Cacao) && fetchable(PickK::Bones(3)) && fetchable(PickK::Sacred));
+        assert!(!fetchable(PickK::Pact) && !fetchable(PickK::Feather));
+        assert!(!fetchable(PickK::Boon(crate::boons::God::Ehecatl)));
     }
 
     #[test]

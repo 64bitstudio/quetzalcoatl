@@ -893,6 +893,29 @@ mod tests {
     }
 
     #[test]
+    fn rooms_stay_traversable_with_every_sun_and_day_option() {
+        let all = [
+            RoomOpts { wind: true, arrows: true, meteors: true, ..RoomOpts::default() },
+            RoomOpts { water: true, blades: true, ..RoomOpts::default() },
+            RoomOpts { floods: true, blades: true, three_doors: true, ..RoomOpts::default() },
+            RoomOpts { extra_spawn: Some(SpawnKind::Jaguar), more_codices: true, ..RoomOpts::default() },
+            RoomOpts { extra_spawn: Some(SpawnKind::Eagle), floods: true, wind: true, meteors: true, water: true, arrows: true, blades: true, ..RoomOpts::default() },
+        ];
+        for o in all {
+            for seed in 0..200u64 {
+                for depth in 1..=LEVELS {
+                    for idx in 0..level_rooms(seed, depth).len() {
+                        let p = build_room(seed, depth, idx, o);
+                        if let Err(e) = traversable(&p) {
+                            panic!("{o:?} semilla {seed}, nivel {depth}, sala {idx}: {e}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rooms_are_traversable_for_1000_seeds() {
         for seed in 0..1000u64 {
             for depth in 1..=LEVELS {

@@ -102,7 +102,13 @@ impl Game {
             // Tonalli del día: misma semilla y modificador para todos; Sol 1; el primer intento es el oficial
             let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
             let seed = std::env::var("QZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| crate::calendar::daily_seed(jdn));
-            let official = !self.save.diario.get(&crate::calendar::date_key(jdn)).is_some_and(|r| r.oficial);
+            let key = crate::calendar::date_key(jdn);
+            let official = crate::meta::RecordDiario::next_is_official(self.save.diario.get(&key));
+            if official {
+                self.save.diario.entry(key).or_default().start_official();
+                self.persist();
+            }
+            // la partida diaria siempre es Sol 1 (RunState::new): comparable entre jugadores
             self.run = RunState::new(seed);
             self.run.daily = Some((jdn, official));
         } else {

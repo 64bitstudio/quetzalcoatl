@@ -19,6 +19,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
   mano. Propuesta: registrarlo también en PostToolUseFailure, o que `qa-review-pr-merge.sh` bloquee el merge si el PR no
   tiene comentario de QA.
 
+- **Mejora continua (regla 10, del QA de 008–012):** (1) convención del equipo: no guardar índices de `Vec`s que se compactan con `retain` en estado que dura más de un cuadro (causó que Xólotl pudiera traer un pacto); se puede vigilar en el gate de QA con un grep. (2) Las pruebas de salas deben recorrer las combinaciones de opciones (ya se agregó una). (3) Extraer a funciones puras la lógica con criterios TDD que vive en `Game` (se hizo con los récords del Tonalli).
+
 ## Alcance diferido (planeado en otros tickets)
 
 - **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices listos (005); el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
@@ -31,6 +33,9 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - ~~**Biomas:**~~ cada nivel tiene su bioma, forma de sala y peligro desde el 009.
 
 ## Decisiones tomadas sobre la marcha (revisar)
+
+- **Pregunta del QA (HU-10), decisión del PO:** la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
+- **Numerales (012):** el criterio pide "puntos y barras"; las unidades usan barras de 5 y puntos (convención maya/mixteca), aunque en las fuentes mexicas suelen ser solo puntos. Banderas (20), plumas (400) y bolsas (8000) sí son mexicas. Revisar con el riesgo cultural P4.
 
 - **Hora del Tonalli del día (011):** el día cambia a medianoche del centro de México (UTC−6, sin horario de verano), igual para todos los jugadores. Alternativa: hora local de cada jugador (pero entonces la semilla no sería la misma a la misma hora en todo el mundo).
 - **Récord del día (011):** se guarda el intento oficial (el primero del día) y el mejor nivel de práctica; la línea copiable sale en el resumen (tecla C) y también se imprime en la terminal.

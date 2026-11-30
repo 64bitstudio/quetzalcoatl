@@ -237,7 +237,7 @@ pub fn sun_mods(sun: u8) -> SunMods {
 
 /// Sol más alto que se puede elegir: uno más que el más alto vencido.
 pub fn max_sun(beaten: u8) -> u8 {
-    (beaten + 1).clamp(1, 5)
+    beaten.saturating_add(1).clamp(1, 5)
 }
 
 #[cfg(test)]
@@ -307,6 +307,7 @@ mod tests {
         assert_eq!(max_sun(1), 2, "tras la primera victoria se abre el 2.º Sol");
         assert_eq!(max_sun(4), 5);
         assert_eq!(max_sun(5), 5);
+        assert_eq!(max_sun(255), 5, "un guardado dañado no desborda");
         assert_eq!(sun_mods(1), SunMods::default());
         let mut prev = sun_mods(1);
         for s in 2..=5 {

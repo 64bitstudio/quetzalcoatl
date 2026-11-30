@@ -5,6 +5,7 @@ mod boss;
 mod calendar;
 mod audio;
 mod canvas;
+mod codice;
 mod choice;
 mod codex;
 mod combat;
