@@ -722,6 +722,15 @@ impl Game {
     pub(crate) fn draw_player_world(&self) {
         let p = &self.player;
         let st = self.stats();
+        if self.state == State::Dead {
+            // muerte (ticket 022): cae hacia atrás desde la pose de daño y queda tendido, apagándose
+            if let Some(set) = self.bank.player.get(&self.equip, self.plume()) {
+                let (rot, tint) = death_fall(self.state_t, p.facing);
+                let foot = vec2(p.pos.x + PW / 2.0, p.pos.y + PH);
+                set.hurt.draw_rot_flip(foot.x, foot.y, rot, 0.5, tint, p.facing < 0.0);
+            }
+            return;
+        }
         if p.invuln > 0.0 && p.dash_t <= 0.0 && ((self.time * 20.0) as i32) % 2 == 0 && p.hurt_flash <= 0.0 {
             return;
         }
@@ -958,5 +967,32 @@ mod scene_light_tests {
         assert!((0..3).all(|i| deco_light(11, i).is_some()), "hongos del nivel 8: lo único que alumbra además del aura");
         assert!(deco_light(10, 1).is_some() && deco_light(12, 0).is_some());
         assert!(deco_light(4, 0).is_none());
+    }
+}
+
+/// Giro y tinte de la caída al morir: medio segundo para caer de espaldas (90°) y luego se apaga.
+pub fn death_fall(t: f32, facing: f32) -> (f32, Color) {
+    let k = (t / 0.5).clamp(0.0, 1.0);
+    let ease = 1.0 - (1.0 - k) * (1.0 - k);
+    let rot = -facing.signum() * ease * std::f32::consts::FRAC_PI_2;
+    let fade = 1.0 - ((t - 0.6) / 1.4).clamp(0.0, 1.0) * 0.55;
+    (rot, Color::new(fade, fade * 0.95, fade * 0.95, 1.0))
+}
+
+#[cfg(test)]
+mod death_tests {
+    use super::*;
+
+    #[test]
+    fn the_hero_falls_backwards_and_fades() {
+        let (r0, c0) = death_fall(0.0, 1.0);
+        assert_eq!(r0, 0.0);
+        assert_eq!(c0.r, 1.0);
+        let (r1, _) = death_fall(0.5, 1.0);
+        assert!((r1 + std::f32::consts::FRAC_PI_2).abs() < 1e-4, "de frente a la derecha cae hacia la izquierda");
+        let (rl, _) = death_fall(2.0, -1.0);
+        assert!(rl > 0.0, "de frente a la izquierda cae hacia la derecha");
+        let (_, c2) = death_fall(2.2, 1.0);
+        assert!(c2.r < 0.5, "al final está apagado");
     }
 }

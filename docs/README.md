@@ -40,6 +40,8 @@ tools/capturas.sh shots/todo                 # todas las escenas con semilla fij
 tools/capturas.sh shots/n nivel1 nivel2      # solo algunas escenas
 ```
 
+`QZ_EQUIP=quetzal|viento|fuego|jade` viste al personaje con un set completo (capturas del ticket 022).
+
 Con `QZ_SHOT`, la salida de depuración incluye `[debug] rendimiento: fps_medio=… peor_cuadro=…ms` (tiempo real entre cuadros; medir con `QZ_SPEED=1`).
 
 ```

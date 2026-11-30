@@ -242,6 +242,18 @@ async fn main() {
     if let Ok(scene) = std::env::var("QZ_SCENE") {
         setup_scene(&mut g, &scene);
     }
+    // QZ_EQUIP=quetzal|viento|fuego|jade: viste las 3 ranuras con un set (capturas del ticket 022)
+    if let Ok(e) = std::env::var("QZ_EQUIP") {
+        let set = match e.as_str() {
+            "viento" => Set::Viento,
+            "fuego" => Set::Fuego,
+            "jade" => Set::Jade,
+            _ => Set::Quetzal,
+        };
+        for slot in [Slot::Cabeza, Slot::Capa, Slot::Arma] {
+            g.equip.put(slot, set);
+        }
+    }
 
     loop {
         let dt = if speed > 1 { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
