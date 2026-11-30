@@ -32,6 +32,7 @@ pub mod auto {
     pub const ATK: u32 = 16;
     pub const DASH: u32 = 32;
     pub const FRENZY: u32 = 64;
+    pub const ENTER: u32 = 128;
     thread_local! {
         pub static DOWN_MASK: Cell<u32> = const { Cell::new(0) };
         pub static PRESS_MASK: Cell<u32> = const { Cell::new(0) };
@@ -325,6 +326,7 @@ pub enum PickK {
     Item(Slot, Set),
     Feather,
     Cacao,
+    Bones(u32),
 }
 
 pub struct Pickup {
@@ -586,6 +588,7 @@ pub fn compute_stats(eq: &Equip, sk: &SkillTree) -> Stats {
 }
 
 pub struct Game {
+    pub doors: Vec<crate::descent::Door>,
     pub save: meta::SaveData,
     pub save_path: std::path::PathBuf,
     pub save_msg: Option<String>,
@@ -691,6 +694,7 @@ impl Game {
             save,
             save_path,
             save_msg,
+            doors: Vec::new(),
             state: State::Playing,
             scene: Scene::Titulo,
             run: RunState::new(fresh_seed()),
@@ -846,7 +850,7 @@ impl Game {
         }
         st.mejor_combo = st.mejor_combo.max(s.best_combo);
         st.bajas_totales += s.kills;
-        st.zona_max = st.zona_max.max(s.zone as u8 + 1);
+        st.zona_max = st.zona_max.max(s.depth);
     }
 
     pub fn update(&mut self, dt: f32) {

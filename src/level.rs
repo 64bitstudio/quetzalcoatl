@@ -50,6 +50,8 @@ pub struct Level {
     pub start: Vec2,
     /// Columna (tile) donde empieza cada zona.
     pub zone_starts: [usize; 4],
+    /// Zona fija para toda la sala (salas del descenso); `None` en el nivel lineal.
+    pub zone: Option<usize>,
     /// Columna que se cierra al entrar a la arena.
     pub gate_x: usize,
     pub arena_x: usize,
@@ -78,6 +80,9 @@ impl Level {
         self.tile_at(px, py) == SOLID
     }
     pub fn zone_at_tile(&self, tx: i32) -> usize {
+        if let Some(z) = self.zone {
+            return z;
+        }
         let mut z = 0;
         for (i, s) in self.zone_starts.iter().enumerate() {
             if tx >= *s as i32 {
@@ -287,6 +292,7 @@ pub fn build() -> Level {
         spawns: b.spawns,
         start: vec2(1.0 * TS + 4.0, 8.0 * TS - 20.0),
         zone_starts: [0, 62, 124, 208],
+        zone: None,
         gate_x: 207,
         arena_x: 210,
         ambushes,

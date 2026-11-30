@@ -38,6 +38,9 @@ QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run          # captura tras 90 frames
 QZ_AUTO=1 QZ_SCENE=ambush QZ_FRAMES=2400 QZ_SHOT=shots/a.png cargo run   # pelea sola e imprime un resumen
 ```
 
-Escenas: `title`, `refugio`, `resumen`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
+Escenas: `title`, `refugio`, `resumen`, `sala`, `puertas`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`.
 
+`QZ_GOD=1` (solo depuración) mantiene la vida llena para probar el recorrido completo del descenso.
+`QZ_SEED=<n>` fija la semilla de la partida (reproducir una corrida exacta) y `QZ_SPEED=<n>` corre n actualizaciones por
+cuadro dibujado (pruebas largas más rápidas). Ejemplo: `QZ_SEED=33 QZ_SPEED=16 QZ_GOD=1 QZ_AUTO=1 QZ_SCENE=jefe9 QZ_FRAMES=30000 QZ_SHOT=shots/v.png cargo run`.
 `QZ_AUTO=1` también confirma pantallas fuera de la partida, así que recorre el ciclo completo Partida → Resumen → Tamoanchan → Partida.

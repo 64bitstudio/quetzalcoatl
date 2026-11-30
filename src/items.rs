@@ -154,6 +154,9 @@ impl Default for Inventory {
 }
 
 impl Inventory {
+    pub fn has(&self, slot: Slot, set: Set) -> bool {
+        self.owned[slot as usize][set as usize]
+    }
     pub fn add(&mut self, slot: Slot, set: Set) {
         self.owned[slot as usize][set as usize] = true;
     }

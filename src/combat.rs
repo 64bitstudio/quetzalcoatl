@@ -1301,7 +1301,11 @@ impl Game {
         self.amb_active = None;
         self.amb_enemies.clear();
         self.slowmo = 0.6;
-        self.notice("¡Emboscada superada!", hex(0xffd23f));
+        if self.level.zone.is_some() {
+            self.room_cleared();
+        } else {
+            self.notice("¡Emboscada superada!", hex(0xffd23f));
+        }
         self.audio.play(Sfx::LevelUp);
         self.gain_xp(15);
         self.player.frenzy = (self.player.frenzy + 40.0).min(100.0);

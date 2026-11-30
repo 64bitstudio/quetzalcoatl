@@ -16,8 +16,17 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Mejora de hook (regla 10):** el QA post-merge avisa "no hay CI en main" en cada PR aunque no tener CI fue decisión del PO.
   Propuesta: que el hook lea un indicador del repo (p. ej. archivo `.no-ci`) y omita ese aviso. Es infra compartida, no se tocó.
 
+## Alcance diferido (planeado en otros tickets)
+
+- **Recompensas de las puertas:** hoy solo equipo, pluma, cacao y huesos; bendiciones/Códices/tianguis/pactos llegan en 004–005.
+- **Jefes 6 y 9:** las salas de jefe de los niveles 6 y 9 usan a Tezcatlipoca hasta el ticket 010 (Itzpapálotl, Mictlantecuhtli).
+- **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).
+- **Nivel lineal anterior:** ya no se juega en el descenso; queda para escenas de depuración hasta decidir P9 (ticket 006).
+- **Biomas:** los 9 niveles reutilizan el arte de las 4 zonas actuales hasta el ticket 009.
+
 ## Juego (detectado en sesiones anteriores)
 
+- **Salas con islas entre huecos:** el piloto automático cae seguido en el bloque de huecos de 2 tiles; para un jugador es un salto normal, pero conviene revisarlo al balancear (ticket 013).
 - **Balance sin prueba manual:** el combate frenético y las emboscadas solo se probaron con el piloto automático; falta jugarlo.
 - **Jefe:** Tezcatlipoca se ve algo delgado frente al personaje; opción de hacerlo más grande y con más animación (entra en ticket 010).
 - **Fuente:** la fuente pixel 3×5 se ve gruesa; opción de una 5×7 más fina (podría entrar en ticket 012).

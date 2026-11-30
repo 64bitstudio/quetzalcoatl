@@ -15,10 +15,24 @@ Tamoanchan --Salir--> Título
 entrar a Resumen arma el `RunSummary` y lo suma a las estadísticas permanentes; volver del Resumen a Tamoanchan guarda a disco. Morir o ganar **termina la partida** (ya no se reaparece en el último altar).
 Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 
+## El descenso (salas y puertas)
+
+- `rooms.rs` (puro, sin gráficos): cada nivel del Mictlán (1–9) tiene 5–7 salas (`level_rooms`); la última es de
+  **paso** (altar + puerta al siguiente nivel) o de **jefe** en los niveles 3, 6 y 9. `build_room` arma la sala con un
+  bloque de inicio, 2–3 bloques de 12×12 hechos a mano y un bloque final con 2–3 puertas. Los bordes de todo bloque son
+  piso plano en la fila 9, así cualquier combinación encaja.
+- Todo sale de `room_seed(semilla, nivel, sala)`: la misma semilla da las mismas salas, oleadas y recompensas
+  ofrecidas, sin importar qué puertas se elijan.
+- `descent.rs`: `load_room` carga la sala (el jugador conserva vida, equipo y habilidades), la sala de combate usa el
+  motor de **emboscadas** (muros = bordes de la sala, oleadas por nivel), `room_cleared` entrega la recompensa elegida en
+  la puerta anterior y abre las puertas, `update_doors` cruza a la siguiente sala o nivel. Vencer al jefe del nivel 9 gana la partida.
+- Recompensas actuales (`Reward`): equipo, pluma, cacao (curación) y huesos. Bendiciones, Códices, tianguis y pactos
+  llegan en los tickets 004–005.
+
 ## Aleatoriedad
 
-- `rng.rs`: PCG32 con semilla. Lo que debe ser reproducible a partir de la semilla de la partida (hoy: botín de cacao;
-  después: salas, recompensas, Tonalli del día) usa `self.run.rng`.
+- `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
+  (`rooms::room_seed`); el botín de cacao y la pieza de equipo concreta usan `self.run.rng`.
 - Efectos visuales y variaciones de IA siguen usando `macroquad::rand`.
 
 ## Cómo fluye un frame
@@ -35,6 +49,8 @@ Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
 | `flow.rs` | Escenas y transiciones de alto nivel |
 | `rng.rs` | RNG con semilla (PCG32) |
 | `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
+| `rooms.rs` | Generador de salas, puertas y oleadas por semilla (puro, con pruebas de recorrido) |
+| `descent.rs` | Cargar/despejar salas, recompensas y puertas |
 | `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
 | `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
 | `player.rs` | Movimiento y física del jugador |
