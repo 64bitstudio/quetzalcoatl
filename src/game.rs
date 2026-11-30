@@ -849,6 +849,13 @@ impl Game {
 
     /// Suma la partida terminada a las estadísticas permanentes.
     pub(crate) fn record_run(&mut self, s: &RunSummary) {
+        if std::env::var_os("QZ_RUNLOG").is_some() {
+            // depuración (ticket 013): una línea por partida para medir duración y hasta dónde llega el piloto
+            eprintln!(
+                "[partida] victoria={} nivel={} tiempo={:.0}s bajas={} combo={} huesos={} sol={} xolotl_revivio={}",
+                s.victory, s.depth, s.time, s.kills, s.best_combo, s.kept, s.sun, self.xolotl.revived
+            );
+        }
         let st = &mut self.save.estadisticas;
         st.partidas += 1;
         if s.victory {

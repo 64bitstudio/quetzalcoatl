@@ -66,6 +66,21 @@ impl Game {
             if threat && frame.is_multiple_of(2) {
                 press |= auto::DASH;
                 down |= if d.x > 0.0 { auto::LEFT } else { auto::RIGHT };
+            } else if d.y > 18.0 && p.on_ground && d.x.abs() < 40.0 {
+                // el enemigo está en un piso de abajo: bajar por la plataforma o caminar hasta la orilla
+                let row = ((p.pos.y + PH + 1.0) / TS).floor() as i32;
+                let col = (pc.x / TS).floor() as i32;
+                if self.level.get(col, row) == PLAT {
+                    down |= auto::DOWN;
+                    press |= auto::JUMP;
+                } else {
+                    let edge = (1..self.level.w as i32 - 1)
+                        .filter(|x| self.level.get(*x, row) != SOLID)
+                        .min_by_key(|x| (x - col).abs());
+                    if let Some(ex) = edge {
+                        down |= if ex as f32 * TS + TS / 2.0 > pc.x { auto::RIGHT } else { auto::LEFT };
+                    }
+                }
             } else if d.x.abs() > 18.0 {
                 down |= if d.x > 0.0 { auto::RIGHT } else { auto::LEFT };
             } else if frame.is_multiple_of(6) {
@@ -101,6 +116,20 @@ impl Game {
             }
             if p.on_ground && p.vel.x.abs() < 5.0 && dx.abs() > 4.0 && frame.is_multiple_of(30) {
                 press |= auto::JUMP;
+            }
+        } else if let Some(a) = self
+            .level
+            .ambushes
+            .iter()
+            .enumerate()
+            .find(|(k, _)| self.amb_active.is_none() && !self.amb_done.get(*k).copied().unwrap_or(true))
+            .map(|(_, a)| a)
+        {
+            // emboscada pendiente (arenas): ir al centro y quedarse en el suelo para activarla
+            let cx = (a.x0 + a.x1) as f32 * TS / 2.0;
+            let dx = cx - pc.x;
+            if dx.abs() > 8.0 {
+                down |= if dx > 0.0 { auto::RIGHT } else { auto::LEFT };
             }
         } else {
             down |= auto::RIGHT;

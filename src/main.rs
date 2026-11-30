@@ -217,7 +217,9 @@ fn setup_scene(g: &mut Game, scene: &str) {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    rand::srand(miniquad::date::now() as u64);
+    // con QZ_SEED, el azar del combate también es fijo: las pruebas del piloto se pueden reproducir
+    let fixed = std::env::var("QZ_SEED").ok().and_then(|v| v.parse::<u64>().ok());
+    rand::srand(fixed.unwrap_or(miniquad::date::now() as u64));
     prevent_quit();
     let mut g = Game::new().await;
 
@@ -228,6 +230,9 @@ async fn main() {
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let mut frames = 0u32;
+    // vigilante del piloto (ticket 013): misma sala por más de 4 min de juego = traba
+    let mut watch = (0u8, 0usize, 0u32);
+    let mut stuck = false;
     if let Ok(scene) = std::env::var("QZ_SCENE") {
         setup_scene(&mut g, &scene);
     }
@@ -249,16 +254,33 @@ async fn main() {
             }
             g.update(dt);
             frames += 1;
+            if autopilot && g.scene == Scene::Partida {
+                if (g.run.depth, g.run.room) != (watch.0, watch.1) {
+                    watch = (g.run.depth, g.run.room, frames);
+                } else if frames - watch.2 > 60 * 240 {
+                    stuck = true;
+                    break;
+                }
+            }
         }
         g.draw();
         if let Some(path) = &shot {
-            if frames >= shot_frame {
+            if frames >= shot_frame || stuck {
+                if stuck {
+                    eprintln!("[debug] TRABA: 4 min en la misma sala");
+                }
                 get_screen_data().export_png(path);
                 g.persist();
                 eprintln!(
                     "[debug] semilla={} frames={} escena={:?} nivel_mictlan={} sala={} huesos={} descensos={} estado={:?} vida={} muertes={} bajas={} combo_max={} frenesi={:.0} emboscadas={:?} oleada={} xolotl_revivio={}",
                     g.run.seed, frames, g.scene, g.run.depth, g.run.room + 1, g.run.bones, g.runs, g.state, g.player.hp, g.deaths, g.kills, g.best_combo, g.player.frenzy, g.amb_done, g.amb_wave, g.xolotl.revived
                 );
+                for e in g.enemies.iter().filter(|e| !e.dead) {
+                    eprintln!(
+                        "[debug] enemigo {:?} pos=({:.0},{:.0}) vida={} escudo={} estado={} despierto={} aparece={:.2} en_solido={} jugador=({:.0},{:.0}) nivel={}x{}",
+                        e.kind, e.pos.x, e.pos.y, e.hp, e.shield_hp, e.state, e.awake, e.spawn_t, g.level.solid_at(e.pos.x, e.pos.y), g.player.pos.x, g.player.pos.y, g.level.w, g.level.h
+                    );
+                }
                 break;
             }
         }
