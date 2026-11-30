@@ -59,6 +59,8 @@ pub enum Reward {
     Bendicion(God),
     /// Pacto de Tezcatlipoca (desde el nivel 2).
     Pacto,
+    /// Un Códice que cambia una regla.
+    Codice,
 }
 
 impl Reward {
@@ -70,6 +72,7 @@ impl Reward {
             Reward::Huesos => "Huesos",
             Reward::Bendicion(g) => g.name(),
             Reward::Pacto => "Pacto",
+            Reward::Codice => "Códice",
         }
     }
 }
@@ -130,6 +133,7 @@ fn weights(depth: u8) -> Vec<(Reward, u32)> {
     if depth >= 2 {
         w.push((Reward::Pacto, 6));
     }
+    w.push((Reward::Codice, 8));
     w
 }
 

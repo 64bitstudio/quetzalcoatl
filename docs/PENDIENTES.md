@@ -17,7 +17,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 ## Alcance diferido (planeado en otros tickets)
 
-- **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices en 005; el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
+- **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices listos (005); el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
 - **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
 - **Jefes 6 y 9:** las salas de jefe de los niveles 6 y 9 usan a Tezcatlipoca hasta el ticket 010 (Itzpapálotl, Mictlantecuhtli).
 - **Huesos:** se cuentan en la partida y salen en el resumen, pero aún no se guardan (regla del 50% en el ticket 007).

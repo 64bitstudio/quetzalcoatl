@@ -71,6 +71,11 @@ impl Game {
         let o = ch.options[ch.sel];
         let before = self.stats().max_hp;
         self.build.add(o, self.run.depth);
+        if self.codices.doubles_next_boon(self.run.mirror) {
+            self.run.mirror = false;
+            self.build.add(o, self.run.depth);
+            self.notice("Códice del Espejo: bendición duplicada", hex(0xd0d0e0));
+        }
         let after = self.stats().max_hp;
         if after > before {
             self.player.hp += after - before;

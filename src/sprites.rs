@@ -1725,6 +1725,26 @@ fn bones_canvas() -> Canvas {
     cv
 }
 
+/// Códice: libro de papel amate plegado en biombo, con bandas de glifos.
+fn codex_canvas() -> Canvas {
+    let amate = Ramp::of(0xe8dcb8);
+    let mut cv = Canvas::new(24, 22);
+    for k in 0..3 {
+        let x = 3 + k * 6;
+        let y = if k % 2 == 0 { 3 } else { 5 };
+        let mut pnl = Canvas::new(24, 22);
+        pnl.rect(x, y, 6, 15, amate.m());
+        pnl.bevel(&amate);
+        pnl.rect(x + 1, y + 3, 4, 1, hex(0xa83a2a));
+        pnl.rect(x + 1, y + 7, 4, 2, hex(0x1d7a62));
+        pnl.set(x + 2, y + 11, hex(0x1a1010));
+        pnl.set(x + 3, y + 11, hex(0xa83a2a));
+        cv.blit(&pnl, 0, 0, true);
+    }
+    cv.outline();
+    cv
+}
+
 /// Ícono de cada dios: Ehécatl espiral de viento, Tláloc rayo y anteojeras, Xiuhtecuhtli llama,
 /// Coatlicue serpiente enroscada, Tezcatlipoca espejo humeante.
 fn god_icon(i: usize) -> Canvas {
@@ -1873,6 +1893,7 @@ pub struct Bank {
     pub door_open: Spr,
     pub bones: Spr,
     pub god_icons: Vec<Spr>,
+    pub codex: Spr,
     pub bat: Vec<Spr>,
     pub tzitzi: Vec<Spr>,
     pub boss: BossSet,
@@ -1955,6 +1976,7 @@ impl Bank {
             door_open: Spr::new(&door_canvas(true), 20.0, 52.0),
             bones: Spr::new(&bones_canvas(), 10.0, 8.0),
             god_icons: (0..5).map(|i| Spr::new(&god_icon(i), 14.0, 14.0)).collect(),
+            codex: Spr::new(&codex_canvas(), 12.0, 11.0),
             bat: (0..4).map(|i| Spr::new(&bat_canvas(i), 20.0, 13.0)).collect(),
             tzitzi: (0..4).map(|i| Spr::new(&tzitzi_canvas(i), 24.0, 42.0)).collect(),
             boss,

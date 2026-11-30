@@ -73,6 +73,7 @@ Los puntos se ganan al subir de nivel (XP por enemigo) y con las 4 plumas de que
 | `src/main.rs` | Ventana, bucle principal y escenas de depuración |
 | `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
 | `src/meta.rs` | Guardado persistente en JSON versionado |
+| `src/codex.rs` | Códices que cambian reglas del juego |
 | `src/boons.rs` / `src/choice.rs` | Bendiciones de los dioses, pactos de Tezcatlipoca y su pantalla de elección |
 | `src/rooms.rs` / `src/descent.rs` | Generador de salas y puertas del descenso; carga de salas y recompensas |
 | `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
@@ -96,6 +97,6 @@ cargo test                                            # reglas del nivel, stats 
 QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
 ```
 
-Escenas: `title`, `refugio`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
+Escenas: `title`, `refugio`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
 Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
 al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).

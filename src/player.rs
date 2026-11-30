@@ -128,6 +128,10 @@ impl Game {
         let facing = p.facing;
         let pos = p.pos;
 
+        if jumped == 2 && self.codices.air_jump_gust() {
+            // Códice del Colibrí: ráfaga hacia abajo en cada salto aéreo
+            self.projs.push(Proj::new(PK::Wind, vec2(center.x, pos.y + PH), vec2(0.0, 260.0), 6.0, 2 + st.dmg, 0.45, true, true, false));
+        }
         if jumped > 0 {
             self.audio.play(Sfx::Jump);
             let hp = self.equip.head.color();

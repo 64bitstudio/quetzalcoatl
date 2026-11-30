@@ -9,9 +9,9 @@
 | Tamoanchan (provisional) | `ui.rs::draw_tamoanchan` | Refugio entre partidas: estadísticas guardadas (descensos, victorias, mejor combo, bajas), Enter para descender, Esc al título |
 | Puertas | `render.rs::draw_doors` | Arco con cabezas de serpiente; encima, ícono y nombre de la recompensa (o "Nivel N"); "Arriba / E: entrar" al pararse frente a una abierta |
 | Elección de bendición/pacto | `choice.rs::draw_choice` | 3 cartas (2 en pactos + "Rechazar") con ícono del dios, rareza, descripción y maldición |
-| Menú: Bendiciones | `ui.rs::draw_boons_tab` | Tercera pestaña (E/Q o 1/2/3): bendiciones de la partida, dios dominante y maldiciones |
+| Menú: Build | `ui.rs::draw_boons_tab` | Tercera pestaña (E/Q o 1/2/3): bendiciones (dios dominante, maldiciones) y Códices con su regla completa |
 | HUD del descenso | `ui.rs::draw_hud` | "NIVEL n - SALA r/total" y huesos de la partida, arriba al centro |
-| HUD: bendiciones | `ui.rs::draw_hud` | Gemas del color de cada dios bajo el panel y maldiciones activas en morado |
+| HUD: bendiciones y Códices | `ui.rs::draw_hud` | Gemas del color de cada dios, marcas de amate por Códice y maldiciones activas en morado |
 | Aviso de guardado | `ui.rs::draw_save_msg` | En título y Tamoanchan si el guardado estaba dañado (se respaldó) o no se pudo escribir |
 | Resumen | `ui.rs::draw_resumen` | Al morir o ganar: zona alcanzada, tiempo, bajas, combo máximo, nivel/habilidades, semilla |
 
