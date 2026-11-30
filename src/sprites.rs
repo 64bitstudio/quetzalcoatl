@@ -1590,7 +1590,7 @@ pub fn boss_canvas(p: &P, arms_up: bool) -> Canvas {
     l.capsule(q + vec2(-2.8 * k, 0.0), q + vec2(2.8 * k, 0.0), 1.4, &pl.gold);
     l.ellipse_shaded(wr.x, wr.y, 2.0 * k, 2.0 * k, &black);
     cv.blit(&l, 0, 0, true);
-    cv.outline();
+    finish(&mut cv, hex(0xd0c0ff));
     cv
 }
 
@@ -1661,7 +1661,7 @@ pub fn itzpapalotl_canvas(flap: f32, dive: bool, claws_out: bool) -> Canvas {
     cv.set(hc.x as i32 - 3, hc.y as i32 - 1, hex(0xc08aff));
     cv.set(hc.x as i32 + 3, hc.y as i32 - 1, hex(0xc08aff));
     cv.poly(&[hc + vec2(-4.0, 5.0), hc + vec2(4.0, 5.0), hc + vec2(0.0, 13.0)], ob.l());
-    cv.outline();
+    finish(&mut cv, hex(0xffb0a0));
     cv
 }
 
@@ -1747,7 +1747,7 @@ pub fn mictlantecuhtli_canvas(p: &P, arms: f32) -> Canvas {
     for (dx, dy) in [(-8.0, 30.0), (6.0, 38.0), (-3.0, 52.0), (9.0, 60.0), (-10.0, -4.0), (5.0, 2.0)] {
         cv.set_on((sh.x + dx) as i32, (sh.y + dy) as i32, blood);
     }
-    cv.outline();
+    finish(&mut cv, hex(0xc0ffd8));
     cv
 }
 
