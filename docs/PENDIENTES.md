@@ -54,8 +54,20 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 ## Balance y piloto (ticket 013)
 
-- **Duración de partida (P6, meta 20–30 min):** con el piloto en modo invencible, 13 partidas completas (niveles 1→9, semillas 11, 21, 31 y 41) duraron entre 15 y 22 min de juego, con una **media de 17.8 min**. Ese tiempo es solo de acción: el reloj se detiene en las elecciones de puertas, bendiciones y menús, y el piloto nunca muere ni duda. Una persona va más lento y además elige y lee, así que **probablemente** queda dentro de 20–30 min, pero **falta validarlo jugando**. No se cambiaron números de balance sin esos datos. Si al jugar sale corto, la palanca más directa es sumar una sala por nivel (hoy hay 5–7).
-- **Dificultad con el piloto que sí muere:** en 22 partidas (semillas 7 y 8) siempre cayó en los niveles 2–3, en unos 2–4 min, aun con Xólotl reviviéndolo. El piloto pelea mucho peor que una persona (no esquiva con intención), así que esto no mide la dificultad real; sirve de referencia para comparar cambios futuros.
-- **Límites del piloto (no son trabas del juego):** el piloto no encuentra la ruta hacia un enemigo que está en una cornisa a más de 3 tiles de altura; el vigilante lo detecta como `TRABA` y corta la corrida. En el prólogo, un enemigo volador a veces lo empuja al mismo foso. Ninguna de las dos le pasa a una persona, que puede rodear o saltar a tiempo.
-- **Mejora continua (regla 10):** el vigilante de trabas y `QZ_SEED`, que ahora también fija el azar del combate, permiten reproducir cualquier traba exacta. Propuesta: una prueba de humo con el piloto (`QZ_RUNLOG`, 3 semillas) como paso fijo antes de cerrar tickets que toquen salas o enemigos.
+Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`. Se repitió dos veces y salieron cifras idénticas.
 
+- **Duración de partida (P6, meta 20–30 min) — sin cumplir, decisión del PO:**
+  - **Qué se midió:** el piloto en modo invencible, desde Tamoanchan, hizo 4 corridas (semillas 11, 21, 31 y 41) con un límite de 300 000 actualizaciones cada una. Completaron **13 partidas** (niveles 1→9) de entre 15.2 y 21.9 min de juego, con una **media de 17.8 min**.
+  - **Cómo terminó cada corrida:** las semillas 11 y 31 terminaron por `TRABA` después de 3 y 1 victorias. Las semillas 21 y 41 llegaron al límite de actualizaciones a media partida.
+  - **Qué no incluye:** el reloj se detiene en las elecciones de puerta y bendición y en los menús, y el piloto nunca muere ni duda.
+  - **Qué falta:** una persona probablemente tarda más, pero **no se ha medido jugando**. No se cambiaron números de balance sin esos datos. Si al jugar sale corto, la palanca más directa es sumar una sala por nivel (hoy hay entre 5 y 7).
+- **Dificultad con el piloto que sí muere:** 22 partidas (semillas 7 y 8, 150 000 actualizaciones cada una, medidas con el código del 013; la prueba de humo del 008 cita estas mismas corridas).
+  - Siempre cayó en el nivel 2 o 3, en unos 2–4 min, aun con Xólotl reviviéndolo 1 o 2 veces.
+  - El piloto pelea mucho peor que una persona, así que esto no mide la dificultad real. Sirve de referencia para comparar cambios.
+- **Trabas detectadas (abierto, confirmar jugando):** las 2 `TRABA` son el mismo caso. Un enemigo Escudo quedó en una cornisa entre 66 y 70 px (más de 4 tiles) arriba del piloto: en el nivel 8, sala 4, con la semilla 11, y en el nivel 9, sala 3, con la semilla 31.
+  - La prueba `traversable` garantiza que cada aparición de las oleadas se alcanza con el salto del jugador, encadenando plataformas.
+  - El piloto solo salta en vertical bajo el enemigo, así que lo más probable es que sea un límite del piloto. Falta confirmar jugando que una persona llega a esa cornisa.
+  - Para reproducirlo: `QZ_SCENE=refugio QZ_GOD=1 QZ_AUTO=1 QZ_SEED=11 QZ_SPEED=16 QZ_FRAMES=300000`.
+- **Otro límite conocido del piloto:** solo camina en horizontal hacia una emboscada que no se ha activado. Si la zona está en otro piso, no llega y el vigilante lo marca como `TRABA`.
+- **Prólogo:** antes de fijar el azar, un enemigo volador empujó varias veces al piloto al mismo foso del prólogo. Por eso las mediciones arrancan desde Tamoanchan.
+- **Mejora continua (regla 10):** el vigilante sale con código 2 aunque no haya `QZ_SHOT`, y `QZ_SEED` fija también el azar del combate. Propuesta: un script de humo con 3 semillas como paso fijo antes de cerrar tickets que toquen salas o enemigos. El script guardaría las líneas `[partida]` y `TRABA` en un archivo, para que las cifras se puedan comprobar.
