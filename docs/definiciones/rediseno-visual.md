@@ -1,6 +1,6 @@
 # Definición: Rediseño visual — "El guerrero serpiente en el Mictlán"
 
-> Estado: **aprobado — VoBo del PO 2026-11-30** ("doy vobo dale hasta terminar"). Las preguntas P1–P3 no se contestaron por separado; se toman las opciones de menor riesgo indicadas abajo y quedan en `docs/PENDIENTES.md` para revisarlas al final.
+> Estado: **implementado** (tickets 015–025, PRs #17–#27; capturas en `docs/capturas/`). **Aprobado — VoBo del PO 2026-11-30** ("doy vobo dale hasta terminar"). Las preguntas P1–P3 no se contestaron por separado; se toman las opciones de menor riesgo indicadas abajo y quedan en `docs/PENDIENTES.md` para revisarlas al final.
 > Referencia: el moodboard de 6 propuestas que trajo el PO (`Gemini_Generated_Image_4j6spu4j6spu4j6s.jpeg`, se guarda como `docs/definiciones/rediseno-visual-moodboard.jpeg`).
 
 ## Resumen ejecutivo

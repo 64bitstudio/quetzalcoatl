@@ -72,7 +72,14 @@ Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`.
 - **Prólogo:** antes de fijar el azar, un enemigo volador empujó varias veces al piloto al mismo foso del prólogo. Por eso las mediciones arrancan desde Tamoanchan.
 - **Mejora continua (regla 10):** el vigilante sale con código 2 aunque no haya `QZ_SHOT`, y `QZ_SEED` fija también el azar del combate. Propuesta: un script de humo con 3 semillas como paso fijo antes de cerrar tickets que toquen salas o enemigos. El script guardaría las líneas `[partida]` y `TRABA` en un archivo, para que las cifras se puedan comprobar.
 
-## Rediseño visual (definición aprobada 2026-11-30)
+## Rediseño visual (definición aprobada 2026-11-30, implementado en los tickets 015–025)
+
+- **Mejora de hook (regla 10, visto en los PRs #17–#27):** cuando `gh pr create` se ejecuta dentro de un script, el gate `qa-review-pr-create.sh` no se dispara, porque el hook busca el texto literal del comando. Se corrió a mano en cada PR (`merge_pr.sh` lo detecta). Propuesta: que `qa-review-pr-merge.sh` corra el chequeo si el PR no tiene comentario de QA, así no depende de cómo se creó el PR.
+- **Visual por revisar jugando:**
+  - La vista más grande con escala fraccionaria en la ventana de 1280×720.
+  - La fuente Jersey 10.
+  - La oscuridad del nivel 8, ahora con hongos que alumbran.
+  - El tamaño de los jefes.
 
 - **P1–P3 tomadas por defecto** al dar el VoBo sin contestarlas: tabla de biomas tal cual, Tezcatlipoca crece solo en dibujo (hitbox igual) y prólogo redibujado con la propuesta 6. Revisar.
 - **Riesgo R1 (piloto, revisar):** el arte sigue procedural. El nivel 1 (río de sangre, cráneos tallados, puente de huesos) quedó en `docs/capturas/019-nivel1.png`; como el VoBo fue "dale hasta terminar", se siguió con los demás biomas sin esperar la revisión del piloto. Si no convence, replantear (p. ej. PNG a mano).
