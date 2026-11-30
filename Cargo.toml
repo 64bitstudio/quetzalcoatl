@@ -1,0 +1,18 @@
+[package]
+name = "quetzalcoatl"
+version = "0.1.0"
+edition = "2021"
+description = "Plataformas 2D pixel art: Quetzalcoatl contra Tezcatlipoca"
+
+[dependencies]
+macroquad = { version = "0.4", features = ["audio"] }
+
+# Dependencias optimizadas incluso en debug para que `cargo run` vaya fluido.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1
