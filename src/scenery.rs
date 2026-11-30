@@ -975,7 +975,7 @@ impl Scenery {
             fg,
             tile_src,
             deco_chance,
-            water: [0, 7].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
+            water: [1, 7, 0].iter().map(|li| Spr::new(&crate::biomes::water_tile(*li), 0.0, 0.0)).collect(),
             top,
             fill: fills,
             plat,

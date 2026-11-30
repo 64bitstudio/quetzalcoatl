@@ -56,10 +56,10 @@ pub const BIOMES: [Biome; 9] = [
     },
     Biome {
         name: "Cerros que chocan",
-        sky: [(0.0, 0x0e0606), (0.4, 0x2a120c), (0.75, 0x4a2414), (1.0, 0x7a4220)],
-        rock: [0x1e0e08, 0x3a1e10, 0x5a321c, 0x86522e],
+        sky: [(0.0, 0x07040a), (0.4, 0x1a0a10), (0.75, 0x3a1410), (1.0, 0x6a2a10)],
+        rock: [0x100a14, 0x221826, 0x3a2a3a, 0x5c4656],
         top: [0x3a2412, 0x5e3a1c, 0x8a5a2e, 0xc08a4a],
-        accent: 0xe0a050,
+        accent: 0xff7a20,
         rock_style: Rock::Natural,
         plat: Plat::Losa,
         deco_chance: 26,
@@ -68,8 +68,8 @@ pub const BIOMES: [Biome; 9] = [
         name: "Cerro de navajas",
         sky: [(0.0, 0x030206), (0.4, 0x0e0818), (0.75, 0x1e1032), (1.0, 0x34184a)],
         rock: [0x07060c, 0x110e1a, 0x1c1828, 0x4a4468],
-        top: [0x110e1a, 0x241e36, 0x3e3456, 0x8a80c0],
-        accent: 0xb89aff,
+        top: [0x0a1a16, 0x14402e, 0x22805a, 0x5af0b0],
+        accent: 0x3ef0a0,
         rock_style: Rock::Vidrio,
         plat: Plat::Obsidiana,
         deco_chance: 40,
@@ -374,6 +374,18 @@ fn deco(b: &Biome, li: usize, i: usize) -> Canvas {
             cv.poly(&[vec2(15.0, 24.0), vec2(16.0, 18.0), vec2(19.0, 23.0)], bone.m());
             cv.ellipse(19.0, 26.0, 1.2, 1.2, hex(0x140a10));
         }
+        (1, 2) => {
+            // grieta de lava en la roca (emite luz, ticket 019)
+            let st = ramp(b.rock);
+            cv.ellipse_shaded(20.0, 27.0, 11.0, 6.0, &st);
+            for (k, c) in [(0, 0xff8a1a), (1, 0xffe070)] {
+                let mut p = vec2(12.0 + k as f32, 27.0);
+                for _ in 0..16 {
+                    cv.fp(p, hex(c));
+                    p += vec2(1.0, (h01(p.x as i32, k, 416) - 0.5) * 1.6);
+                }
+            }
+        }
         (1, _) => {
             // peñascos
             let st = ramp(b.top);
@@ -480,22 +492,75 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
             // cañón y río de las almas
             mountain(&mut far, 120.0, 40.0, 200.0, 220.0, far_lit, far_dark, None, 401);
             mountain(&mut far, 460.0, 60.0, 220.0, 220.0, far_lit, far_dark, None, 402);
+            // cráneos gigantes tallados en los acantilados (moodboard 5)
+            let carved = Ramp::hex4(0x0a161c, 0x12262e, 0x1c3a44, 0x2e5a64);
+            for k in 0..3 {
+                let x = 100.0 + k as f32 * 210.0 + h01(k, 5, 405) * 30.0;
+                let y = 34.0 + h01(k, 6, 405) * 16.0;
+                // columna de roca que sostiene el cráneo hasta el fondo
+                far.rect((x - 22.0) as i32, y as i32, 44, 220 - y as i32, carved.d());
+                far.ellipse_shaded(x, y, 30.0, 26.0, &carved);
+                far.ellipse_shaded(x, y + 24.0, 19.0, 12.0, &carved);
+                for ex in [-12.0, 12.0] {
+                    far.ellipse(x + ex, y + 2.0, 7.0, 8.0, hex(0x03080a));
+                    far.ellipse(x + ex, y + 3.0, 2.0, 2.0, Color::new(1.0, 0.25, 0.2, 0.8));
+                }
+                far.poly(&[vec2(x - 4.0, y + 15.0), vec2(x, y + 7.0), vec2(x + 4.0, y + 15.0)], hex(0x03080a));
+                for t in 0..6 {
+                    far.rect((x - 13.0 + t as f32 * 4.5) as i32, (y + 27.0) as i32, 3, 6, carved.l());
+                }
+            }
+            // río de sangre con calaveras flotando
+            let blood = [0x1a0204, 0x3a0608, 0x6a0c10, 0xb02020];
             for y in 150..200 {
                 for x in 0..640 {
                     let n = fbm(x as f32 / 24.0, y as f32 / 4.0, 403, 27);
-                    let c = if n > 0.62 { acc } else if n > 0.45 { hex(0x1e5a5a) } else { hex(0x0c2a30) };
-                    near.set(x, y, c);
+                    let c = if n > 0.66 { blood[3] } else if n > 0.5 { blood[2] } else if n > 0.36 { blood[1] } else { blood[0] };
+                    near.set(x, y, hex(c));
+                }
+            }
+            let bone = Ramp::of(0xd8d0c0);
+            for k in 0..9 {
+                let x = k as f32 * 72.0 + h01(k, 1, 404) * 30.0;
+                let y = 158.0 + h01(k, 2, 404) * 30.0;
+                near.ellipse_shaded(x, y, 4.0, 3.4, &bone);
+                for ex in [-1.5, 1.5] {
+                    near.ellipse(x + ex, y + 0.3, 1.0, 1.1, hex(0x140a10));
                 }
             }
             for k in 0..8 {
-                let x = k as f32 * 80.0 + h01(k, 1, 404) * 30.0;
-                near.ellipse_shaded(x, 150.0, 14.0 + h01(k, 2, 404) * 10.0, 8.0, &r);
+                let x = k as f32 * 80.0 + h01(k, 1, 406) * 30.0;
+                near.ellipse_shaded(x, 150.0, 14.0 + h01(k, 2, 406) * 10.0, 8.0, &r);
             }
         }
         1 => {
             // dos cordilleras enormes que se miran
             mountain(&mut far, 100.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 411);
             mountain(&mut far, 540.0, 10.0, 160.0, 220.0, far_lit, far_dark, None, 412);
+            // cascadas de lava entre los cerros (moodboard 1)
+            let lava = [0x6a1406, 0xc0400c, 0xff8a1a, 0xffe070];
+            for k in 0..4 {
+                let x0 = 60.0 + k as f32 * 160.0 + h01(k, 1, 414) * 40.0;
+                let wid = 5.0 + h01(k, 2, 414) * 6.0;
+                for y in 0..220 {
+                    let sway = (y as f32 / 18.0 + k as f32).sin() * 1.5;
+                    for dx in -(wid as i32) - 3..=(wid as i32) + 3 {
+                        let d = dx as f32 - sway;
+                        let x = (x0 + dx as f32) as i32;
+                        if d.abs() <= wid {
+                            let core = 1.0 - d.abs() / wid;
+                            let n = fbm(x as f32 / 3.0, y as f32 / 9.0 - k as f32, 415, 213) * 0.4;
+                            let i = ((core + n) * 2.2).clamp(0.0, 3.0) as usize;
+                            far.set(x, y, hex(lava[i]));
+                        } else if d.abs() <= wid + 3.0 {
+                            far.set(x, y, Color::new(1.0, 0.4, 0.1, 0.25));
+                        }
+                    }
+                }
+                // charco que brilla al pie
+                far.ellipse(x0, 214.0, wid * 3.0, 5.0, hex(lava[2]));
+                far.ellipse(x0, 214.0, wid * 1.6, 2.5, hex(lava[3]));
+            }
             mountain(&mut near, 320.0, 40.0, 180.0, 200.0, hex(b.rock[2]), hex(b.rock[0]), None, 413);
         }
         2 => {
@@ -509,6 +574,8 @@ fn bg(b: &Biome, li: usize) -> Vec<Layer> {
                     let w = 8.0 + h01(k, 3, seed) * 12.0;
                     cv.poly(&[vec2(x - w, hh), vec2(x, hh - h), vec2(x + w, hh)], ob.s());
                     cv.line(vec2(x - 1.0, hh - h + 4.0), vec2(x - w * 0.5, hh), ob.l());
+                    // filo de jade luminoso (moodboard 3)
+                    cv.line(vec2(x, hh - h), vec2(x - w, hh), Color::new(0.24, 0.94, 0.63, 0.55));
                 }
             }
         }
@@ -764,7 +831,12 @@ pub fn art(li: usize) -> BiomeArt {
 /// Tile de agua (ríos y aguas oscuras): 32×32, superficie animada aparte.
 pub fn water_tile(li: usize) -> Canvas {
     let mut cv = Canvas::new(32, 32);
-    let deep = if li == 7 { [0x02060c, 0x061220, 0x0c2236] } else { [0x0a2a30, 0x14454a, 0x226a6a] };
+    let deep = match li {
+        7 => [0x02060c, 0x061220, 0x0c2236],
+        // Apanohuaya: río de sangre (moodboard 5, ticket 019)
+        0 => [0x240406, 0x4a0a0e, 0x7a1418],
+        _ => [0x0a2a30, 0x14454a, 0x226a6a],
+    };
     for y in 0..32 {
         for x in 0..32 {
             let n = fbm(x as f32 / 8.0, y as f32 / 3.0, 500 + li as i32, 4);

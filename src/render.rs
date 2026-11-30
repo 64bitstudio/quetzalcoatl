@@ -39,6 +39,31 @@ impl Game {
             };
             ls.push(Light::new(pr.pos, r, c, i));
         }
+        // luces del escenario: decoraciones que brillan y la superficie del agua
+        let (cx, cy) = (self.cam.x, self.cam.y);
+        let (tx0, tx1) = ((cx / TS) as i32 - 2, ((cx + VW) / TS) as i32 + 2);
+        let (ty0, ty1) = ((cy / TS) as i32 - 2, ((cy + VH) / TS) as i32 + 2);
+        let water = water_kind(self.scene == Scene::Partida, self.run.depth);
+        for ty in ty0..ty1 {
+            for tx in tx0..tx1 {
+                let t = self.level.get(tx, ty);
+                let (x, y) = (tx as f32 * TS, ty as f32 * TS);
+                if t == WATER && self.level.get(tx, ty - 1) != WATER && tx % 2 == 0 {
+                    let c = match water {
+                        1 => Color::new(0.3, 0.9, 0.85, 1.0),
+                        2 => Color::new(1.0, 0.2, 0.15, 1.0),
+                        _ => Color::new(0.5, 0.9, 1.0, 1.0),
+                    };
+                    ls.push(Light::new(vec2(x + TS, y + 2.0), 26.0, c, 0.22));
+                }
+                if let Some((zone, i, _)) = self.deco_at(tx, ty) {
+                    if let Some((c, r, k, dy)) = deco_light(zone, i) {
+                        let flick = 1.0 + (self.time * 7.0 + x).sin() * 0.06;
+                        ls.push(Light::new(vec2(x + TS / 2.0, y + dy), r * flick, c, k));
+                    }
+                }
+            }
+        }
         for pk in self.pickups.iter().filter(|p| !p.taken) {
             ls.push(Light::new(pk.pos, 14.0, Color::new(1.0, 0.85, 0.5, 1.0), 0.18));
         }
@@ -69,6 +94,69 @@ impl Game {
         self.terrain = Some(crate::terrain::Terrain { serial: l.serial, base: l.tiles.iter().map(|&t| t == SOLID).collect(), w: l.w, h: l.h, chunks });
     }
 
+    /// Partículas de ambiente de cada bioma (pantalla, sin estado: salen del tiempo y un hash).
+    pub(crate) fn draw_ambient_fx(&self, depth: u8, cam_x: f32) {
+        let t = self.time;
+        match depth {
+            1 => {
+                // niebla baja sobre el río y gotas rojas que suben
+                for i in 0..10 {
+                    let speed = 6.0 + (art::hash(i, 1) % 8) as f32;
+                    let x = ((art::hash(i, 2) % 600) as f32 - cam_x * 0.6 + t * speed).rem_euclid(VW + 120.0) - 60.0;
+                    let y = VH - 30.0 - (art::hash(i, 3) % 60) as f32;
+                    let w = 50.0 + (art::hash(i, 4) % 50) as f32;
+                    draw_rectangle(x, y, w, 3.0, Color::new(0.6, 0.75, 0.78, 0.06));
+                    draw_rectangle(x + 8.0, y + 1.0, w - 16.0, 1.5, Color::new(0.7, 0.85, 0.85, 0.07));
+                }
+                for i in 0..14 {
+                    let x = ((art::hash(i, 5) % 500) as f32 - cam_x * 0.9).rem_euclid(VW);
+                    let life = (t * 0.25 + (art::hash(i, 6) % 100) as f32 / 100.0).fract();
+                    px_rect(x, VH - life * 90.0, 0.5, 0.5, Color::new(1.0, 0.3, 0.25, 0.8 * (1.0 - life)));
+                }
+            }
+            2 => {
+                // brasas que suben de la lava
+                for i in 0..26 {
+                    let x0 = ((art::hash(i, 7) % 700) as f32 - cam_x * 0.8).rem_euclid(VW + 40.0) - 20.0;
+                    let life = (t * (0.18 + (art::hash(i, 8) % 10) as f32 / 60.0) + (art::hash(i, 9) % 100) as f32 / 100.0).fract();
+                    let x = x0 + (t * 2.0 + i as f32).sin() * 6.0 * life;
+                    let c = if life < 0.4 { hex(0xffe070) } else { hex(0xff7a20) };
+                    px_rect(x, VH + 4.0 - life * VH * 0.9, 0.5, 0.5, with_alpha(c, 1.0 - life));
+                }
+            }
+            3 => {
+                // destellos de jade en el aire
+                for i in 0..20 {
+                    let x = ((art::hash(i, 10) % 800) as f32 - cam_x * 0.7).rem_euclid(VW);
+                    let y = (art::hash(i, 11) % (VH as u32 - 20)) as f32 + 10.0;
+                    let tw = ((t * 2.0 + (art::hash(i, 12) % 100) as f32 / 16.0).sin()).max(0.0);
+                    if tw > 0.6 {
+                        let a = (tw - 0.6) * 2.5;
+                        px_rect(x, y, 0.5, 0.5, Color::new(0.6, 1.0, 0.8, a));
+                        px_rect(x - 1.0, y, 0.5, 0.5, Color::new(0.3, 1.0, 0.7, a * 0.5));
+                        px_rect(x + 1.0, y, 0.5, 0.5, Color::new(0.3, 1.0, 0.7, a * 0.5));
+                        px_rect(x, y - 1.0, 0.5, 0.5, Color::new(0.3, 1.0, 0.7, a * 0.5));
+                        px_rect(x, y + 1.0, 0.5, 0.5, Color::new(0.3, 1.0, 0.7, a * 0.5));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Decoración sobre la superficie del bloque (zona, índice, volteada), si le toca una.
+    pub(crate) fn deco_at(&self, tx: i32, ty: i32) -> Option<(usize, usize, bool)> {
+        if self.level.get(tx, ty) != SOLID || self.level.get(tx, ty - 1) == SOLID || self.level.get(tx, ty - 1) == PLAT {
+            return None;
+        }
+        let zone = self.level.zone_at_tile(tx);
+        let h = art::hash(tx as i64, ty as i64 * 7 + 3);
+        if (h % 100) >= self.scenery.deco_chance[zone] {
+            return None;
+        }
+        Some((zone, (h / 100) as usize % self.scenery.deco[zone].len(), (h / 7).is_multiple_of(2)))
+    }
+
     pub(crate) fn draw(&mut self) {
         self.bank.player.ensure(&self.equip, None);
         self.bank.player.ensure(&self.equip, self.plume());
@@ -96,9 +184,13 @@ impl Game {
             set_camera(&screen_cam);
             let fz = self.level.zone_at_tile(((cx + VW / 2.0) / TS) as i32);
             self.scenery.draw_fg(fz, cx);
+            if self.scene == Scene::Partida {
+                self.draw_ambient_fx(self.run.depth, cx);
+            }
             self.gather_lights();
             let dark = crate::hazards::draws_darkness(self.run.depth) && self.scene == Scene::Partida;
-            self.light.render(vec2(cx, cy), crate::light::ambient(self.run.depth, dark));
+            let depth = if self.scene == Scene::Partida { self.run.depth } else { 0 };
+            self.light.render(vec2(cx, cy), crate::light::ambient(depth, dark));
             set_camera(&screen_cam);
             self.light.composite();
             self.draw_hud();
@@ -220,23 +312,23 @@ impl Game {
                                 px_rect(x + TS - 1.5, y, 1.5, TS, Color::new(0.0, 0.0, 0.05, 0.45));
                             }
                         }
-                        if top && self.level.get(tx, ty - 1) != PLAT {
-                            let h = art::hash(tx as i64, ty as i64 * 7 + 3);
-                            let chance = self.scenery.deco_chance[zone];
-                            if (h % 100) < chance {
-                                let d = &self.scenery.deco[zone];
-                                decos.push((zone, (h / 100) as usize % d.len(), x + TS / 2.0, y, (h / 7).is_multiple_of(2)));
-                            }
+                        if let Some((z, i, flip)) = self.deco_at(tx, ty) {
+                            decos.push((z, i, x + TS / 2.0, y, flip));
                         }
                     }
                     PLAT => self.scenery.plat[zone].draw(x, y, false, 0.5, WHITE, false),
                     SPIKE => self.scenery.spike.draw(x, y, false, 0.5, WHITE, false),
                     WATER => {
-                        let dark = self.run.depth == 8;
-                        self.scenery.water[dark as usize].draw(x, y, false, 0.5, WHITE, false);
+                        // 0: agua, 1: aguas oscuras (nivel 8), 2: río de sangre (nivel 1)
+                        let kind = water_kind(self.scene == Scene::Partida, self.run.depth);
+                        self.scenery.water[kind].draw(x, y, false, 0.5, WHITE, false);
                         if self.level.get(tx, ty - 1) != WATER {
                             // superficie con oleaje
-                            let c = if dark { hex(0x4ae0d0) } else { hex(0x9af0e0) };
+                            let c = match kind {
+                                1 => hex(0x4ae0d0),
+                                2 => hex(0xff6a5a),
+                                _ => hex(0x9af0e0),
+                            };
                             for k in 0..4 {
                                 let ox = ((self.time * 6.0 + tx as f32 * 2.0 + k as f32 * 4.0) % TS).floor();
                                 px_rect(x + ox, y + ((self.time * 3.0 + k as f32).sin() * 0.5).round(), 3.0, 0.5, with_alpha(c, 0.8));
@@ -258,6 +350,11 @@ impl Game {
         }
         for (zone, i, x, y, flip) in decos {
             self.scenery.deco[zone][i].draw(x, y, flip, 0.5, WHITE, false);
+            if zone == 5 && i == 2 {
+                // grieta de lava que late
+                let a = 0.35 + (self.time * 3.0 + x * 0.1).sin() * 0.2;
+                draw_circle(x, y - 2.5, 5.0, with_alpha(hex(0xff8a1a), a * 0.5));
+            }
             if zone == 1 && i == 1 {
                 self.draw_flame(vec2(x, y - 9.0), 1.0);
             }
@@ -721,5 +818,49 @@ mod fit_tests {
         assert_eq!(fit_scale(1536.0, 864.0), 2.0);
         // ventana más chica que el render target: se reduce
         assert!(fit_scale(640.0, 360.0) < 1.0);
+    }
+}
+
+/// Qué agua se dibuja: aguas oscuras en el nivel 8, río de sangre en el nivel 1, agua clara en el resto
+/// (p. ej. el día Atl o el prólogo).
+pub fn water_kind(in_run: bool, depth: u8) -> usize {
+    match (in_run, depth) {
+        (true, 8) => 1,
+        (true, 1) => 2,
+        _ => 0,
+    }
+}
+
+/// Luz de una decoración: (color, radio, intensidad, altura sobre el bloque).
+pub fn deco_light(zone: usize, i: usize) -> Option<(Color, f32, f32, f32)> {
+    match (zone, i) {
+        // prólogo: antorchas del templo y velas del Mictlán
+        (1, 1) => Some((Color::new(1.0, 0.6, 0.2, 1.0), 34.0, 0.45, -9.0)),
+        (2, 2) => Some((Color::new(1.0, 0.75, 0.3, 1.0), 22.0, 0.3, -8.0)),
+        // nivel 2: grietas de lava
+        (5, 2) => Some((Color::new(1.0, 0.45, 0.1, 1.0), 30.0, 0.42, -2.0)),
+        // nivel 3: cristales de obsidiana con reflejo de jade
+        (6, _) => Some((Color::new(0.25, 1.0, 0.65, 1.0), 20.0, 0.26, -10.0)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod scene_light_tests {
+    use super::*;
+
+    #[test]
+    fn each_river_has_its_own_water() {
+        assert_eq!(water_kind(true, 1), 2, "Apanohuaya: río de sangre");
+        assert_eq!(water_kind(true, 8), 1, "Aguas oscuras");
+        assert_eq!(water_kind(true, 4), 0, "agua del día Atl en otro nivel");
+        assert_eq!(water_kind(false, 1), 0, "el prólogo usa agua clara");
+    }
+
+    #[test]
+    fn glowing_decorations_light_the_biomes_of_the_moodboard() {
+        assert!(deco_light(5, 2).is_some(), "lava del nivel 2");
+        assert!((0..3).all(|i| deco_light(6, i).is_some()), "cristales del nivel 3");
+        assert!(deco_light(4, 0).is_none());
     }
 }

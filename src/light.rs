@@ -39,11 +39,16 @@ pub fn falloff(d: f32, x: i32, y: i32) -> f32 {
 /// Ambiente de cada escena: neutro salvo las Aguas oscuras (nivel 8), donde solo se ve lo que
 /// alumbra Quetzalcóatl (antes era la textura `darkness`).
 pub fn ambient(depth: u8, dark_level: bool) -> Color {
+    // fuera de la partida (prólogo, refugio) depth es 0: neutro
     if dark_level {
-        Color::new(0.035, 0.045, 0.07, 1.0)
-    } else {
-        let _ = depth;
-        Color::new(NEUTRAL, NEUTRAL, NEUTRAL, 1.0)
+        return Color::new(0.035, 0.045, 0.07, 1.0);
+    }
+    // biomas rediseñados: un poco más oscuros y con tinte, para que sus luces resalten (tickets 019–021)
+    match depth {
+        1 => Color::new(0.44, 0.47, 0.5, 1.0),
+        2 => Color::new(0.47, 0.42, 0.4, 1.0),
+        3 => Color::new(0.38, 0.37, 0.46, 1.0),
+        _ => Color::new(NEUTRAL, NEUTRAL, NEUTRAL, 1.0),
     }
 }
 
@@ -151,10 +156,15 @@ mod tests {
 
     #[test]
     fn neutral_ambient_leaves_the_scene_untouched() {
-        let amb = ambient(1, false);
+        let amb = ambient(0, false);
         for c in [Color::new(0.2, 0.5, 0.9, 1.0), Color::new(1.0, 0.0, 0.3, 1.0)] {
             let out = apply(c, amb);
             assert!((out.r - c.r).abs() < 1e-5 && (out.g - c.g).abs() < 1e-5 && (out.b - c.b).abs() < 1e-5);
+        }
+        // los biomas rediseñados oscurecen un poco, sin apagar
+        for d in 1..=9 {
+            let a = ambient(d, false);
+            assert!(a.r >= 0.35 && a.r <= NEUTRAL && a.b >= 0.35, "nivel {d} demasiado oscuro: {a:?}");
         }
         // las Aguas oscuras apagan casi todo
         let dark = apply(Color::new(0.8, 0.8, 0.8, 1.0), ambient(8, true));
@@ -163,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_light_brightens_and_tints() {
-        let amb = ambient(1, false);
+        let amb = ambient(0, false);
         let fire = Light::new(Vec2::ZERO, 40.0, Color::new(1.0, 0.5, 0.1, 1.0), 0.4);
         let lit = Color::new(amb.r + fire.color.r, amb.g + fire.color.g, amb.b + fire.color.b, 1.0);
         let out = apply(Color::new(0.4, 0.4, 0.4, 1.0), lit);
