@@ -201,6 +201,8 @@ pub struct Enemy {
     pub awake: bool,
     pub cd: f32,
     pub dead: bool,
+    /// Tiempo desde que murió (animación de muerte, ticket 023).
+    pub dead_t: f32,
     pub stun: f32,
     pub on_ground: bool,
     pub tornado_tick: f32,
@@ -251,6 +253,7 @@ impl Enemy {
             awake: false,
             cd: gen_range(0.5, 1.5),
             dead: false,
+            dead_t: 0.0,
             stun: 0.0,
             on_ground: false,
             tornado_tick: 0.0,
