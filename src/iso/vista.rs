@@ -1,0 +1,234 @@
+//! El mundo abierto dentro de la partida (ticket 067): dibuja el `World` del RPG con el motor isométrico, sus
+//! personajes animados y la interfaz del 066 con los datos reales. Las posiciones del `World` están en píxeles
+//! cenitales (16 por casilla); aquí, en vóxeles (8 por casilla): la mitad.
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use macroquad::prelude::*;
+
+use super::model::{self, Anim, Personaje};
+use super::{bake, compose, hud, project, Baker, IH, IW, UNIT};
+use crate::mundo::{Mundo, LADO, VOX};
+use crate::rpg::world::World;
+
+/// Rumbo en el mundo de cada dirección cenital (abajo es +y): para cuando el personaje está quieto.
+fn dir_de_mirada(f: crate::rpg::motion::Facing) -> i32 {
+    use crate::rpg::motion::Facing as F;
+    match f {
+        F::Abajo => 0,
+        F::Derecha => 2,
+        F::Arriba => 4,
+        F::Izquierda => 6,
+    }
+}
+
+/// Lo que se recuerda de un personaje entre cuadros para animarlo: posición, dirección y tiempo caminando.
+#[derive(Clone, Copy, Default)]
+struct Paso {
+    pos: Vec2,
+    dir: i32,
+    t: f32,
+}
+
+impl Paso {
+    fn mover(&mut self, pos: Vec2, quieto_dir: Option<i32>, dt: f32) -> (Anim, f32, i32) {
+        let d = pos - self.pos;
+        self.pos = pos;
+        if d.length() > 0.05 {
+            self.dir = model::direccion(d.x, d.y);
+            self.t += dt;
+            (Anim::Caminar, self.t, self.dir)
+        } else {
+            self.t = 0.0;
+            if let Some(q) = quieto_dir {
+                self.dir = q;
+            }
+            (Anim::Quieto, 0.0, self.dir)
+        }
+    }
+}
+
+/// Un personaje a dibujar: clave para animarlo, tipo de modelo, posición en vóxeles, dirección si está quieto e id.
+type Figura = (u64, i32, [f32; 2], Option<i32>, u32);
+
+pub struct Vista {
+    mundo: Arc<Mundo>,
+    baker: Baker,
+    units: HashMap<(i32, i32), bake::Baked>,
+    frame: compose::Frame,
+    img: Image,
+    tex: Texture2D,
+    pjs: HashMap<i32, Personaje>,
+    pasos: HashMap<u64, Paso>,
+    pub hud: hud::Hud,
+}
+
+/// Tipo de modelo de un compañero del grupo.
+fn tipo_de_aliado(k: crate::rpg::party::AllyKind) -> i32 {
+    use crate::rpg::party::AllyKind as A;
+    match k {
+        A::Xolotl => model::XOLOTL,
+        A::Aguila => 101,
+        A::Cihuacoatl => 3,
+        A::Mictecacihuatl => 5,
+    }
+}
+
+/// Tipo de modelo de un habitante por su letra (Tenoch, 067; los demás, gente de la ciudad).
+fn tipo_de_habitante(k: u8) -> i32 {
+    match k {
+        b't' => 0,
+        b'x' => model::XOLOTL,
+        b'g' => 101,
+        _ => 1,
+    }
+}
+
+impl Vista {
+    pub fn new(mundo: Arc<Mundo>) -> Vista {
+        let src: Arc<dyn super::Voxels> = mundo.clone();
+        let img = Image::gen_image_color(IW as u16, IH as u16, BLACK);
+        let tex = Texture2D::from_image(&img);
+        tex.set_filter(FilterMode::Nearest);
+        let mut pjs = HashMap::new();
+        pjs.insert(model::HERO, Personaje::new(model::HERO, model::HERO_SCALE));
+        let mut hud = hud::Hud::new();
+        hud.retrato(pjs[&model::HERO].sprite(Anim::Quieto, 0.0, 1));
+        Vista { mundo, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud }
+    }
+
+    fn personaje(&mut self, tipo: i32) {
+        self.pjs.entry(tipo).or_insert_with(|| Personaje::new(tipo, if tipo == model::HERO { model::HERO_SCALE } else { model::PEOPLE_SCALE }));
+    }
+
+    pub fn mundo(&self) -> &Arc<Mundo> {
+        &self.mundo
+    }
+
+    /// ¿Ya está horneado lo que se ve? (las capturas lo esperan)
+    pub fn listo(&self) -> bool {
+        self.baker.busy() == 0
+    }
+
+    /// Dibuja el mundo y la interfaz en la pantalla.
+    pub fn dibujar(&mut self, w: &World, dt: f32) {
+        let a_vox = |p: Vec2| [p.x / 2.0, p.y / 2.0];
+        let hc = a_vox(w.hero_center());
+        // la cámara del mundo (la mueven las escenas), en vóxeles
+        let foco = a_vox(w.cam + vec2(crate::art::VW, crate::art::VH) / 2.0);
+        let fz = self.mundo.suelo_en(foco[0], foco[1]);
+        let (cx, cy) = project(foco[0], foco[1], fz + 6.0);
+        let cam = ((cx - IW as f32 / 2.0).round() as i32, (cy - IH as f32 / 2.0).round() as i32);
+        // unidades visibles
+        let (ux, uy) = ((foco[0] as i32) / UNIT, (foco[1] as i32) / UNIT);
+        let mut want = compose::visible_units(cam, IW, IH, (ux, uy), LADO * VOX / UNIT);
+        want.sort_by_key(|&(x, y)| (x - ux).abs() + (y - uy).abs());
+        self.units.retain(|&(x, y), _| (x - ux).abs() + (y - uy).abs() <= 16);
+        for &k in &want {
+            if !self.units.contains_key(&k) {
+                self.baker.request(k.0, k.1);
+            }
+        }
+        for b in self.baker.collect() {
+            self.units.insert((b.ux, b.uy), b);
+        }
+        self.frame.clear([0.20, 0.32, 0.16]);
+        for k in &want {
+            if let Some(u) = self.units.get(k) {
+                self.frame.blit_unit(u, cam);
+            }
+        }
+        // personajes: (clave para animar, tipo, posición en vóxeles, dirección si está quieto, id)
+        let mut gente: Vec<Figura> = vec![];
+        for (i, a) in w.party.members.iter().enumerate() {
+            if w.party.active.contains(&i) && !a.down() {
+                gente.push((10 + i as u64, tipo_de_aliado(a.kind), a_vox(a.center()), None, 2 + i as u32));
+            }
+        }
+        for (i, (k, p)) in w.npcs().iter().enumerate() {
+            if w.party.members.iter().any(|m| crate::rpg::world::ally_npc(m.kind) == Some(*k)) {
+                continue;
+            }
+            gente.push((100 + i as u64, tipo_de_habitante(*k), a_vox(*p), Some(0), 20 + i as u32));
+        }
+        for (i, f) in w.foes.iter().enumerate().filter(|(_, f)| f.alive()) {
+            gente.push((1000 + i as u64, 101, a_vox(f.center()), None, 60 + i as u32));
+        }
+        self.frame.ring([hc[0], hc[1], self.mundo.suelo_en(hc[0], hc[1])], cam);
+        // el héroe al final, con su id (su silueta se trasluce)
+        gente.push((1, model::HERO, hc, Some(dir_de_mirada(w.hero.facing)), compose::HERO_ID));
+        for &(_, tipo, ..) in &gente {
+            self.personaje(tipo);
+        }
+        let (pjs, frame, pasos, src) = (&self.pjs, &mut self.frame, &mut self.pasos, self.mundo.as_ref());
+        for (clave, tipo, p, quieto, id) in gente {
+            let paso = pasos.entry(clave).or_insert(Paso { pos: vec2(p[0], p[1]), ..Default::default() });
+            let (anim, t, d) = paso.mover(vec2(p[0], p[1]), quieto, dt);
+            let z = src.suelo_en(p[0], p[1]);
+            frame.blit_sprite(pjs[&tipo].sprite(anim, t, d), [p[0], p[1], z], cam, id, src);
+        }
+        self.frame.post(&mut self.img.bytes);
+        self.tex.update(&self.img);
+        let k = (screen_width() / IW as f32).min(screen_height() / IH as f32);
+        let (sw, sh) = (IW as f32 * k, IH as f32 * k);
+        let (ox, oy) = ((screen_width() - sw) / 2.0, (screen_height() - sh) / 2.0);
+        draw_texture_ex(&self.tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
+        if w.scene.is_none() {
+            self.interfaz(w, dt, cam, (ox, oy, k));
+        }
+    }
+
+    fn interfaz(&mut self, w: &World, dt: f32, cam: (i32, i32), (ox, oy, k): (f32, f32, f32)) {
+        let ts = crate::rpg::motion::TS;
+        let casilla = |p: Vec2| ((p.x / ts) as i32, (p.y / ts) as i32);
+        let hc = casilla(w.hero_center());
+        self.hud.actualizar(&self.mundo, hc, dt);
+        let cu = crate::mundo::cuenca::cuenca();
+        let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
+        lugares.extend(self.mundo.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
+        let cerca = lugares.iter().filter(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2) < 100).min_by_key(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2));
+        self.hud.lugar(cerca.map(|(n, _)| n.as_str()));
+        // la misión activa: su objetivo y, si quien la dio está a la vista, la distancia hasta él
+        let journal = crate::rpg::quests::journal(&w.quests);
+        let activa = journal.iter().find(|e| e.objetivo.is_some());
+        let npcs = w.npcs();
+        let objetivo = activa.and_then(|e| {
+            let quien = e.origen.split(" · ").next().unwrap_or("");
+            npcs.iter().find(|(l, _)| crate::rpg::script::actor_of_letter(*l).is_some_and(|a| a.nombre == quien)).map(|(_, p)| (quien.to_string(), casilla(*p)))
+        });
+        let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| self.hud.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
+        if let Some((_, t)) = &objetivo {
+            marcas.push((*t, true));
+        }
+        let pasos_txt: Vec<(String, bool)> = activa.and_then(|e| e.objetivo.clone()).map(|o| vec![(o, false)]).unwrap_or_default();
+        let pasos: Vec<(&str, bool)> = pasos_txt.iter().map(|(s, b)| (s.as_str(), *b)).collect();
+        let linea = objetivo.as_ref().map(|(n, t)| hud::rastreo(hc, *t, n));
+        let grupo_txt: Vec<(String, f32)> = w.party.members.iter().map(|m| (m.kind.name().to_string(), m.hp as f32 / m.max_hp.max(1) as f32)).collect();
+        let grupo: Vec<(&str, f32, Color)> = grupo_txt.iter().map(|(n, v)| (n.as_str(), *v, Color::new(0.30, 0.28, 0.34, 1.0))).collect();
+        // la etiqueta del habitante al alcance
+        let etiqueta = w.npc_in_reach().and_then(|l| {
+            let nombre = crate::rpg::script::actor_of_letter(l).map(|a| a.nombre.as_str())?;
+            let p = npcs.iter().find(|(k, _)| *k == l)?.1;
+            let v = [p.x / 2.0, p.y / 2.0];
+            let (px, py) = project(v[0], v[1], self.mundo.suelo_en(v[0], v[1]) + 22.0);
+            Some((nombre, vec2(ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k)))
+        });
+        let frenesi = 1.0 - (w.hero.frenzy / 100.0).clamp(0.0, 1.0);
+        let habilidades = [("Z", "Ataque", 0.0), ("X", "Especial", 0.0), ("C", "Esquiva", 0.0), ("F", "Frenesí", frenesi), ("R", "Curación", 0.0)];
+        let titulo = activa.map(|e| e.nombre.clone()).unwrap_or_default();
+        self.hud.dibujar(&hud::Datos {
+            nombre: "Ehécatl-Quetzalcóatl",
+            vida: (w.hero.hp, w.hero.max_hp),
+            tonalli: (w.hero.tonalli as i32, w.hero.tonalli_max() as i32),
+            cautivos: *w.flags.get("cautivos").unwrap_or(&0) as u32,
+            grupo: &grupo,
+            // la veintena y el año los da el reloj del mundo (069)
+            reloj: (crate::calendar::Tonalli::of(super::JDN_1325).name(), "Tóxcatl · 2 Calli (1325)".into(), 10.0),
+            mision: activa.map(|_| (titulo.as_str(), "Era I", pasos.as_slice(), linea)),
+            habilidades: &habilidades,
+            etiqueta,
+            heroe: hc,
+            marcas: &marcas,
+        });
+    }
+}

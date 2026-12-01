@@ -235,43 +235,38 @@ mod tests {
 
     #[test]
     fn the_branched_quest_closes_the_branch_not_taken() {
+        // la fundación (067): Tenoch recibe a Quetzalcóatl como dios (rama 1) o como testigo (rama 2)
         let mut quests = BTreeMap::new();
-        quests.insert("ofrenda".to_string(), open("ofrenda").unwrap());
+        quests.insert("fundacion".to_string(), open("fundacion").unwrap());
         let mut flags = BTreeMap::new();
         let none = |_: &str| 0;
-        // sin superar el nivel 1, nada cambia
+        // sin hablar con Tenoch, nada cambia
         let (ch, _, _) = advance(&facts(&flags, &quests, vec![], &none));
         assert!(ch.is_empty());
-        // al superarlo, pasa a "volver"
-        let (ch, _, ev) = advance(&facts(&flags, &quests, vec![1], &none));
-        assert_eq!(ch[0].1.paso, "volver");
-        assert!(matches!(&ev[0], QuestEvent::Paso(_, o) if o.contains("Cihuacóatl")));
-        quests.insert(ch[0].0.clone(), ch[0].1.clone());
-        // ofrece cacao (rama 2): se cumple por esa rama, con su recompensa
-        flags.insert("ofrenda_rama".into(), 2);
-        let (ch, fx, ev) = advance(&facts(&flags, &quests, vec![1], &none));
+        // se queda como testigo (rama 2): pasa a "recorrer" por esa rama
+        flags.insert("tenoch_trato".into(), 2);
+        let (ch, _, ev) = advance(&facts(&flags, &quests, vec![], &none));
         let st = &ch[0].1;
-        assert!(st.terminada);
-        assert_eq!(st.rama.as_deref(), Some("cacao"));
-        assert!(fx.iter().any(|e| matches!(e, Efecto::Xp(_))), "recompensa de la misión");
-        assert!(matches!(&ev[0], QuestEvent::Cumplida(_, _, Some(r)) if r == "cacao"));
+        assert_eq!(st.paso, "recorrer");
+        assert_eq!(st.rama.as_deref(), Some("testigo"));
+        assert!(matches!(&ev[0], QuestEvent::Paso(_, o) if o.contains("Tenoch")));
         quests.insert(ch[0].0.clone(), st.clone());
-        // la otra rama quedó cerrada: aunque ahora se cumpla su condición, la misión no cambia
-        flags.insert("ofrenda_rama".into(), 1);
-        let (ch, fx, _) = advance(&facts(&flags, &quests, vec![1], &none));
+        // la otra rama quedó cerrada: aunque ahora se cumpla su condición, la misión sigue por la elegida
+        flags.insert("tenoch_trato".into(), 1);
+        let (ch, fx, _) = advance(&facts(&flags, &quests, vec![], &none));
         assert!(ch.is_empty() && fx.is_empty());
-        assert_eq!(quests["ofrenda"].rama.as_deref(), Some("cacao"));
+        assert_eq!(quests["fundacion"].rama.as_deref(), Some("testigo"));
     }
 
     #[test]
     fn the_journal_shows_the_current_objective_and_where_it_was_given() {
         let mut quests = BTreeMap::new();
-        quests.insert("ofrenda".to_string(), open("ofrenda").unwrap());
+        quests.insert("fundacion".to_string(), open("fundacion").unwrap());
         let j = journal(&quests);
         assert_eq!(j.len(), 1);
-        assert!(j[0].origen.contains("Cihuacóatl") && j[0].origen.contains("Tamoanchan"));
-        assert_eq!(j[0].objetivo.as_deref(), Some(find("ofrenda").unwrap().pasos[0].objetivo.as_str()));
-        quests.get_mut("ofrenda").unwrap().terminada = true;
+        assert!(j[0].origen.contains("Tenoch") && j[0].origen.contains("Tenochtitlan"));
+        assert_eq!(j[0].objetivo.as_deref(), Some(find("fundacion").unwrap().pasos[0].objetivo.as_str()));
+        quests.get_mut("fundacion").unwrap().terminada = true;
         assert_eq!(journal(&quests)[0].objetivo, None, "cumplida: sin objetivo");
     }
 }

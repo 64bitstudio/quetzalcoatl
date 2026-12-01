@@ -135,6 +135,14 @@ impl World {
                 return Ok(rooms::build(&dv.d, room, &dv.prog));
             }
         }
+        // el mundo abierto: el que se dejó al bajar, o uno nuevo con la semilla de la partida (067)
+        if id == zone::MUNDO {
+            if let Some((z, _)) = &self.mundo_vuelta {
+                return Ok(z.clone());
+            }
+            let semilla = self.flags.get("semilla").map(|&s| s as u64).unwrap_or(21);
+            return Ok(Zone::abierta(std::sync::Arc::new(crate::mundo::Mundo::new(semilla))));
+        }
         let mut z = zone::load(id)?;
         self.apply_works(&mut z);
         Ok(z)
@@ -418,7 +426,7 @@ mod tests {
         assert!(w.zone.dungeon);
         assert_eq!(w.dungeons[&1].visitas, 1);
         // salir por la escalera de la entrada regresa a Tamoanchan y olvida la mazmorra
-        w.enter("tamoanchan", b'A');
+        w.enter(zone::MUNDO, b'A');
         assert!(w.delve.is_none());
         // la segunda visita es otra mazmorra
         w.enter("mictlan", b'E');

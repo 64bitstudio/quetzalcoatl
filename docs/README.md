@@ -59,8 +59,8 @@ cargo clippy --all-targets -- -D warnings
 |---|---|
 | Cuenca de México fija (relieve y lugares/obras) | `assets/mundo/cuenca.txt` (64×64, leyenda en `src/mundo/cuenca.rs`) y `assets/mundo/cuenca.ron` |
 | Anclas, regiones | `assets/mundo/anclas.ron`, `assets/mundo/regiones.ron` |
-| Zonas a mano: Tamoanchan, regiones y salas de prueba | `assets/mapas/*.txt`. El formato está al inicio de `src/rpg/zone.rs`: `nombre:`, `bioma:`, `salida A: zona/B`, `aviso 1:`, `presencia c: [condiciones]`, `obra x,y anchoxalto K: [condiciones]`, luego `---` y la cuadrícula. |
-| Guion: actores, diálogos de cada acto, aldea y secundarias | `assets/historia/actores.ron`, `tamoanchan.ron`, `acto1.ron`…`acto3.ron`, `secundarias.ron`, `aldea.ron` |
+| Salas de prueba del combate y las trampas (las zonas de la historia por zonas se retiraron en el 067) | `assets/mapas/*.txt`. El formato está al inicio de `src/rpg/zone.rs`: `nombre:`, `bioma:`, `salida A: zona/B`, `aviso 1:`, `presencia c: [condiciones]`, `obra x,y anchoxalto K: [condiciones]`, luego `---` y la cuadrícula. |
+| Guion: actores y diálogos del mundo abierto | `assets/historia/actores.ron`, `fundacion.ron` |
 | Escenas | `assets/historia/escenas.ron` |
 | Misiones | `assets/historia/misiones.ron` |
 | Progresión, objetos, materiales y tianguis, compañeros | `assets/datos/progresion.ron`, `objetos.ron`, `companeros.ron` |
@@ -71,7 +71,7 @@ Todas se combinan con `cargo run`. Con `QZ_SHOT=ruta.png` el juego captura la pa
 omisión) y sale. En las capturas no se carga el audio.
 
 ```sh
-QZ_ZONA=tollan:19,10 QZ_MIRA=arriba cargo run    # empezar en una zona (y tile); tamoanchan|tollan|tlalocan|teotihuacan|arena|sala5|bestias|trampas|patio|prueba
+QZ_ZONA=sala5:19,10 QZ_MIRA=arriba cargo run     # empezar en una sala de prueba (y tile): arena|sala5|bestias|trampas|patio|prueba
 QZ_MAZMORRA=9:guardian QZ_FASE=3 cargo run       # entrar a una mazmorra (sala = entrada|combate|reto|don|cofre|llave|guardian); jefe en su fase 2 o 3
 QZ_AUTO=pelea cargo run                          # el piloto pelea (QZ_AUTO=1: recorrido fijo)
 QZ_SAVE_DIR=/tmp/qz QZ_RANURA=1 cargo run         # guardar en otra carpeta, en la ranura 1 (sin QZ_RANURA ni QZ_ZONA sale la pantalla de ranuras; QZ_TITULO=1 la fuerza)
@@ -96,6 +96,13 @@ QZ_MAPA=mundo.png QZ_SEED=21 cargo run --release   # vista cenital del mundo abi
 QZ_ISO=mundo QZ_LUGAR=Tula cargo run --release     # aparecer junto a un lugar o ancla (Teotihuacan, Tula, Xochicalco, Cholula...)
 QZ_ISO=mundo QZ_MAPA_ABIERTO=1 cargo run --release # con el mapa del mundo abierto (en el juego: tecla M)
 ```
+
+## La historia por zonas anterior
+
+Hasta el ticket 067 el RPG era cenital, por zonas: Tamoanchan como aldea, la historia en 3 actos, Tollan, Tlalocan y
+Teotihuacan. Desde el 067 una partida nueva empieza en el mundo abierto (Tenochtitlan, 1325) y aquella versión
+completa está en la etiqueta git `v-zonas` (`git checkout v-zonas`). Las mazmorras del Mictlán y las salas de prueba se
+conservan.
 
 ## El juego de plataformas anterior
 

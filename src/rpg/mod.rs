@@ -34,8 +34,6 @@ pub mod shop;
 pub mod sound;
 pub mod script;
 pub mod stats;
-#[cfg(test)]
-mod story_tests;
 pub mod traps;
 pub mod world;
 pub mod zone;
@@ -253,6 +251,8 @@ pub async fn run() {
     let mut fullscreen = options.pantalla_completa;
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
+    // el mundo abierto se dibuja con el motor isométrico (ticket 067)
+    let mut vista: Option<crate::iso::vista::Vista> = None;
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
         let mut input = if fight_pilot {
@@ -270,10 +270,17 @@ pub async fn run() {
         if advance_every.is_some_and(|n| n > 0 && frames > 0 && frames.is_multiple_of(n)) {
             input.talk = true;
         }
-        // horneado del terreno repartido entre cuadros (≤ 8 ms por cuadro, ticket 029)
-        let view = vec2(VW, VH);
-        w.ground.step(&w.zone, w.world_cam(), view, 8.0);
-        w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
+        let abierto = w.zone.abierto.clone();
+        if abierto.is_some() {
+            // en el mundo abierto las flechas van por la pantalla isométrica: arriba es (−1, −1) en el mundo
+            input = input.isometrica();
+            w.ground_ready = vista.as_ref().is_none_or(|v| v.listo());
+        } else {
+            // horneado del terreno repartido entre cuadros (≤ 8 ms por cuadro, ticket 029)
+            let view = vec2(VW, VH);
+            w.ground.step(&w.zone, w.world_cam(), view, 8.0);
+            w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
+        }
         if let Some(mut s) = w.shop.take() {
             // la tienda detiene el mundo (ticket 055)
             s.tick(dt);
@@ -362,13 +369,19 @@ pub async fn run() {
             worn_look = look;
             art.hero = hero_art::HeroSprites::new(&look);
         }
-        w.draw_world(&rt, &art);
-        light.lights = w.lights();
-        light.render(w.world_cam(), w.ground.look.ambient);
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
         cam.render_target = Some(rt.clone());
-        set_camera(&cam);
-        light.composite();
+        if abierto.is_some() {
+            // diálogos, menús y tiendas encima del mundo isométrico: el lienzo cenital queda transparente
+            set_camera(&cam);
+            clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+        } else {
+            w.draw_world(&rt, &art);
+            light.lights = w.lights();
+            light.render(w.world_cam(), w.ground.look.ambient);
+            set_camera(&cam);
+            light.composite();
+        }
         w.draw_hud(&art);
         if menu.open {
             let daily = {
@@ -389,6 +402,14 @@ pub async fn run() {
         }
         set_default_camera();
         clear_background(BLACK);
+        if let Some(m) = &abierto {
+            if vista.as_ref().is_none_or(|v| !std::sync::Arc::ptr_eq(v.mundo(), m)) {
+                vista = Some(crate::iso::vista::Vista::new(m.clone()));
+            }
+            if let Some(v) = vista.as_mut() {
+                v.dibujar(&w, dt);
+            }
+        }
         let s = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * s, RH as f32 * s);
         let ox = ((screen_width() - sw) / 2.0).floor();
@@ -401,7 +422,8 @@ pub async fn run() {
             perf_max = perf_max.max(real_dt);
         }
         if let Some(path) = &shot {
-            if frames >= shot_frame {
+            // en el mundo abierto la captura espera a que esté horneado lo que se ve
+            if frames >= shot_frame && vista.as_ref().is_none_or(|v| v.listo()) {
                 get_screen_data().export_png(path);
                 if perf_n > 0 {
                     eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms horneado_peor={:.1}ms", perf_n as f32 / perf_sum, perf_max * 1000.0, w.ground.worst_ms);

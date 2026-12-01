@@ -90,21 +90,24 @@ pub struct Zone {
     pub presence: BTreeMap<u8, Vec<super::script::Cond>>,
     /// Obras que aparecen con la historia (ticket 055).
     pub works: Vec<Work>,
+    /// Mundo abierto (ticket 067): si está, las celdas salen del `Mundo` (agua, troncos, riscos) y `extra` guarda lo
+    /// que se pone encima (habitantes, altares); `cells` queda vacía.
+    pub abierto: Option<std::sync::Arc<crate::mundo::Mundo>>,
+    pub extra: BTreeMap<(i32, i32), Cell>,
 }
 
 /// Una obra: rectángulo (x, y, ancho, alto), celda y condiciones para levantarla.
 pub type Work = ((usize, usize, usize, usize), Cell, Vec<super::script::Cond>);
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 10] = [
-    ("teotihuacan", include_str!("../../assets/mapas/teotihuacan.txt")),
-    ("tollan", include_str!("../../assets/mapas/tollan.txt")),
-    ("tlalocan", include_str!("../../assets/mapas/tlalocan.txt")),
+/// Las zonas de la historia por zonas (Tamoanchan, Tollan, Tlalocan, Teotihuacan, sala 5) se retiraron en el 067 y
+/// quedan en la etiqueta `v-zonas`; quedan las salas de prueba del combate y las trampas (`sala5`, con los cinco
+/// tipos de enemigo, es una sala de prueba del combate y se conserva).
+pub const ZONAS: [(&str, &str); 6] = [
+    ("sala5", include_str!("../../assets/mapas/sala5.txt")),
     ("trampas", include_str!("../../assets/mapas/trampas.txt")),
     ("bestias", include_str!("../../assets/mapas/bestias.txt")),
-    ("sala5", include_str!("../../assets/mapas/sala5.txt")),
     ("arena", include_str!("../../assets/mapas/arena.txt")),
-    ("tamoanchan", include_str!("../../assets/mapas/tamoanchan.txt")),
     ("prueba", include_str!("../../assets/mapas/prueba.txt")),
     ("patio", include_str!("../../assets/mapas/patio.txt")),
 ];
@@ -224,7 +227,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
             };
         }
     }
-    let z = Zone { id: id.to_string(), name, biome, dungeon, w, h, cells, start, exits, notices, spawns, pickups, guardian: false, presence, works };
+    let z = Zone { id: id.to_string(), name, biome, dungeon, w, h, cells, start, exits, notices, spawns, pickups, guardian: false, presence, works, abierto: None, extra: BTreeMap::new() };
     // toda salida y todo aviso declarados existen en la cuadrícula, y viceversa
     for &l in z.exits.keys() {
         if z.tiles_of(Cell::Salida(l)).is_empty() {
@@ -242,10 +245,59 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
     Ok(z)
 }
 
+/// Id de la zona del mundo abierto.
+pub const MUNDO: &str = "mundo";
+
 impl Zone {
+    /// La zona del mundo abierto (ticket 067): una casilla del mundo es un tile.
+    pub fn abierta(m: std::sync::Arc<crate::mundo::Mundo>) -> Zone {
+        let n = crate::mundo::LADO as usize;
+        let (tx, ty) = m.inicio();
+        Zone {
+            id: MUNDO.into(),
+            name: "México-Tenochtitlan".into(),
+            biome: "superficie".into(),
+            dungeon: false,
+            w: n,
+            h: n,
+            cells: Vec::new(),
+            start: Some(tile_center(tx as usize + 1, ty as usize + 5)),
+            exits: BTreeMap::new(),
+            notices: BTreeMap::new(),
+            spawns: Vec::new(),
+            pickups: Vec::new(),
+            guardian: false,
+            presence: BTreeMap::new(),
+            works: Vec::new(),
+            abierto: Some(m),
+            extra: BTreeMap::new(),
+        }
+    }
+
+    /// Celda del mundo abierto: el agua y los ríos son agua; troncos, magueyes y casas, árbol o casa; el borde alto
+    /// de un risco (más de un escalón sobre un vecino), muro.
+    fn celda_abierta(m: &crate::mundo::Mundo, tx: i32, ty: i32) -> Cell {
+        use crate::mundo::SUBIDA;
+        let c = m.casilla(tx, ty);
+        if c.agua() {
+            return Cell::Agua;
+        }
+        if m.obstaculo(tx, ty) {
+            return if m.obras.ocupadas.contains(&(tx, ty)) || m.red.ocupadas.contains(&(tx, ty)) { Cell::Casa } else { Cell::Arbol };
+        }
+        let alto = c.alt as i32;
+        if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| alto - m.casilla(tx + dx, ty + dy).alt as i32 > SUBIDA) {
+            return Cell::Muro;
+        }
+        Cell::Suelo
+    }
+
     pub fn at(&self, tx: i32, ty: i32) -> Cell {
         if tx < 0 || ty < 0 || tx as usize >= self.w || ty as usize >= self.h {
             return Cell::Muro;
+        }
+        if let Some(m) = &self.abierto {
+            return self.extra.get(&(tx, ty)).copied().unwrap_or_else(|| Self::celda_abierta(m, tx, ty));
         }
         self.cells[ty as usize * self.w + tx as usize]
     }
@@ -255,6 +307,9 @@ impl Zone {
     }
 
     pub fn tiles_of(&self, c: Cell) -> Vec<(usize, usize)> {
+        if self.abierto.is_some() {
+            return self.extra.iter().filter(|(_, &v)| v == c).map(|(&(x, y), _)| (x as usize, y as usize)).collect();
+        }
         (0..self.h).flat_map(|y| (0..self.w).map(move |x| (x, y))).filter(|&(x, y)| self.cells[y * self.w + x] == c).collect()
     }
 
@@ -274,7 +329,9 @@ impl Zone {
 
     /// Celda bajo el centro de los pies.
     pub fn set(&mut self, tx: usize, ty: usize, c: Cell) {
-        if tx < self.w && ty < self.h {
+        if self.abierto.is_some() {
+            self.extra.insert((tx as i32, ty as i32), c);
+        } else if tx < self.w && ty < self.h {
             self.cells[ty * self.w + tx] = c;
         }
     }
@@ -373,8 +430,9 @@ mod tests {
         for (id, _) in ZONAS {
             let z = load(id).unwrap();
             for (l, (to, at)) in &z.exits {
-                // "mictlan" es la entrada a la mazmorra generada (ticket 040), no una zona de archivo
-                if to == "mictlan" {
+                // "mictlan" es la entrada a la mazmorra generada (ticket 040) y "mundo", el mundo abierto (067): no son
+                // zonas de archivo
+                if to == "mictlan" || to == MUNDO {
                     continue;
                 }
                 let dest = load(to).unwrap_or_else(|_| panic!("{id}: salida {} a zona inexistente {to}", *l as char));

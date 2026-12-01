@@ -101,10 +101,10 @@ pub fn build(d: &Dungeon, room: usize, prog: &Progress) -> Zone {
         }
     }
     if r.kind == RoomKind::Entrada {
-        // regreso a Tamoanchan, al pie del portal
+        // regreso al mundo abierto, adonde se bajó (067; antes, Tamoanchan)
         g[H - 3][W / 2] = b'E';
         g[H - 3][W / 2 - 1] = b'E';
-        header.push_str("salida E: tamoanchan/A\n");
+        header.push_str("salida E: mundo/A\n");
     }
     // enemigos de la sala (si no se ha limpiado)
     let mut rng = Rng::new(mix_seed(d.seed.wrapping_add(room as u64 * 7919)));

@@ -14,6 +14,7 @@ pub mod compose;
 pub mod demo;
 pub mod hud;
 pub mod lamina;
+pub mod vista;
 pub mod model;
 
 use std::sync::Arc;

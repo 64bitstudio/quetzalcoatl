@@ -55,6 +55,19 @@ pub struct Input {
 }
 
 impl Input {
+    /// Las flechas giradas 45° para la vista isométrica del mundo abierto (067): arriba en pantalla es (−1, −1) en
+    /// el mundo, derecha es (+1, −1).
+    pub fn isometrica(mut self) -> Input {
+        let sx = self.right as i32 - self.left as i32;
+        let sy = self.down as i32 - self.up as i32;
+        let (wx, wy) = (sx + sy, sy - sx);
+        self.left = wx < 0;
+        self.right = wx > 0;
+        self.up = wy < 0;
+        self.down = wy > 0;
+        self
+    }
+
     pub fn keyboard() -> Input {
         Input {
             left: is_key_down(KeyCode::Left) || is_key_down(KeyCode::A),
@@ -206,8 +219,31 @@ impl Hero {
     }
 }
 
+/// La casilla pisable más cercana a `t` (en espiral), con una vecina pisable abajo para hablarle y distinta de
+/// `evita` (067: las casas del islote dependen del mapa de la cuenca).
+fn cerca_pisable(z: &Zone, t: (i32, i32), evita: Option<(i32, i32)>) -> (i32, i32) {
+    use super::motion::Grid;
+    let libre = |x: i32, y: i32| !z.solid(x, y) && !z.pit(x, y);
+    for r in 0i32..12 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs() != r && dy.abs() != r {
+                    continue;
+                }
+                let c = (t.0 + dx, t.1 + dy);
+                if Some(c) != evita && Some((c.0, c.1 + 1)) != evita && libre(c.0, c.1) && libre(c.0, c.1 + 1) {
+                    return c;
+                }
+            }
+        }
+    }
+    t
+}
+
 pub struct World {
     pub zone: Zone,
+    /// Al salir del mundo abierto (a una mazmorra), su zona y dónde estaba el héroe, para volver ahí (067).
+    pub mundo_vuelta: Option<(Zone, Vec2)>,
     /// Terreno horneado de la zona actual (lo hornea el bucle con `Ground::step`).
     pub ground: Ground,
     /// Lo pone el bucle: ¿ya están horneados los trozos visibles? El fundido de entrada los espera.
@@ -374,18 +410,47 @@ pub const TALK_REACH: f32 = 24.0;
 
 impl World {
     /// Empieza en Tamoanchan.
+    /// Una partida nueva: el mundo abierto con una semilla nueva (ticket 067; `QZ_SEED` la fija).
     pub fn new() -> World {
-        World::at("tamoanchan")
+        // en las pruebas la semilla es fija (21); en el juego, nueva en cada partida salvo `QZ_SEED`
+        let azar = || if cfg!(test) { 21 } else { (macroquad::miniquad::date::now() * 1000.0) as u64 % 1_000_000 };
+        let semilla = std::env::var("QZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(azar);
+        World::abierto(semilla)
+    }
+
+    /// El mundo abierto (ticket 067): empieza en Tenochtitlan, frente al templo de tule, con Xólotl en el grupo y
+    /// Tenoch esperando.
+    pub fn abierto(semilla: u64) -> World {
+        let m = std::sync::Arc::new(crate::mundo::Mundo::new(semilla));
+        let mut zone = Zone::abierta(m.clone());
+        let (tx, ty) = m.inicio();
+        // el héroe frente al templo y Tenoch a su lado, en las casillas pisables más cercanas (las casas del islote
+        // dependen del mapa de la cuenca)
+        let start = cerca_pisable(&zone, (tx + 1, ty + 5), None);
+        let tenoch = cerca_pisable(&zone, (tx - 2, ty + 5), Some(start));
+        zone.start = Some(zone::tile_center(start.0 as usize, start.1 as usize));
+        zone.extra.insert(tenoch, Cell::Npc(b't'));
+        let mut w = World::con_zona(zone);
+        w.flags.insert("semilla".into(), semilla as i32);
+        w.respawn = (zone::MUNDO.into(), None);
+        let pos = w.hero.pos;
+        w.party.recruit(super::party::AllyKind::Xolotl, pos);
+        w
     }
 
     /// Empieza en la zona `id`, en su `@`.
     pub fn at(id: &str) -> World {
-        let zone = zone::load(id).unwrap_or_else(|e| panic!("{e}"));
+        World::con_zona(zone::load(id).unwrap_or_else(|e| panic!("{e}")))
+    }
+
+    fn con_zona(zone: Zone) -> World {
         let start = zone.start.unwrap_or(zone::tile_center(1, 1));
         let hero = Hero::new(start);
-        let ground = Ground::new(&zone);
+        // el mundo abierto no se hornea con el terreno cenital (lo dibuja el motor isométrico): un terreno mínimo
+        let ground = if zone.abierto.is_some() { Ground::new(&zone::load("patio").expect("patio")) } else { Ground::new(&zone) };
         let mut w = World {
             zone,
+            mundo_vuelta: None,
             ground,
             ground_ready: true,
             hero,
@@ -414,7 +479,7 @@ impl World {
             projs: Vec::new(),
             kills: 0,
             traps: Vec::new(),
-            respawn: ("tamoanchan".into(), None),
+            respawn: (zone::MUNDO.into(), None),
             dead: None,
             deaths: 0,
             play_time: 0.0,
@@ -473,8 +538,13 @@ impl World {
         if super::rooms::parse_room_id(id).is_none() {
             self.delve = None;
         }
+        // al dejar el mundo abierto se guarda para volver al mismo punto
+        if self.zone.abierto.is_some() && id != zone::MUNDO {
+            self.mundo_vuelta = Some((self.zone.clone(), self.hero.pos));
+        }
         let z = self.load_zone(id).unwrap_or_else(|e| panic!("{e}"));
-        let p = z.arrival(letter).or(z.start).unwrap_or(zone::tile_center(1, 1));
+        let vuelta = if id == zone::MUNDO { self.mundo_vuelta.take().map(|(_, p)| p) } else { None };
+        let p = vuelta.or_else(|| z.arrival(letter)).or(z.start).unwrap_or(zone::tile_center(1, 1));
         self.ground = Ground::new(&z);
         // los dones y Códices valen solo dentro de la mazmorra: al salir a una zona que no lo es, se pierden
         if !z.dungeon && (self.hero.boons != Attrs::default() || !self.hero.gifts.build.owned.is_empty() || !self.hero.gifts.codices.owned.is_empty()) {
@@ -593,8 +663,13 @@ impl World {
     /// La partida para guardar.
     pub fn to_partida(&self) -> super::save::Partida {
         let h = &self.hero;
-        let (zona, altar) = self.respawn.clone();
-        let nombre_zona = zone::load(&zona).map(|z| z.name).unwrap_or_else(|_| zona.clone());
+        let (zona, mut altar) = self.respawn.clone();
+        let nombre_zona = if zona == zone::MUNDO { self.zone.name.clone() } else { zone::load(&zona).map(|z| z.name).unwrap_or_else(|_| zona.clone()) };
+        // en el mundo abierto se guarda la casilla donde está el héroe (hasta los altares del 070 y el v3 del 068)
+        if zona == zone::MUNDO && self.zone.abierto.is_some() {
+            let c = self.hero_center();
+            altar = Some(((c.x / TS) as usize, (c.y / TS) as usize));
+        }
         super::save::Partida {
             zona,
             nombre_zona,
@@ -632,8 +707,10 @@ impl World {
 
     /// Continúa una partida guardada: en su altar (o en el inicio de su zona).
     pub fn from_partida(p: &super::save::Partida) -> World {
-        let zona = if zone::load(&p.zona).is_ok() { p.zona.as_str() } else { "tamoanchan" };
-        let mut w = World::at(zona);
+        // una partida del mundo abierto (o de una zona retirada en el 067) se abre en el mundo abierto
+        let abierto = p.zona == zone::MUNDO || zone::load(&p.zona).is_err();
+        let zona = if abierto { zone::MUNDO } else { p.zona.as_str() };
+        let mut w = if abierto { World::abierto(p.banderas.get("semilla").map(|&s| s as u64).unwrap_or(21)) } else { World::at(zona) };
         let h = &mut w.hero;
         h.level = Level { level: p.nivel.max(1), xp: p.xp };
         h.inv.bag = p.bolsa.iter().map(|(id, n)| super::inventory::Stack { id: id.clone(), count: *n }).collect();
@@ -683,7 +760,14 @@ impl World {
             w.ground = Ground::new(&z);
             w.zone = z;
         }
-        if let Some(pos) = p.altar.and_then(|a| World::beside(&w.zone, a)) {
+        if abierto {
+            if let Some((x, y)) = p.altar {
+                let pos = zone::tile_center(x, y);
+                w.hero.pos = pos;
+                w.hero.last_safe = pos;
+                w.snap_camera();
+            }
+        } else if let Some(pos) = p.altar.and_then(|a| World::beside(&w.zone, a)) {
             w.hero.pos = pos;
             w.hero.last_safe = pos;
             w.snap_camera();
@@ -1281,8 +1365,12 @@ impl World {
 
     /// Habitantes presentes en la zona: (letra, centro del tile).
     pub fn npcs(&self) -> Vec<(u8, Vec2)> {
-        (0..self.zone.h)
-            .flat_map(|y| (0..self.zone.w).map(move |x| (x, y)))
+        let celdas: Box<dyn Iterator<Item = (usize, usize)>> = if self.zone.abierto.is_some() {
+            Box::new(self.zone.extra.keys().map(|&(x, y)| (x as usize, y as usize)).collect::<Vec<_>>().into_iter())
+        } else {
+            Box::new((0..self.zone.h).flat_map(|y| (0..self.zone.w).map(move |x| (x, y))))
+        };
+        celdas
             .filter_map(|(x, y)| match self.zone.at(x as i32, y as i32) {
                 Cell::Npc(k) if self.npc_here(k) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
                 _ => None,
@@ -1564,21 +1652,27 @@ impl World {
             font::draw("Z sostenida: acelerar", 6.0, 3.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.6));
             return;
         }
-        draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
-        font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
-        self.draw_fight_hud();
+        // en el mundo abierto el nombre del lugar, las barras y "hablar" los dibuja la interfaz isométrica (066)
+        let abierto = self.zone.abierto.is_some();
+        if !abierto {
+            draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
+            font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
+            self.draw_fight_hud();
+        }
         self.draw_boss_hud();
         if let Some((t, left)) = &self.notice {
             let a = left.min(0.5) * 2.0;
             let w = font::text_width(t, 1.0) + 16.0;
-            draw_rectangle((VW - w) / 2.0, VH - 34.0, w, 18.0, Color::new(0.05, 0.04, 0.06, 0.85 * a));
-            font::draw_centered(t, VW / 2.0, VH - 29.0, 1.0, Color::new(0.95, 0.9, 0.79, a));
+            // en el mundo abierto, arriba de la barra de habilidades
+            let y = if abierto { VH - 62.0 } else { VH - 34.0 };
+            draw_rectangle((VW - w) / 2.0, y, w, 18.0, Color::new(0.05, 0.04, 0.06, 0.85 * a));
+            font::draw_centered(t, VW / 2.0, y + 5.0, 1.0, Color::new(0.95, 0.9, 0.79, a));
         }
         if let Some(conv) = self.talk {
             let opts: Vec<&str> = if self.with_facts(|f| conv.choosing(f)) { self.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.as_str()).collect() } else { Vec::new() };
             self.draw_speech(art, conv.speaker(), conv.text(), &opts, conv.cursor, true);
         } else if self.dead.is_some() {
-        } else if self.npc_in_reach().is_some() && !self.fade.busy() && !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco) {
+        } else if !abierto && self.npc_in_reach().is_some() && !self.fade.busy() && !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco) {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
         } else if self.altar_in_reach().is_some() && !self.fade.busy() {
             font::draw_centered("E: orar en el altar (guardar)", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
@@ -1917,31 +2011,44 @@ mod tests {
         assert_eq!(w.seen.len(), 1);
     }
 
+    /// La casilla de Tenoch en el mundo abierto (067).
+    fn tenoch(w: &World) -> (i32, i32) {
+        *w.zone.extra.iter().find(|(_, &c)| c == Cell::Npc(b't')).expect("Tenoch en el mundo").0
+    }
+
+    /// Junto a Tenoch, mirándolo desde abajo.
+    fn junto_a_tenoch(w: &mut World) {
+        let (tx, ty) = tenoch(w);
+        w.hero.pos = zone::tile_center(tx as usize, (ty + 1) as usize);
+        w.hero.facing = Facing::Arriba;
+    }
+
     #[test]
     fn talking_to_a_resident_opens_their_dialog_and_marks_it_seen() {
         let mut w = World::new();
         // sin el grupo: Xólotl también se puede hablar y aquí no interesa
         w.party = super::super::party::Party::default();
-        // junto a Cihuacóatl (tile 9,9), mirando hacia ella
-        w.hero.pos = zone::tile_center(9, 10);
-        w.hero.facing = Facing::Arriba;
-        assert_eq!(w.npc_in_reach(), Some(b'c'));
+        junto_a_tenoch(&mut w);
+        assert_eq!(w.npc_in_reach(), Some(b't'));
         let talk = Input { talk: true, ..Default::default() };
         w.update(1.0 / 60.0, talk);
         let conv = w.talk.expect("se abrió el diálogo");
-        assert_eq!((conv.dialogo().id.as_str(), conv.line), ("c01", 0));
+        assert_eq!((conv.dialogo().id.as_str(), conv.line), ("te1", 0));
         // mientras habla, moverse no hace nada
         let before = w.hero.pos;
         w.update(1.0 / 60.0, Input { left: true, ..Default::default() });
         assert_eq!(w.hero.pos, before);
-        // avanzar todas las líneas cierra el diálogo y lo marca visto
-        for _ in 0..conv.nodo().lineas.len() {
+        // las líneas hasta la pregunta, la primera opción y su respuesta: se cierra y queda visto
+        for _ in 0..8 {
+            if w.talk.is_none() {
+                break;
+            }
             w.update(1.0 / 60.0, talk);
         }
         assert!(w.talk.is_none(), "sigue abierto: {:?}", w.talk);
-        assert!(w.seen_dialogs.contains("c01"));
+        assert!(w.seen_dialogs.contains("te1"));
         // lejos de todos, hablar no abre nada
-        w.hero.pos = zone::tile_center(20, 20);
+        w.hero.pos += vec2(20.0 * TS, 0.0);
         w.update(1.0 / 60.0, talk);
         assert!(w.talk.is_none());
     }
@@ -1950,26 +2057,25 @@ mod tests {
     fn a_dialog_choice_sets_its_flag_and_is_remembered() {
         let mut w = World::new();
         w.party = super::super::party::Party::default();
-        w.seen_dialogs.insert("c01".into());
-        w.hero.pos = zone::tile_center(9, 10);
-        w.hero.facing = Facing::Arriba;
+        junto_a_tenoch(&mut w);
         let talk = Input { talk: true, ..Default::default() };
         w.update(1.0 / 60.0, talk);
-        assert_eq!(w.talk.unwrap().dialogo().id, "c08");
-        // en la pregunta salen dos opciones; abajo marca la segunda
+        assert_eq!(w.talk.unwrap().dialogo().id, "te1");
+        // las dos líneas y luego la pregunta con dos opciones; abajo marca la segunda
+        w.update(1.0 / 60.0, talk);
         assert!(w.with_facts(|f| w.talk.unwrap().choosing(f)));
         w.update(1.0 / 60.0, Input { nav_down: true, ..Default::default() });
         assert_eq!(w.talk.unwrap().cursor, 1);
         w.update(1.0 / 60.0, talk);
-        assert_eq!(w.flags.get("trato_mictlan"), Some(&2));
-        assert_eq!(w.notice.as_ref().map(|n| n.0.as_str()), Some("Cihuacóatl recordará esto."));
+        assert_eq!(w.flags.get("tenoch_trato"), Some(&2));
+        assert_eq!(w.notice.as_ref().map(|n| n.0.as_str()), Some("Tenoch recordará esto."));
         // sigue en el nodo de la rama elegida y al terminar se marca visto
-        assert_eq!(w.talk.unwrap().nodo().id, "fuerza");
+        assert_eq!(w.talk.unwrap().nodo().id, "mira");
         w.update(1.0 / 60.0, talk);
-        assert!(w.talk.is_none() && w.seen_dialogs.contains("c08"));
+        assert!(w.talk.is_none() && w.seen_dialogs.contains("te1"));
         // la decisión se guarda con la partida
         let back = World::from_partida(&w.to_partida());
-        assert_eq!(back.flags.get("trato_mictlan"), Some(&2));
+        assert_eq!(back.flags.get("tenoch_trato"), Some(&2));
     }
 
     #[test]
@@ -1990,10 +2096,9 @@ mod tests {
         let mut w = World::new();
         let hero0 = w.hero.pos;
         assert!(w.try_trigger(&Disparador::Inicio));
-        // mientras corre, moverse no mueve al héroe y Cihuacóatl de la escena sustituye a la del mapa
+        // mientras corre, moverse no mueve al héroe
         w.update(1.0 / 60.0, Input { left: true, ..Default::default() });
         assert_eq!(w.hero.pos, hero0);
-        assert!(!w.npcs().iter().any(|n| n.0 == b'c') || w.in_scene("cihuacoatl"));
         // verla completa avanzando cada cuadro
         let mut frames = 0;
         while w.scene.is_some() && frames < 60 * 120 {
@@ -2001,7 +2106,8 @@ mod tests {
             frames += 1;
         }
         assert!(w.scene.is_none(), "terminó");
-        assert_eq!(w.flags.get("intro_vista"), Some(&1));
+        assert_eq!(w.flags.get("despertar_visto"), Some(&1));
+        assert!(w.quests.contains_key("fundacion"), "abre la misión de la fundación");
         assert!(w.seen_scenes.contains("inicio"));
         assert!(!w.try_trigger(&Disparador::Inicio), "no se repite");
         // y se guarda
@@ -2033,43 +2139,41 @@ mod tests {
 
     #[test]
     fn a_quest_opens_from_a_dialog_advances_by_itself_and_resolves_by_the_chosen_branch() {
+        // la misión de la fundación: la abre la escena de inicio, avanza al hablar con Tenoch por la rama elegida y
+        // se cumple al volver con él
         let mut w = World::new();
         w.party = super::super::party::Party::default();
-        w.seen_dialogs.extend(["c01".to_string(), "c08".to_string()]);
-        w.hero.pos = zone::tile_center(9, 10);
-        w.hero.facing = Facing::Arriba;
+        w.start_scene(super::super::scene::find("inicio").unwrap());
+        while w.scene.is_some() {
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        }
+        assert_eq!(w.quests["fundacion"].paso, "hablar");
+        junto_a_tenoch(&mut w);
         let talk = Input { talk: true, ..Default::default() };
-        // c09 abre la misión
+        // te1: las líneas, la primera opción (como dios) y su respuesta
         w.update(1.0 / 60.0, talk);
-        assert_eq!(w.talk.unwrap().dialogo().id, "c09");
-        while w.talk.is_some() {
+        for _ in 0..8 {
+            if w.talk.is_none() {
+                break;
+            }
             w.update(1.0 / 60.0, talk);
         }
-        assert_eq!(w.quests["ofrenda"].paso, "bajar");
-        assert_eq!(w.notice.as_ref().map(|n| n.0.as_str()), Some("Nueva misión: La ofrenda del metate"));
-        let j = super::super::quests::journal(&w.quests);
-        assert!(j[0].objetivo.as_deref().unwrap().contains("Apanohuaya"));
-        // superar el nivel 1 la avanza sola
-        w.dungeons.entry(1).or_default().superada = true;
+        assert!(w.talk.is_none());
         w.update(1.0 / 60.0, Input::default());
-        assert_eq!(w.quests["ofrenda"].paso, "volver");
-        // volver con Cihuacóatl y ofrecer el tamal (primera opción)
+        let st = &w.quests["fundacion"];
+        assert_eq!((st.paso.as_str(), st.rama.as_deref()), ("recorrer", Some("dios")));
+        // volver con Tenoch (te2) cumple la misión, con su recompensa
         let xp0 = (w.hero.level.level, w.hero.level.xp);
-        let tamales = w.hero.inv.count("tamal");
         w.update(1.0 / 60.0, talk);
-        assert_eq!(w.talk.unwrap().dialogo().id, "c10");
-        while w.talk.is_some() {
+        for _ in 0..8 {
+            if w.talk.is_none() {
+                break;
+            }
             w.update(1.0 / 60.0, talk);
         }
         w.update(1.0 / 60.0, Input::default());
-        let q = &w.quests["ofrenda"];
-        assert!(q.terminada);
-        assert_eq!(q.rama.as_deref(), Some("maíz"));
-        assert_eq!(w.hero.inv.count("tamal"), tamales - 1, "entregó el tamal");
-        assert!(w.hero.inv.count("atole") >= 2, "recompensa de la rama");
-        assert_ne!((w.hero.level.level, w.hero.level.xp), xp0, "experiencia de la misión");
-        // y se guarda
-        assert_eq!(World::from_partida(&w.to_partida()).quests, w.quests);
+        assert!(w.quests["fundacion"].terminada, "{:?}", w.quests["fundacion"]);
+        assert_ne!((w.hero.level.level, w.hero.level.xp), xp0, "recompensa de experiencia");
     }
 
     #[test]
@@ -2123,38 +2227,27 @@ mod tests {
     }
 
     #[test]
-    fn the_first_humans_appear_only_once_the_village_has_them() {
-        let mut w = World::new();
-        assert!(!w.npcs().iter().any(|n| n.0 == b'm'));
-        w.flags.insert("habitantes".into(), 1);
-        assert!(w.npcs().iter().any(|n| n.0 == b'm'));
-        // Cihuacóatl, el eco de Ehécatl, los primeros humanos, el pochteca (055), el tonalpouhqui (057) y Xólotl,
-        // que va en el grupo
-        assert_eq!(w.npcs().len(), 6);
-    }
-
-    #[test]
-    fn tamoanchan_is_fully_walkable_from_the_start() {
-        // todo suelo pisable es alcanzable desde la entrada (relleno por inundación sobre la cuadrícula)
+    fn the_island_is_walkable_from_the_start_up_to_tenoch() {
+        // desde el inicio se llega a pie al lado de Tenoch (búsqueda por anchura en las casillas del islote)
         let w = World::new();
-        let z = &w.zone;
-        let start = w.hero.pos + FEET / 2.0;
-        let (sx, sy) = ((start.x / TS) as usize, (start.y / TS) as usize);
-        let walk = |x: usize, y: usize| !motion::Grid::solid(z, x as i32, y as i32) && !motion::Grid::pit(z, x as i32, y as i32);
-        let mut seen = vec![false; z.w * z.h];
-        let mut stack = vec![(sx, sy)];
-        while let Some((x, y)) = stack.pop() {
-            if x >= z.w || y >= z.h || seen[y * z.w + x] || !walk(x, y) {
-                continue;
-            }
-            seen[y * z.w + x] = true;
-            stack.extend([(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]);
-        }
-        for y in 0..z.h {
-            for x in 0..z.w {
-                assert!(!walk(x, y) || seen[y * z.w + x], "el tile ({x},{y}) de Tamoanchan no se alcanza");
+        let (tx, ty) = w.zone.abierto.as_ref().unwrap().inicio();
+        let c = w.hero_center();
+        let start = ((c.x / TS) as i32, (c.y / TS) as i32);
+        let t = tenoch(&w);
+        let goal = (t.0, t.1 + 1);
+        let mut seen = std::collections::HashSet::from([start]);
+        let mut q = std::collections::VecDeque::from([start]);
+        while let Some(t) = q.pop_front() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let n = (t.0 + dx, t.1 + dy);
+                if (n.0 - tx).abs() < 14 && (n.1 - ty).abs() < 14 && !seen.contains(&n) && !super::super::motion::Grid::solid(&w.zone, n.0, n.1) {
+                    seen.insert(n);
+                    q.push_back(n);
+                }
             }
         }
+        assert!(seen.contains(&goal), "no se llega junto a Tenoch desde el inicio");
+        assert!(seen.len() > 20, "el islote tiene espacio para caminar: {}", seen.len());
     }
 
     #[test]
@@ -2170,7 +2263,7 @@ mod tests {
         w.enter("bestias", b'A');
         assert_eq!(w.hero.fuerza, base.fuerza + 5);
         // de vuelta a Tamoanchan: se pierden
-        w.enter("tamoanchan", b'B');
+        w.enter(zone::MUNDO, b'A');
         assert_eq!(w.hero.attrs(), base);
         assert_eq!(w.hero.fuerza, base.fuerza);
     }
@@ -2242,22 +2335,23 @@ mod tests {
 
     #[test]
     fn a_saved_game_comes_back_the_same() {
-        let mut w = World::at("tamoanchan");
-        let altar = w.zone.tiles_of(Cell::Altar)[0];
-        w.use_altar(altar);
+        // el mundo abierto (067): vuelve la misma semilla, la casilla del héroe y lo demás
+        let mut w = World::abierto(77);
+        w.hero.pos += vec2(3.0 * TS, 0.0);
         w.hero.level = Level { level: 4, xp: 12 };
         w.hero.cacao = 77;
         w.hero.inv.add("atole", 2);
         w.flags.insert("prueba".into(), 3);
-        w.seen_dialogs.insert("c01".into());
+        w.seen_dialogs.insert("te1".into());
         w.play_time = 99.0;
         w.hero.recompute();
         let p = w.to_partida();
         let back = World::from_partida(&p);
         assert_eq!(back.to_partida(), p, "ida y vuelta");
         assert_eq!(back.hero.level.level, 4);
-        assert_eq!(back.zone.id, "tamoanchan");
-        assert!((back.hero_center() - vec2(altar.0 as f32 * TS + 8.0, altar.1 as f32 * TS + 8.0)).length() < 24.0);
+        assert_eq!(back.zone.id, zone::MUNDO);
+        assert_eq!(back.zone.abierto.as_ref().unwrap().semilla, 77);
+        assert!((back.hero_center() - w.hero_center()).length() < TS, "en la misma casilla");
     }
 
     #[test]

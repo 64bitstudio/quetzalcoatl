@@ -416,26 +416,26 @@ mod tests {
 
     #[test]
     fn commands_run_in_order_with_their_times() {
-        // inicio: fundido a negro instantáneo, cámara al templo, fundido a claro en 1.5 s, espera 0.6 y habla
+        // inicio (067): fundido a negro instantáneo, cámara a Tenoch, fundido a claro en 1.5 s, espera 0.4 y habla
         let mut r = run_of("inicio");
         let e = r.escena();
         assert!(matches!(e.comandos[0], Cmd::Fundido(f, s) if f == 1.0 && s == 0.0));
-        let hero_cam = tile_px((20, 20));
+        let hero_cam = tile_px((495, 509));
         r.step(1.0 / 60.0, Ctl::default(), hero_cam);
         assert!(r.fade > 0.99, "fundido instantáneo a negro");
         r.step(1.0 / 60.0, Ctl::default(), hero_cam);
-        assert_eq!(r.cam, Some(tile_px((20, 4))), "cámara en el templo");
+        assert_eq!(r.cam, Some(tile_px((491, 508))), "cámara en Tenoch");
         // a mitad del fundido a claro
         for _ in 0..45 {
             r.step(1.0 / 60.0, Ctl::default(), hero_cam);
         }
         assert!(r.fade > 0.3 && r.fade < 0.7, "a la mitad: {}", r.fade);
         assert!(r.speech().is_none(), "todavía no habla");
-        for _ in 0..(60.0 * (0.75 + 0.6) + 2.0) as usize {
+        for _ in 0..(60.0 * (0.75 + 0.4) + 2.0) as usize {
             r.step(1.0 / 60.0, Ctl::default(), hero_cam);
         }
-        let (who, text, typed) = r.speech().expect("ya habla Cihuacóatl");
-        assert_eq!(who, "cihuacoatl");
+        let (who, text, typed) = r.speech().expect("ya habla Quetzalcóatl");
+        assert_eq!(who, "quetzalcoatl");
         assert!(typed < text.chars().count(), "el texto se escribe poco a poco");
         // avanzar a medias completa el texto; avanzar otra vez pasa al siguiente comando
         let pc = r.pc;

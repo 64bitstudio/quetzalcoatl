@@ -216,6 +216,12 @@ pub struct Mundo {
     slots: Vec<OnceLock<Arc<Trozo>>>,
 }
 
+impl std::fmt::Debug for Mundo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Mundo {{ semilla: {} }}", self.semilla)
+    }
+}
+
 impl Mundo {
     pub fn new(semilla: u64) -> Mundo {
         let mut m = Mundo::sin_red(semilla);
