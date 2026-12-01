@@ -34,10 +34,11 @@ progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 ## Modo cenital (RPG en construcción)
 
 ```sh
-QZ_SCENE=cenital cargo run                      # sala de prueba cenital: caminar en 8 direcciones (flechas/WASD), Esc sale
+QZ_SCENE=cenital cargo run                      # Tamoanchan cenital: caminar (flechas/WASD), hablar (E/Z/Enter), Esc sale
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 QZ_SCENE=cenital QZ_HOJA=frente cargo run       # hoja de animaciones del héroe (frente|espaldas|lado)
+QZ_SCENE=cenital QZ_ZONA=tamoanchan:9,10 QZ_MIRA=arriba QZ_HABLAR=30 QZ_FRAMES=60 QZ_SHOT=shots/d.png cargo run   # captura de un diálogo
 QZ_SCENE=cenital QZ_EQUIP=viento,fuego,jade cargo run   # atavíos: un set para todo o cabeza,capa,arma
 ```
 

@@ -6,6 +6,8 @@
 pub mod ground;
 pub mod hero_art;
 pub mod motion;
+pub mod npc_art;
+pub mod props;
 pub mod world;
 pub mod zone;
 
@@ -13,24 +15,54 @@ use macroquad::prelude::*;
 
 use crate::art::{RH, RW, VH, VW};
 
+/// Todo el arte del modo cenital, listo para dibujar.
+pub struct Art {
+    pub hero: hero_art::HeroSprites,
+    pub npcs: Vec<(u8, npc_art::NpcSprites)>,
+    pub props: props::Props,
+}
+
+impl Art {
+    pub fn new(eq: &crate::items::Equip) -> Art {
+        Art { hero: hero_art::HeroSprites::new(eq), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
+    }
+}
+
 /// Bucle propio del modo cenital (escena de depuración). Respeta `QZ_SHOT`, `QZ_FRAMES` y `QZ_AUTO` como el
 /// bucle principal.
 pub async fn run() {
     // QZ_EQUIP=quetzal|viento|fuego|jade: viste las 3 ranuras con un set; QZ_EQUIP=viento,fuego,jade: cabeza, capa, arma
     let equip = std::env::var("QZ_EQUIP").map(|e| parse_equip(&e)).unwrap_or_default();
-    let art = hero_art::HeroSprites::new(&equip);
+    let art = Art::new(&equip);
     // QZ_HOJA=frente|espaldas|lado: hoja con todas las animaciones de una dirección (revisión de arte)
     if let Ok(h) = std::env::var("QZ_HOJA") {
-        sheet(&art, &h, &equip).await;
+        sheet(&art.hero, &h, &equip).await;
         return;
     }
     let mut w = world::World::new();
+    // progreso que abre diálogos: el guardado del juego anterior, solo lectura (el guardado v2 llega en el 039)
+    let path = crate::meta::default_path();
+    if path.exists() {
+        let (save, _) = crate::meta::load(&path);
+        let e = &save.estadisticas;
+        w.ctx = crate::dialogue::Ctx { runs: e.partidas, deaths: e.muertes, victories: e.victorias, depth: e.zona_max, habitants: save.habitantes.len(), codices: e.codices };
+        w.seen_dialogs = save.dialogos_vistos.clone();
+    }
     // QZ_ZONA=<zona>[:x,y]: empieza en esa zona (en su `@`, o en el tile x,y). Para capturas y pruebas a mano.
     if let Ok(v) = std::env::var("QZ_ZONA") {
         let (id, at) = v.split_once(':').map_or((v.as_str(), None), |(a, b)| (a, Some(b)));
         w.enter(id, 0);
         if let Some((x, y)) = at.and_then(|p| p.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
             w.place(x, y);
+        }
+        // QZ_MIRA=arriba|abajo|izquierda|derecha: hacia dónde mira al empezar
+        if let Ok(m) = std::env::var("QZ_MIRA") {
+            w.hero.facing = match m.as_str() {
+                "arriba" => motion::Facing::Arriba,
+                "izquierda" => motion::Facing::Izquierda,
+                "derecha" => motion::Facing::Derecha,
+                _ => motion::Facing::Abajo,
+            };
         }
     }
     let rt = render_target(RW, RH);
@@ -39,11 +71,16 @@ pub async fn run() {
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
     let mut frames = 0u32;
+    let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let input = if autopilot { world::Input::auto(frames) } else { world::Input::keyboard() };
+        let mut input = if autopilot { world::Input::auto(frames) } else { world::Input::keyboard() };
+        // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)
+        if talk_at == Some(frames) {
+            input.talk = true;
+        }
         // horneado del terreno repartido entre cuadros (≤ 8 ms por cuadro, ticket 029)
         let view = vec2(VW, VH);
         w.ground.step(&w.zone, w.world_cam(), view, 8.0);

@@ -132,7 +132,7 @@ pub fn f_fall(v: View) -> FP {
 
 // ---------------------------------------------------------------- piezas
 
-fn leg(cv: &mut Canvas, pl: &Pal, hip: Vec2, ank: Vec2, out: f32, skin: &Ramp, back: bool) {
+pub(super) fn leg(cv: &mut Canvas, pl: &Pal, hip: Vec2, ank: Vec2, out: f32, skin: &Ramp, back: bool) {
     let knee = hip.lerp(ank, 0.52) + vec2(out, 0.0);
     cv.taper(hip, knee, 2.9, 2.3, skin);
     cv.taper(knee, ank, 2.3, 1.7, skin);
@@ -152,7 +152,7 @@ fn leg(cv: &mut Canvas, pl: &Pal, hip: Vec2, ank: Vec2, out: f32, skin: &Ramp, b
     }
 }
 
-fn arm(cv: &mut Canvas, sh: Vec2, hand: Vec2, skin: &Ramp, band: &Ramp, cuff: &Ramp) {
+pub(super) fn arm(cv: &mut Canvas, sh: Vec2, hand: Vec2, skin: &Ramp, band: &Ramp, cuff: &Ramp) {
     let side = (hand.x - sh.x).signum();
     let el = sh.lerp(hand, 0.5) + vec2(side * 0.9, 0.0);
     cv.taper(sh, el, 2.5, 1.9, skin);

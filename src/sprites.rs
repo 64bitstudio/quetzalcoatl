@@ -1217,7 +1217,7 @@ fn bat_canvas(i: usize) -> Canvas {
 
 /// Xólotl, xoloitzcuintle: piel gris pizarra sin pelo, orejas de murciélago, collar de jade.
 /// Cuadros: 0–3 correr, 4 salto, 5 mordida, 6 quieto. Mira a la derecha; ancla en las patas.
-fn xolotl_canvas(i: usize) -> Canvas {
+pub(crate) fn xolotl_canvas(i: usize) -> Canvas {
     let mut cv = Canvas::new(32, 24);
     let skin = Ramp::hex4(0x24202c, 0x433d4c, 0x615a6e, 0x8a8298);
     let jade = Ramp::of(0x22c77a);

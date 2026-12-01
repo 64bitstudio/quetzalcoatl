@@ -242,6 +242,14 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **De frente y de espaldas:** vistas nuevas (`hero_canvas`) armadas con las mismas piezas: piernas con sandalias, torso de escamas, collar y pectoral, braguero, brazos, cabeza de serpiente de frente o de nuca, penacho en abanico, capa y `sprites::weapon`. Su pose `FP` lleva las manos relativas a los hombros, el ángulo del arma, el agacharse y los pies levantados.
   - **Animaciones:** quieto, caminar, 3 golpes, esquivar, daño y caer. `HeroSprites::new(&equip)` arma las texturas.
   - **Revisión de arte:** `QZ_HOJA=frente|espaldas|lado` muestra la hoja de animaciones de una dirección.
+- **Tamoanchan cenital (ticket 031):**
+  - **Mapa:** `assets/mapas/tamoanchan.txt`, la zona inicial del modo cenital. Tiene el templo de Quetzalcóatl con el portal, plaza, estelas, casas, fuente y selva.
+  - **Celdas nuevas en el formato de zona:** `K` casa, `Y` templo, `T` árbol y habitantes `c`/`x`/`e`/`m`.
+  - **`ground.rs`:** las casas llevan techo de paja y pared de estuco. El templo, estuco rojo con gradas concéntricas vistas desde arriba (`temple_top`) y greca escalonada en el frente. La fachada que tiene una salida enfrente se dibuja como portal.
+  - **`rpg/props.rs`:** árbol (3 variantes), estela con glifo y vasija.
+  - **`rpg/npc_art.rs`:** los habitantes de frente: Cihuacóatl, el campesino de los primeros humanos, el eco de Ehécatl (Quetzalcóatl con atavíos de viento, translúcido) y Xólotl.
+  - **Conversación:** con E, Z, J o Enter, frente a un habitante a ≤ 24 px, se abre el diálogo que da `dialogue::pick`, igual que en el refugio anterior. El héroe no se mueve mientras habla y un "!" marca a quien tiene un diálogo nuevo.
+  - **Progreso:** el progreso que abre diálogos y los diálogos vistos se leen del guardado del juego de plataformas, solo lectura, hasta el guardado v2 (039).
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
 ## Hacia dónde va
