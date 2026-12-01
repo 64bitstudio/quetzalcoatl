@@ -1,5 +1,10 @@
 # Quetzalcóatl — La Serpiente Emplumada
 
+> **En transición (2026-11-30):** el juego pasa de plataformas roguelite a **RPG de acción cenital** con historia, compañeros y
+> mazmorras generadas ([`docs/definiciones/rpg-cenital.md`](docs/definiciones/rpg-cenital.md), tickets 026–058). Mientras
+> avanzan los tickets, este README describe el juego de plataformas, que queda congelado en la etiqueta git `v-plataformas`
+> (`git checkout v-plataformas`).
+
 Plataformas 2D pixel art en Rust ([macroquad](https://macroquad.rs)). Quetzalcóatl, en forma humana con traje de escamas,
 capucha de serpiente y penacho de plumas, cruza la Selva, el Templo y el Mictlán para recuperar el fuego del Quinto Sol
 que robó Tezcatlipoca.
