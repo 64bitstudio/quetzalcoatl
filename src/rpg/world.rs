@@ -260,6 +260,8 @@ pub struct World {
     pub(super) offer_cool: f32,
     /// Experiencia ganada en la sala actual (Códice del Sol).
     pub(super) room_xp: u32,
+    /// Presentación de un guardián en pantalla (segundos).
+    pub boss_intro: f32,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -376,6 +378,7 @@ impl World {
             offer: None,
             offer_cool: 0.0,
             room_xp: 0,
+            boss_intro: 0.0,
         };
         w.spawn_foes();
         w.snap_camera();
@@ -424,6 +427,8 @@ impl World {
     /// Crea los enemigos que marca el mapa de la zona (en la sala del guardián, élites) y sus objetos.
     pub fn spawn_foes(&mut self) {
         let guardian = self.zone.guardian;
+        // versión de repaso: la mazmorra ya estaba superada (ticket 043)
+        let review = super::rooms::parse_room_id(&self.zone.id).is_some_and(|(l, _)| self.dungeons.get(&l).is_some_and(|m| m.superada));
         self.foes = self
             .zone
             .spawns
@@ -431,7 +436,11 @@ impl World {
             .filter_map(|&(c, x, y)| {
                 FoeKind::from_char(c).map(|k| {
                     let mut f = Foe::new(k, zone::tile_center(x, y));
-                    if guardian {
+                    if k.is_guardian() {
+                        if review {
+                            f.make_review();
+                        }
+                    } else if guardian {
                         f.make_elite();
                     }
                     f
@@ -440,6 +449,8 @@ impl World {
             .collect();
         self.pickups = self.zone.pickups.iter().map(|&(c, x, y)| super::delve::Pickup { kind: c, tile: (x, y) }).collect();
         self.room_had_foes = !self.foes.is_empty();
+        // presentación del guardián (no en la versión de repaso)
+        self.boss_intro = if self.foes.iter().any(|f| f.boss.is_some_and(|b| !b.review)) { 2.6 } else { 0.0 };
         self.room_hurt = false;
         self.room_time = 0.0;
         self.room_xp = 0;
@@ -568,6 +579,27 @@ impl World {
         let depth = self.dungeons.iter().filter(|(_, m)| m.superada).map(|(l, _)| *l).max().unwrap_or(0);
         let visits: u32 = self.dungeons.values().map(|m| m.visitas).sum();
         self.ctx = Ctx { runs: visits, deaths: self.deaths, victories: 0, depth, habitants: *self.flags.get("habitantes").unwrap_or(&0) as usize, codices: 0 };
+    }
+
+    /// Barra de vida del guardián arriba al centro y su presentación al entrar a la sala.
+    fn draw_boss_hud(&self) {
+        let Some(f) = self.foes.iter().find(|f| f.boss.is_some() && f.alive()) else { return };
+        let (name, title) = super::guardian::name(f.kind);
+        let w = 150.0;
+        let (x, y) = ((VW - w) / 2.0 + 40.0, 14.0);
+        draw_rectangle(x - 2.0, y - 10.0, w + 4.0, 18.0, Color::new(0.03, 0.02, 0.05, 0.85));
+        font::draw_centered(name, x + w / 2.0, y - 9.0, 1.0, hex(0xf2c14e));
+        draw_rectangle(x, y + 2.0, w, 4.0, hex(0x2a1a20));
+        let frac = f.hp.max(0) as f32 / f.max_hp as f32;
+        let phase2 = f.boss.is_some_and(|b| b.phase2);
+        draw_rectangle(x, y + 2.0, w * frac, 4.0, if phase2 { hex(0xff6a3a) } else { hex(0xe0473c) });
+        draw_rectangle(x + w / 2.0 - 0.5, y + 1.0, 1.0, 6.0, hex(0xf2e6c9));
+        if self.boss_intro > 0.0 {
+            let a = (self.boss_intro / 0.5).min(1.0);
+            draw_rectangle(0.0, VH / 2.0 - 26.0, VW, 40.0, Color::new(0.03, 0.02, 0.05, 0.8 * a));
+            font::draw_centered(name, VW / 2.0, VH / 2.0 - 20.0, 2.0, Color::new(0.95, 0.76, 0.3, a));
+            font::draw_centered(title, VW / 2.0, VH / 2.0 + 2.0, 1.0, Color::new(0.95, 0.9, 0.8, a));
+        }
     }
 
     /// Usa el primer consumible que cura (atajo R).
@@ -701,6 +733,7 @@ impl World {
         self.update_delve(dt);
         self.update_gift_fx(dt);
         self.offer_cool = (self.offer_cool - dt).max(0.0);
+        self.boss_intro = (self.boss_intro - dt).max(0.0);
         self.dodge_cuts();
         self.room_time += dt;
         let h = &mut self.hero;
@@ -947,6 +980,7 @@ impl World {
         draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
         font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
         self.draw_fight_hud();
+        self.draw_boss_hud();
         if let Some((t, left)) = &self.notice {
             let a = left.min(0.5) * 2.0;
             let w = font::text_width(t, 1.0) + 16.0;
@@ -1051,7 +1085,8 @@ impl World {
                 }
             }
             kind => {
-                let Some(set) = art.foes.iter().find(|s| s.0 == kind).map(|s| &s.1) else { return };
+                let (art_kind, scale) = kind.art();
+                let Some(set) = art.foes.iter().find(|s| s.0 == art_kind).map(|s| &s.1) else { return };
                 let (d, flip) = match f.facing {
                     Facing::Abajo => (&set.frente, false),
                     Facing::Arriba => (&set.espaldas, false),
@@ -1071,7 +1106,7 @@ impl World {
                     // muerte: cae hacia atrás, se hunde y se desvanece
                     let k = (dt / super::foe::DEATH_TIME).min(1.0);
                     let a = 1.0 - k;
-                    d.hurt.draw_rot(base.x, y + k * 3.0, if flip { -1.0 } else { 1.0 } * k * 1.2, 0.5, Color::new(1.0, 0.8, 0.8, a));
+                    d.hurt.draw_rot(base.x, y + k * 3.0, if flip { -1.0 } else { 1.0 } * k * 1.2, 0.5 * scale, Color::new(1.0, 0.8, 0.8, a));
                     return;
                 }
                 let tint = if matches!(f.state, super::foe::State::Aturdido { .. }) { Color::new(0.75, 0.75, 1.0, 1.0) } else { WHITE };
@@ -1082,7 +1117,9 @@ impl World {
                     _ if f.flash > 0.0 => &d.hurt,
                     _ => &d.walk[((if hover > 0.0 { f.t * 30.0 } else { f.walk }) / 6.0) as usize % d.walk.len()],
                 };
-                spr.draw(base.x, y, flip, 0.5, tint, f.flash > 0.06);
+                // los guardianes llevan un tinte propio y se dibujan más grandes
+                let tint = if kind.is_guardian() { Color::new(tint.r * 0.9, tint.g * 0.82, tint.b * 0.86, 1.0) } else { tint };
+                spr.draw(base.x, y, flip, 0.5 * scale, tint, f.flash > 0.06);
                 if matches!(f.state, super::foe::State::Aturdido { .. }) {
                     for k in 0..3 {
                         let a = self.time * 5.0 + k as f32 * 2.1;

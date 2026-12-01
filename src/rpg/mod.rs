@@ -14,6 +14,7 @@ pub mod dungeon;
 pub mod gift_fx;
 pub mod gifts;
 pub mod ground;
+pub mod guardian;
 pub mod hero_art;
 pub mod inventory;
 pub mod menu;
@@ -41,7 +42,7 @@ pub struct Art {
 
 impl Art {
     pub fn new(eq: &crate::items::Equip) -> Art {
-        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
+        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
     }
 }
 

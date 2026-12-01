@@ -113,7 +113,8 @@ pub fn build(d: &Dungeon, room: usize, prog: &Progress) -> Zone {
         RoomKind::Combate | RoomKind::Llave(_) => 2 + rng.next_u32() as usize % 3,
         RoomKind::Reto => 5 + rng.next_u32() as usize % 3,
         RoomKind::Cofre => 1 + rng.next_u32() as usize % 2,
-        RoomKind::Guardian => 1,
+        // el guardián del nivel se pone aparte; en los niveles de jefe mayor (3, 6, 9) va un élite hasta el 044
+        RoomKind::Guardian => if super::guardian::of_level(d.level).is_some() { 0 } else { 1 },
         _ => 0,
     };
     if !prog.cleared.contains(&room) {
@@ -129,6 +130,11 @@ pub fn build(d: &Dungeon, room: usize, prog: &Progress) -> Zone {
             let k = if r.kind == RoomKind::Guardian { *kinds.iter().max_by_key(|k| k.stats().hp).unwrap() } else { kinds[rng.next_u32() as usize % kinds.len()] };
             g[y][x] = kind_char(k);
             placed += 1;
+        }
+    }
+    if r.kind == RoomKind::Guardian && !prog.cleared.contains(&room) {
+        if let Some(k) = super::guardian::of_level(d.level) {
+            g[4][W / 2] = kind_char(k);
         }
     }
     // cofre o llave en el centro-norte de la sala
@@ -163,6 +169,12 @@ fn kind_char(k: FoeKind) -> u8 {
         FoeKind::Jaguar => b'j',
         FoeKind::Ahuizotl => b'h',
         FoeKind::Muneco => b'U',
+        FoeKind::GuardianPerro => b'R',
+        FoeKind::GuardianCerro => b'S',
+        FoeKind::GuardianViento => b'V',
+        FoeKind::GuardianBandera => b'W',
+        FoeKind::GuardianJaguar => b'Z',
+        FoeKind::GuardianAhuizotl => b'I',
     }
 }
 

@@ -370,6 +370,24 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **`Hero::gifts`:** dura la visita a la mazmorra.
   - **Dónde se obtienen:** la ofrenda `Q` de la sala de don abre la oferta; superar un reto da un Códice, y a veces lo da un cofre.
 
+- **Guardianes (ticket 043):**
+  - **`rpg/guardian.rs`, puro:** patrón de ataques por guardián y fase.
+    - **Ataques:** salto, embestida, zarpazo, onda de choque en anillo, rocas que caen, navajas en cruz o estrella, ráfaga, emerger e invocar.
+    - **Fase 2:** a la mitad de la vida, con patrón más agresivo, preparaciones ×0.72 y una invocación.
+    - **Versión de repaso:** sin presentación y con 70% de vida.
+  - **Telegrafía:** `Telegraph` suma `Anillo`, `Cruz` y `Rocas`, que `combat::mark` dibuja.
+  - **`foe.rs`:** los guardianes son `FoeKind` propios (`R` `S` `V` `W` `Z` `I` en el mapa) con `Foe::boss`. `update_guardian` ejecuta el patrón; el `Event::Invoca` pone enemigos alrededor.
+  - **Los 6 guardianes:**
+    - nivel 1, Itzcuintli del río;
+    - nivel 2, Tepetl, el cerro que choca (gólem de arte propio);
+    - nivel 4, Itzehécatl, viento de navajas;
+    - nivel 5, Pantecatl, el abanderado (bloquea como el escudo);
+    - nivel 7, Océlotl, devorador de corazones;
+    - nivel 8, Ahuízotl mayor (emerge de la tierra).
+  - **Niveles 3, 6 y 9:** son los jefes mayores (044).
+  - **Arte:** los guardianes reutilizan el de su especie, más grande y teñido (`FoeKind::art`).
+  - **HUD:** presentación del guardián al entrar y barra de vida arriba al centro, que cambia de color en fase 2.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
