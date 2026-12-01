@@ -2,6 +2,17 @@
 
 Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en curso. Se revisan todas juntas al final.
 
+## Personajes del piloto isométrico (2026-12-01, se corrigen con el gameplay, decisión del PO)
+
+El PO aprobó el mundo y la interfaz del piloto (`tools/piloto-iso/`). Los personajes quedan para el ticket de
+personajes de vóxeles finos, cuando ya haya animación:
+
+- **El héroe:** el gorro cónico amarillo pesa mucho y la cara negra con la máscara roja se lee poco de lejos.
+- **Guerreros águila y jaguar:** de perfil se confunden; el yelmo de águila necesita leerse mejor.
+- **Lanzas y bastones:** se leen como postes junto a la figura.
+- **Tamaño:** en la vista completa la gente se ve pequeña; el detalle solo se aprecia de cerca.
+- **Animación:** las figuras están quietas (caminar, atacar, capturar llegan con su ticket).
+
 ## Para la revisión final (por prioridad, 2026-11-30)
 
 1. **Duración de la historia (058) frente a la meta de 8–12 h.**
