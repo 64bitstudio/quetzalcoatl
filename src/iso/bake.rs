@@ -174,6 +174,7 @@ pub fn albedo(m: u8, c: [i32; 3], axis: usize) -> C3 {
         PINE => [0.12, 0.30, 0.16],
         MESQUITE => [0.46, 0.56, 0.26],
         BARK => [0.56, 0.54, 0.48],
+        SNOW => [0.95, 0.97, 1.0],
         ROCK => {
             let n = fbm(x as f32 * 0.15, (y + z) as f32 * 0.15);
             mix([0.50, 0.48, 0.45], [0.62, 0.60, 0.55], n)
@@ -238,7 +239,7 @@ pub fn shade_soft(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3]
 
 /// Suelos naturales: sus escalones bajos se leen como pendiente.
 fn natural_ground(m: u8) -> bool {
-    matches!(m, GRASS | DRY | NEEDLES | JUNGLE | SAND | MUD | DIRT | ROCK | SOIL)
+    matches!(m, GRASS | DRY | NEEDLES | JUNGLE | SAND | MUD | DIRT | ROCK | SOIL | SNOW)
 }
 
 fn surface(w: &dyn Voxels, hit: &Hit, o: [f32; 3], d: [f32; 3], ztop: i32) -> C3 {

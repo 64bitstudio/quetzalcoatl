@@ -516,6 +516,28 @@ flowchart LR
   (chinampas, calzada y puente, canoa, tule), con rótulos.
 - **Silueta del héroe:** si algo lo tapa, su silueta dorada se trasluce (D7).
 
+## La cuenca fija (`src/mundo/cuenca.rs`, ticket 063)
+
+- **Relieve:** `assets/mundo/cuenca.txt`, 64×64 caracteres de 4×4 casillas (256×256 casillas, casillas 384..640 del
+  mundo; norte = −y). Clases: `~` Texcoco salobre, `-` agua dulce somera, `=` lagos someros del norte, `o` islas, `.`
+  llano, `:` salitre, `n` lomeríos, `^` sierras de pino-encino, `A` alta montaña, `#` borde que se funde con lo
+  generado. La altura se interpola entre caracteres con ruido de semilla fija: la cuenca (y sus plantas) es idéntica en
+  toda partida; solo el borde depende de la semilla.
+- **Lugares** (`assets/mundo/cuenca.ron`): Tenochtitlan, Tlatelolco, Tepeyac, Azcapotzalco, Tlacopan, Chapultepec,
+  Coyoacán, Iztapalapa, Culhuacan, Huizachtépetl, Xochimilco, Chalco, Texcoco, Cuauhtitlan, Xaltocan, Zumpango, Monte
+  Tláloc, Iztaccíhuatl, Popocatépetl, el paso de los volcanes y el Ajusco. Escala 1 km ≈ 2.6 casillas; una prueba exige
+  el rumbo (±22.5°) y la distancia (±25 %) de la investigación. Cerros y volcanes levantan conos; arriba de 72 vóxeles,
+  nieve.
+- **Obras** (`Obras::new(banderas)`): cada una con `si`/`no` (banderas de la era). Dan `terreno` (chinampas y calzadas
+  cambian casillas), `dibujos` (templo, templo de tule, casas y jacales, cultivos), `ocupadas` (sólidas) y
+  `sin_plantas`. En 1325, Tenochtitlan es un islote con jacales y un templo de tierra y tule; `templo_de_piedra`,
+  `chinampas_tenochtitlan` y `calzada_*` la hacen crecer. `Mundo::con_banderas` rehace las obras y regenera los trozos
+  de la cuenca.
+- **Inicio:** `Mundo::inicio()` es Tenochtitlan en toda partida.
+- **Vista cenital:** `QZ_MAPA=archivo.png` exporta el mundo a una casilla por píxel (`Mundo::vista_cenital`).
+- El mapa se trazó con un borrador de formas (`tools/cuenca_borrador.py`) y se ajustó contra las posiciones de la
+  investigación; el archivo vigente es el `.txt`, que se edita a mano.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

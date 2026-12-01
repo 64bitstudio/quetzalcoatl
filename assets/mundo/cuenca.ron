@@ -1,0 +1,66 @@
+// La cuenca de México fija (ticket 063, docs/definiciones/mundo-abierto-mexica.md D2).
+//
+// - El relieve está en cuenca.txt: 64×64 caracteres, cada uno de 4×4 casillas (256×256 casillas en total). La
+//   cuenca se estampa en el centro del mundo, casillas 384..640 en x y en y. El norte es −y; el oriente, +x.
+// - Escala: 1 km ≈ 2.6 casillas. Rumbos y distancias desde Tenochtitlan según
+//   docs/investigacion/notas/geografia_mapa.md (una prueba los comprueba: ±22.5° y ±25 %, ±12 % más para los
+//   volcanes, que se acercaron para que quepan en el mapa).
+// - Coordenadas en casillas del mapa (0..256).
+// - Obras: piezas que dependen del estado de la era. `si`: banderas que deben estar puestas; `no`: banderas que
+//   la quitan. Sin banderas, la obra existe desde 1325.
+(
+    lugares: [
+        (nombre: "Tenochtitlan", x: 110, y: 120, tipo: Isla),
+        (nombre: "Tlatelolco", x: 108, y: 114, tipo: Isla, rumbo: Some("NNO"), km: Some(2.0)),
+        (nombre: "Tepeyac", x: 116, y: 103, tipo: Santuario, rumbo: Some("NNE"), km: Some(6.0)),
+        (nombre: "Azcapotzalco", x: 95, y: 105, tipo: Ciudad, rumbo: Some("NO"), km: Some(8.0)),
+        (nombre: "Tlacopan", x: 93, y: 113, tipo: Ciudad, rumbo: Some("ONO"), km: Some(7.0)),
+        (nombre: "Chapultepec", x: 96, y: 126, tipo: Cerro(alto: 26, radio: 4), rumbo: Some("OSO"), km: Some(6.0)),
+        (nombre: "Coyoacán", x: 100, y: 144, tipo: Ciudad, rumbo: Some("SSO"), km: Some(10.0)),
+        (nombre: "Iztapalapa", x: 120, y: 144, tipo: Ciudad, rumbo: Some("SSE"), km: Some(10.0)),
+        (nombre: "Culhuacan", x: 110, y: 149, tipo: Ciudad, rumbo: Some("S"), km: Some(12.0)),
+        (nombre: "Huizachtépetl", x: 136, y: 152, tipo: Cerro(alto: 30, radio: 5)),
+        (nombre: "Xochimilco", x: 110, y: 170, tipo: Ciudad, rumbo: Some("S"), km: Some(19.0)),
+        (nombre: "Chalco", x: 167, y: 177, tipo: Ciudad, rumbo: Some("SE"), km: Some(31.0)),
+        (nombre: "Texcoco", x: 179, y: 92, tipo: Ciudad, rumbo: Some("ENE"), km: Some(27.0)),
+        (nombre: "Cuauhtitlan", x: 110, y: 50, tipo: Ciudad, rumbo: Some("N"), km: Some(27.0)),
+        (nombre: "Xaltocan", x: 142, y: 44, tipo: Isla, rumbo: Some("NNE"), km: Some(32.0)),
+        (nombre: "Zumpango", x: 110, y: 14, tipo: Ciudad, rumbo: Some("N"), km: Some(40.0)),
+        (nombre: "Monte Tláloc", x: 224, y: 120, tipo: Volcan(alto: 74, radio: 10), rumbo: Some("E"), km: Some(44.0)),
+        (nombre: "Iztaccíhuatl", x: 234, y: 180, tipo: Volcan(alto: 86, radio: 16), rumbo: Some("ESE"), km: Some(59.0)),
+        (nombre: "Popocatépetl", x: 232, y: 228, tipo: Volcan(alto: 88, radio: 18), rumbo: Some("SE"), km: Some(70.0)),
+        (nombre: "Paso de los volcanes", x: 233, y: 204, tipo: Paso, rumbo: Some("SE"), km: Some(64.0)),
+        (nombre: "Ajusco", x: 81, y: 190, tipo: Cerro(alto: 48, radio: 9), rumbo: Some("SSO"), km: Some(29.0)),
+    ],
+    obras: [
+        // Tenochtitlan en 1325: un templo de tierra y tule y jacales en el islote
+        (lugar: "Tenochtitlan", pieza: TemploTule, no: ["templo_de_piedra"]),
+        (lugar: "Tenochtitlan", pieza: Templo, si: ["templo_de_piedra"]),
+        (lugar: "Tenochtitlan", pieza: Casas(n: 14, radio: 6, paja: 80)),
+        (lugar: "Tenochtitlan", pieza: Chinampas(n: 6, radio: 9), si: ["chinampas_tenochtitlan"]),
+        (lugar: "Tlatelolco", pieza: Casas(n: 6, radio: 3, paja: 90)),
+        (lugar: "Tepeyac", pieza: TemploTule),
+        // las ciudades del valle en 1325
+        (lugar: "Azcapotzalco", pieza: Templo),
+        (lugar: "Azcapotzalco", pieza: Casas(n: 30, radio: 9, paja: 20)),
+        (lugar: "Tlacopan", pieza: Casas(n: 12, radio: 6, paja: 40)),
+        (lugar: "Coyoacán", pieza: Casas(n: 12, radio: 6, paja: 40)),
+        (lugar: "Iztapalapa", pieza: Casas(n: 12, radio: 6, paja: 40)),
+        (lugar: "Culhuacan", pieza: Templo),
+        (lugar: "Culhuacan", pieza: Casas(n: 20, radio: 8, paja: 30)),
+        (lugar: "Xochimilco", pieza: Casas(n: 16, radio: 7, paja: 40)),
+        (lugar: "Xochimilco", pieza: Chinampas(n: 10, radio: 12)),
+        (lugar: "Chalco", pieza: Casas(n: 14, radio: 7, paja: 50)),
+        (lugar: "Chalco", pieza: Chinampas(n: 8, radio: 12)),
+        (lugar: "Texcoco", pieza: Templo),
+        (lugar: "Texcoco", pieza: Casas(n: 24, radio: 8, paja: 30)),
+        (lugar: "Cuauhtitlan", pieza: Casas(n: 10, radio: 6, paja: 60)),
+        (lugar: "Xaltocan", pieza: Casas(n: 8, radio: 3, paja: 60)),
+        (lugar: "Zumpango", pieza: Casas(n: 8, radio: 5, paja: 70)),
+        (lugar: "Monte Tláloc", pieza: TemploTule),
+        // obras de eras siguientes (calzadas: después de 1325)
+        (lugar: "Tenochtitlan", pieza: Calzada(hasta: "Tepeyac"), si: ["calzada_tepeyac"]),
+        (lugar: "Tenochtitlan", pieza: Calzada(hasta: "Iztapalapa"), si: ["calzada_iztapalapa"]),
+        (lugar: "Tenochtitlan", pieza: Calzada(hasta: "Tlacopan"), si: ["calzada_tlacopan"]),
+    ],
+)

@@ -9,9 +9,10 @@
 //!   Aplicar un cambio da un mundo nuevo que comparte los trozos que no se tocaron.
 //! - Las anclas, los caminos pochtecas y los ríos los traza el plan en el ticket 064; la cuenca fija la estampa el 063.
 
+pub mod cuenca;
 pub mod piezas;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use crate::iso::{self, mat, Voxels};
@@ -53,6 +54,12 @@ pub enum Suelo {
     Roca,
     Arena,
     Lodo,
+    /// Cumbres nevadas (cuenca, 063).
+    Nieve,
+    /// Tierra de chinampa levantada sobre el agua.
+    Chinampa,
+    /// Calzada sobre el agua.
+    Calzada,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -194,16 +201,54 @@ pub struct Mundo {
     pub semilla: u64,
     pub plan: Arc<Plan>,
     pub cambios: Arc<HashMap<(i32, i32), Casilla>>,
+    /// Banderas de la era que deciden las obras de la cuenca.
+    pub banderas: Arc<BTreeSet<String>>,
+    pub obras: Arc<cuenca::Obras>,
     slots: Vec<OnceLock<Arc<Trozo>>>,
 }
 
 impl Mundo {
     pub fn new(semilla: u64) -> Mundo {
-        Mundo { semilla, plan: Arc::new(Plan::new(semilla)), cambios: Default::default(), slots: (0..TROZOS * TROZOS).map(|_| OnceLock::new()).collect() }
+        Mundo {
+            semilla,
+            plan: Arc::new(Plan::new(semilla)),
+            cambios: Default::default(),
+            banderas: Default::default(),
+            obras: Arc::new(cuenca::Obras::new(&BTreeSet::new())),
+            slots: (0..TROZOS * TROZOS).map(|_| OnceLock::new()).collect(),
+        }
     }
 
-    /// La casilla sin cambios: función pura de la semilla y las coordenadas.
+    /// La casilla donde empieza toda partida: Tenochtitlan (P2).
+    pub fn inicio(&self) -> (i32, i32) {
+        let c = cuenca::cuenca();
+        cuenca::Cuenca::en_mundo(c.lugar("Tenochtitlan").expect("Tenochtitlan en cuenca.ron"))
+    }
+
+    /// Un mundo con otras banderas de la era: rehace las obras y regenera los trozos de la cuenca.
+    pub fn con_banderas(&self, banderas: BTreeSet<String>) -> Mundo {
+        let mut out = self.clone();
+        out.obras = Arc::new(cuenca::Obras::new(&banderas));
+        out.banderas = Arc::new(banderas);
+        let (c0, c1) = ((cuenca::X0 - 3) / TROZO, (cuenca::X0 + cuenca::LADO_C + 3) / TROZO);
+        for cy in c0.max(0)..=c1.min(TROZOS - 1) {
+            for cx in c0.max(0)..=c1.min(TROZOS - 1) {
+                out.slots[(cy * TROZOS + cx) as usize] = OnceLock::new();
+            }
+        }
+        out
+    }
+
+    /// La casilla sin cambios del jugador: la cuenca fija en el centro, lo generado alrededor.
     pub fn casilla_pura(&self, tx: i32, ty: i32) -> Casilla {
+        if cuenca::Cuenca::dentro(tx, ty) {
+            return cuenca::cuenca().casilla(tx, ty, || self.casilla_generada(tx, ty)).expect("dentro de la cuenca");
+        }
+        self.casilla_generada(tx, ty)
+    }
+
+    /// La casilla generada: función pura de la semilla y las coordenadas.
+    fn casilla_generada(&self, tx: i32, ty: i32) -> Casilla {
         if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) {
             return BORDE;
         }
@@ -245,7 +290,7 @@ impl Mundo {
     }
 
     fn con_cambios(&self, tx: i32, ty: i32) -> Casilla {
-        self.cambios.get(&(tx, ty)).copied().unwrap_or_else(|| self.casilla_pura(tx, ty))
+        self.cambios.get(&(tx, ty)).or_else(|| self.obras.terreno.get(&(tx, ty))).copied().unwrap_or_else(|| self.casilla_pura(tx, ty))
     }
 
     /// El trozo `(cx, cy)`, generado la primera vez que se pide.
@@ -302,8 +347,21 @@ impl Mundo {
                     }
                 }
             }
+            // las obras de la cuenca que tocan el trozo
+            let (vx0, vy0, vx1, vy1) = (t0x * VOX, t0y * VOX, (t0x + TROZO) * VOX, (t0y + TROZO) * VOX);
+            for d in &self.obras.dibujos {
+                let (a, b, c, e) = d.caja();
+                if a < vx1 && c > vx0 && b < vy1 && e > vy0 {
+                    d.dibujar(&mut lz);
+                }
+            }
         }
-        let estorbo = (0..TROZO * TROZO).map(|i| self.planta_en(t0x + i % TROZO, t0y + i / TROZO).is_some_and(|(p, ..)| p.bloquea())).collect();
+        let estorbo = (0..TROZO * TROZO)
+            .map(|i| {
+                let (tx, ty) = (t0x + i % TROZO, t0y + i / TROZO);
+                self.obras.ocupadas.contains(&(tx, ty)) || self.planta_en(tx, ty).is_some_and(|(p, ..)| p.bloquea())
+            })
+            .collect();
         Trozo { casillas, col, obj_ref, obj_pool, estorbo }
     }
 
@@ -313,17 +371,22 @@ impl Mundo {
         if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) || self.cambios.contains_key(&(tx, ty)) {
             return None;
         }
-        let h = h64(self.semilla, tx as i64, ty as i64 ^ 0x5151);
+        if self.obras.ocupadas.contains(&(tx, ty)) || self.obras.sin_plantas.contains(&(tx, ty)) {
+            return None;
+        }
+        // la cuenca (salvo su borde) es igual en toda partida, también sus plantas
+        let semilla = if cuenca::Cuenca::dentro(tx, ty) && cuenca::cuenca().letra(tx, ty) != b'#' { 1325 } else { self.semilla };
+        let h = h64(semilla, tx as i64, ty as i64 ^ 0x5151);
         // la casilla elegida de su bloque de 2×2
-        let b = h64(self.semilla, tx.div_euclid(2) as i64, ty.div_euclid(2) as i64);
+        let b = h64(semilla, tx.div_euclid(2) as i64, ty.div_euclid(2) as i64);
         if (b % 4) as i32 != tx.rem_euclid(2) + 2 * ty.rem_euclid(2) {
             return None;
         }
         let c = self.casilla_pura(tx, ty);
-        if c.agua() {
+        if c.agua() || c.suelo == Suelo::Nieve {
             return None;
         }
-        let bioma = self.plan.bioma_de(tx, ty);
+        let bioma = self.bioma_flora(tx, ty)?;
         let u = ((h >> 8) & 0xffff) as f32 / 65535.0;
         let orilla = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| self.casilla_pura(tx + dx, ty + dy).agua());
         let p = if c.suelo == Suelo::Arena {
@@ -357,6 +420,21 @@ impl Mundo {
         let jx = ((h >> 24) % 4) as i32 + 2;
         let jy = ((h >> 28) % 4) as i32 + 2;
         Some((p, tx * VOX + jx, ty * VOX + jy, c.alt as i32))
+    }
+
+    /// El bioma cuya flora crece en la casilla. En la cuenca sigue al relieve del mapa: pinares en las sierras, alta
+    /// montaña en los volcanes y nada en el salitre.
+    pub fn bioma_flora(&self, tx: i32, ty: i32) -> Option<Bioma> {
+        if !cuenca::Cuenca::dentro(tx, ty) {
+            return Some(self.plan.bioma_de(tx, ty));
+        }
+        match cuenca::cuenca().letra(tx, ty) {
+            b'^' => Some(Bioma::Pinar),
+            b'A' => Some(Bioma::Altos),
+            b':' => None,
+            b'#' => Some(self.plan.bioma_de(tx, ty)),
+            _ => Some(Bioma::Cuenca),
+        }
     }
 
     /// ¿Hay algo que estorbe el paso en la casilla (un tronco, un maguey)?
@@ -414,6 +492,41 @@ impl Mundo {
     }
 }
 
+impl Mundo {
+    /// Vista cenital del mundo, un píxel por casilla (revisión del mapa; base del minimapa del 066).
+    pub fn vista_cenital(&self) -> Vec<[u8; 3]> {
+        let mut out = Vec::with_capacity((LADO * LADO) as usize);
+        for ty in 0..LADO {
+            for tx in 0..LADO {
+                let c = self.casilla(tx, ty);
+                let col = if self.obras.ocupadas.contains(&(tx, ty)) {
+                    [190, 60, 40]
+                } else if c.agua() {
+                    let k = c.alt as f32 / NIVEL_AGUA as f32;
+                    [(30.0 + 60.0 * k) as u8, (90.0 + 80.0 * k) as u8, (140.0 + 50.0 * k) as u8]
+                } else {
+                    let b: [f32; 3] = match c.suelo {
+                        Suelo::Pasto => [100.0, 160.0, 60.0],
+                        Suelo::Seco => [190.0, 170.0, 110.0],
+                        Suelo::Hojarasca => [70.0, 110.0, 50.0],
+                        Suelo::Selva => [40.0, 130.0, 50.0],
+                        Suelo::Roca => [140.0, 135.0, 125.0],
+                        Suelo::Arena => [220.0, 200.0, 150.0],
+                        Suelo::Lodo => [120.0, 100.0, 80.0],
+                        Suelo::Nieve => [245.0, 248.0, 255.0],
+                        Suelo::Chinampa => [90.0, 70.0, 40.0],
+                        Suelo::Calzada => [210.0, 190.0, 160.0],
+                    };
+                    let k = 0.7 + (c.alt as f32 / 90.0) * 0.6;
+                    [(b[0] * k).min(255.0) as u8, (b[1] * k).min(255.0) as u8, (b[2] * k).min(255.0) as u8]
+                };
+                out.push(col);
+            }
+        }
+        out
+    }
+}
+
 /// El mundo visto por quien camina desde una altura: lo más alto que un escalón y el agua son sólidos.
 pub struct Pisada<'a> {
     pub mundo: &'a Mundo,
@@ -439,6 +552,9 @@ fn material(s: Suelo) -> u8 {
         Suelo::Roca => mat::ROCK,
         Suelo::Arena => mat::SAND,
         Suelo::Lodo => mat::MUD,
+        Suelo::Nieve => mat::SNOW,
+        Suelo::Chinampa => mat::SOIL,
+        Suelo::Calzada => mat::PATH,
     }
 }
 
@@ -463,7 +579,9 @@ impl Voxels for Mundo {
             let c = t.casillas[(((y % tn) / VOX) * TROZO + (x % tn) / VOX) as usize];
             return if z == h - 1 {
                 material(c.suelo)
-            } else if z >= h - 4 && c.suelo != Suelo::Roca {
+            } else if c.suelo == Suelo::Calzada {
+                mat::STONE
+            } else if z >= h - 4 && !matches!(c.suelo, Suelo::Roca | Suelo::Nieve) {
                 mat::DIRT
             } else {
                 mat::ROCK
@@ -644,7 +762,7 @@ mod tests {
             for ty in (0..LADO).step_by(5) {
                 for tx in (0..LADO).step_by(5) {
                     if let Some((p, ..)) = m.planta_en(tx, ty) {
-                        let b = m.plan.bioma_de(tx, ty);
+                        let b = m.bioma_flora(tx, ty).expect("si hay planta hay bioma");
                         assert!(nativa(b).contains(&p), "{p:?} en {b:?} ({tx}, {ty})");
                         vistos.insert(b);
                     }
@@ -667,6 +785,57 @@ mod tests {
         // y el tronco se dibuja sobre el suelo de su casilla
         let (_, ax, ay, z0) = m.planta_en(tx, ty).unwrap();
         assert_eq!(m.get(ax, ay, z0 + 2), mat::TRUNK);
+    }
+
+    #[test]
+    fn the_basin_is_identical_with_any_seed() {
+        use cuenca::{LADO_C, X0, Y0};
+        let mundos = [Mundo::new(1), Mundo::new(2), Mundo::new(777)];
+        // todo menos el borde que se funde con lo generado (12 casillas)
+        for ty in (Y0 + 12..Y0 + LADO_C - 12).step_by(3) {
+            for tx in (X0 + 12..X0 + LADO_C - 12).step_by(3) {
+                let a = mundos[0].casilla(tx, ty);
+                for m in &mundos[1..] {
+                    assert_eq!(a, m.casilla(tx, ty), "({tx}, {ty})");
+                }
+                assert_eq!(mundos[0].planta_en(tx, ty).map(|p| p.0), mundos[2].planta_en(tx, ty).map(|p| p.0), "planta en ({tx}, {ty})");
+            }
+        }
+        // y fuera de la cuenca las semillas sí cambian el mundo
+        assert_ne!(mundos[0].casilla(100, 100), mundos[1].casilla(100, 100));
+    }
+
+    #[test]
+    fn every_game_starts_on_tenochtitlan_island() {
+        for seed in [1, 21, 99] {
+            let m = Mundo::new(seed);
+            let (tx, ty) = m.inicio();
+            assert_eq!(cuenca::cuenca().letra(tx, ty), b'o', "en la isla");
+            // junto al templo de 1325 hay tierra pisable
+            assert!(!m.casilla(tx + 1, ty + 5).agua());
+            assert!(!Pisada { mundo: &m, desde: m.casilla(tx + 1, ty + 5).alt as i32 }.solid(tx + 1, ty + 5));
+        }
+    }
+
+    #[test]
+    fn a_work_tied_to_an_era_flag_changes_the_city_when_the_flag_is_set() {
+        let c = cuenca::cuenca();
+        let (tx, ty) = cuenca::Cuenca::en_mundo(c.lugar("Tenochtitlan").unwrap());
+        let (ix, iy) = cuenca::Cuenca::en_mundo(c.lugar("Iztapalapa").unwrap());
+        // a media calzada, en el agua
+        let (mx, my) = ((tx + ix) / 2, (ty + iy) / 2);
+        let m = Mundo::new(5);
+        assert!(m.casilla(mx, my).agua(), "en 1325 no hay calzada");
+        let m2 = m.con_banderas(["calzada_iztapalapa".to_string()].into_iter().collect());
+        let cal = m2.casilla(mx, my);
+        assert!(!cal.agua() && cal.suelo == Suelo::Calzada, "la calzada cruza el lago: {cal:?}");
+        // el templo de tule se vuelve de piedra
+        let (cx, cy) = (tx * VOX + VOX / 2, ty * VOX + VOX / 2);
+        let z0 = m.casilla(tx, ty).alt as i32;
+        assert_eq!(m.get(cx - 9, cy - 9, z0 + 2), mat::ADOBE, "plataforma de tierra en 1325");
+        let m3 = m.con_banderas(["templo_de_piedra".to_string()].into_iter().collect());
+        assert_eq!(m3.get(cx - 25, cy - 25, z0 + 2), mat::STONE, "templo de piedra con la bandera");
+        assert_ne!(m.get(cx - 25, cy - 25, z0 + 2), mat::STONE);
     }
 
     #[test]
