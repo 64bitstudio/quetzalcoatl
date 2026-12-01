@@ -6,6 +6,7 @@ use macroquad::prelude::*;
 
 use super::motion::{self, Facing, TS};
 use super::ground::Ground;
+use super::hero_art::HeroSprites;
 use super::zone::{self, Cell, Fade, Zone};
 use crate::art::mix;
 use crate::light::Light;
@@ -222,7 +223,7 @@ impl World {
 
     /// Mundo: fondo fuera del mapa con neblina en paralaje, terreno horneado, brillo del agua y entidades
     /// ordenadas por profundidad.
-    pub fn draw_world(&self, rt: &RenderTarget) {
+    pub fn draw_world(&self, rt: &RenderTarget, art: &HeroSprites) {
         let c = self.world_cam();
         let (cx, cy) = (c.x, c.y);
         let look = &self.ground.look;
@@ -293,7 +294,7 @@ impl World {
                     draw_circle(px + 6.0, py + 5.0, 2.5, hex(0xc9764a));
                     draw_rectangle(px + 5.0, py - 1.0, 6.0, 3.0, hex(0x7a3c22));
                 }
-                Ent::Heroe => self.draw_hero(),
+                Ent::Heroe => self.draw_hero(art),
             }
         }
     }
@@ -318,31 +319,29 @@ impl World {
         }
     }
 
-    fn draw_hero(&self) {
+    fn draw_hero(&self, art: &HeroSprites) {
         let h = &self.hero;
-        let base = h.pos + vec2(FEET.x / 2.0, FEET.y);
-        let mut scale = 1.0;
-        if let Some(t) = h.fall_t {
-            scale = (1.0 - t / FALL_TIME).max(0.0);
-        }
         if h.safe_t > 0.0 && ((h.safe_t * 12.0) as i32) % 2 == 0 {
             return;
         }
-        let bob = if h.moving { ((h.walk_t * 10.0).sin() * 1.0).round() } else { 0.0 };
+        let (dir, flip) = match h.facing {
+            Facing::Abajo => (&art.frente, false),
+            Facing::Arriba => (&art.espaldas, false),
+            Facing::Derecha => (&art.lado, false),
+            Facing::Izquierda => (&art.lado, true),
+        };
+        let base = h.pos + vec2(FEET.x / 2.0, FEET.y);
+        let mut scale = 1.0;
+        let spr = if let Some(t) = h.fall_t {
+            scale = (1.0 - t / FALL_TIME).max(0.05);
+            &dir.fall
+        } else if h.moving {
+            &dir.walk[(h.walk_t * 9.0) as usize % dir.walk.len()]
+        } else {
+            &dir.idle[(self.time * 3.0) as usize % dir.idle.len()]
+        };
         draw_ellipse(base.x, base.y - 1.0, 6.0 * scale, 2.5 * scale, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
-        let (bw, bh) = (10.0 * scale, 18.0 * scale);
-        let top = base.y - bh - 2.0 + bob;
-        // cuerpo de jade y cabeza de serpiente emplumada (provisional)
-        draw_rectangle(base.x - bw / 2.0, top + 6.0 * scale, bw, bh - 6.0 * scale, hex(0x2f7a5a));
-        draw_rectangle(base.x - bw / 2.0, top + 10.0 * scale, bw, 2.0 * scale, hex(0xd8a531));
-        draw_rectangle(base.x - 4.0 * scale, top, 8.0 * scale, 7.0 * scale, hex(0x3f9a68));
-        draw_rectangle(base.x - 5.0 * scale, top - 3.0 * scale, 10.0 * scale, 3.0 * scale, hex(0x1fa37a));
-        let f = h.facing.vec();
-        if h.facing != Facing::Arriba {
-            draw_rectangle(base.x - 1.0 + f.x * 3.0 * scale, top + 2.0 * scale, 2.0 * scale, 2.0 * scale, hex(0xf6e7a0));
-        }
-        // marca de hacia dónde mira, a los pies
-        draw_rectangle(base.x + f.x * 7.0 - 1.0, base.y - 2.0 + f.y * 4.0, 2.0, 2.0, hex(0xf2e6c9));
+        spr.draw(base.x, base.y - 0.5, flip, 0.5 * scale, WHITE, false);
     }
 }
 
