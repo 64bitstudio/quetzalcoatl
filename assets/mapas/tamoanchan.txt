@@ -5,6 +5,7 @@ salida A: mictlan/E
 salida B: patio/A
 salida C: tollan/A
 salida D: tlalocan/A
+salida F: teotihuacan/A
 presencia c: [SinBandera("cihua_fuera")]
 presencia m: [Bandera("habitantes", 1)]
 ---
@@ -35,4 +36,4 @@ C.T....................................D
 #..T.................................T.#
 #.....T.......T...........T.......T....#
 #.T.......T...................T.....T..#
-###################BB###################
+########FF#########BB###################

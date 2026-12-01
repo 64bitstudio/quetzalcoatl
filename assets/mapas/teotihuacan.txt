@@ -1,0 +1,35 @@
+// Teotihuacan (ticket 052, acto 2): donde los dioses encendieron el Quinto Sol. La Calzada de los Muertos, las
+// pirámides del Sol y de la Luna, la Ciudadela y la hoguera divina. Las tzitzimime bajan a apagarla.
+nombre: Teotihuacan
+bioma: teotihuacan
+salida A: tamoanchan/F
+presencia g: [SinBandera("aguila_decide")]
+---
+########################################
+#......................................#
+#...............YYYYYYYY...............#
+#.T.............YYYYYYYY....T........T.#
+#.....v.........YYYYYYYY...............#
+#...............YYYYYYYY...............#
+#......................................#
+#..................z...........z.......#
+#............KKK........KKK............#
+#..YYYYYYYYY.KKK........KKK............#
+#..YYYYYYYYY.KKK........KKK......T.....#
+#..YYYYYYYYY.....J....J................#
+#..YYYYYYYYY.......X.....P..z..........#
+#..YYYYYYYYY.....J....J................#
+#..YYYYYYYYY..P....................v...#
+#..YYYYYYYYY........g...KKK.......P....#
+#..YYYYYYYYY............KKK............#
+#.......................KKK............#
+#.............................YYYYYYY..#
+#............KKK..............YYYYYYY..#
+#.....P...z..KKK..............YYYYYYY..#
+#............KKK........KKK...YYYYYYY..#
+#........T..............KKK...YYYYYYY..#
+#.......................KKK...YYYYYYY..#
+#.T....................................#
+#....................................T.#
+#......................................#
+###################AA###################

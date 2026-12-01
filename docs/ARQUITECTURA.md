@@ -508,6 +508,15 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Retratos de los jefes** (Tezcatlipoca, Mictlantecuhtli, Itzpapálotl): su arte de frente, sin ampliar.
   - **Prueba de punta a punta (`story_tests.rs`):** un piloto en modo dios juega el acto con dos combinaciones de decisiones (escenas, diálogos, misiones y los tres guardianes) y comprueba sus consecuencias.
 
+- **Acto 2 (ticket 052):**
+  - **Contenido:** `assets/historia/acto2.ron`, escenas del acto y misión `quinto_sol`, que abre la misión del acto 1 al cumplirse.
+  - **Región y bioma:** `teotihuacan`.
+  - **Guerrero águila:** habitante con la letra `g`, que sale de su arte de compañero.
+  - **Condición nueva:** `ZonaLimpia(zona)`, sin enemigos vivos en la zona.
+  - **Validador de misiones:** cuenta como "abierta" una misión que abren diálogos, escenas u otras misiones.
+  - **Prueba de punta a punta:** `story_tests::act_two_plays_from_start_to_end_and_each_decision_has_consequences`.
+  - **Revisión:** resumen en `docs/historia/acto2.md`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

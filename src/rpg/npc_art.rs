@@ -160,6 +160,8 @@ pub fn canvases(kind: u8) -> (Vec<Canvas>, Vec2) {
         b'c' => ((0..2).map(cihuacoatl).collect(), vec2(AX, AY)),
         b'm' => ((0..2).map(macehual).collect(), vec2(AX, AY)),
         b'x' => (vec![crate::sprites::xolotl_canvas(6), crate::sprites::xolotl_canvas(0)], vec2(15.0, 22.0)),
+        // el guerrero águila (ticket 052), con su arte de compañero de frente
+        b'g' => ((0..2).map(|i| super::ally_art::canvas(super::party::AllyKind::Aguila, super::ally_art::View::Frente, super::ally_art::idle(i))).collect(), vec2(super::ally_art::AX, super::ally_art::AY)),
         _ => {
             let eq = Equip { head: Set::Viento, cape: Set::Viento, weapon: Set::Viento };
             ((0..2).map(|i| hero_art::hero_canvas(&eq, View::Frente, &hero_art::f_idle(View::Frente, i * 2))).collect(), vec2(hero_art::FAX, hero_art::FAY))
@@ -179,7 +181,7 @@ impl NpcSprites {
 }
 
 /// Los cuatro habitantes, en el orden de `KINDS`.
-pub const KINDS: [u8; 4] = *b"cxem";
+pub const KINDS: [u8; 5] = *b"cxemg";
 
 #[cfg(test)]
 mod tests {

@@ -90,5 +90,51 @@
                 Efectos([Pon("acto", 2)]),
             ],
         ),
+        // ------------------------------------------------------------ acto 2 (ticket 052, borrador)
+        (
+            id: "llegada_teotihuacan",
+            disparador: EntrarZona("teotihuacan"),
+            si: [Mision("quinto_sol", "teotihuacan")],
+            comandos: [
+                Camara((19, 4), 1.5),
+                Decir("xolotl", "Teotihuacan. Aquí los dioses se reunieron en la oscuridad para inventar al Sol."),
+                Camara((19, 12), 1.5),
+                Sonido("caracol"),
+                Decir("aguila", "¡Las tzitzimime bajan otra vez! ¡Defiendan la hoguera!"),
+                CamaraHeroe(1.0),
+            ],
+        ),
+        (
+            id: "aguila_hoguera",
+            disparador: Hablar("aguila"),
+            si: [Mision("quinto_sol", "aguila")],
+            comandos: [
+                Decir("aguila", "Cayeron las estrellas que devoran. La hoguera sigue viva."),
+                Dialogo("g01"),
+            ],
+        ),
+        (
+            id: "salto",
+            disparador: Ninguno,
+            comandos: [
+                Camara((19, 12), 0.8),
+                Fundido(0.7, 0.8),
+                Sonido("caracol"),
+                Decir("quetzalcoatl", "Saltó... como Nanahuatzin. Sin mirar atrás."),
+                Fundido(0.0, 1.2),
+                Decir("ehecatl", "El Sol se movió un paso. Uno solo. Pero se movió."),
+                CamaraHeroe(1.0),
+            ],
+        ),
+        (
+            id: "fin_acto2",
+            disparador: Superar(6),
+            comandos: [
+                Decir("itzpapalotl", "Mis alas de obsidiana... rotas por un dios que sangra por gente que aún no existe."),
+                Dialogo("i01"),
+                Decir("xolotl", "Tres pasos más, hermano. Ya huelo las aguas negras."),
+                Efectos([Pon("acto", 3)]),
+            ],
+        ),
     ],
 )

@@ -336,6 +336,7 @@ pub fn ally_npc(k: super::party::AllyKind) -> Option<u8> {
     match k {
         super::party::AllyKind::Xolotl => Some(b'x'),
         super::party::AllyKind::Cihuacoatl => Some(b'c'),
+        super::party::AllyKind::Aguila => Some(b'g'),
         _ => None,
     }
 }
@@ -785,6 +786,7 @@ impl World {
             items: &items,
             quests: &self.quests,
             cacao: self.hero.cacao,
+            foes_alive: self.foes.iter().filter(|f| f.alive() && f.kind != FoeKind::Muneco).count(),
         };
         f(&facts)
     }

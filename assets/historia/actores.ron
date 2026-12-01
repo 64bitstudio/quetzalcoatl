@@ -6,9 +6,10 @@
         (id: "xolotl", nombre: "Xólotl", color: 0xc8a070, letra: Some('x')),
         (id: "ehecatl", nombre: "Eco de Ehécatl", color: 0x9ad8ff, letra: Some('e')),
         (id: "macehualtin", nombre: "Los primeros humanos", color: 0xf0dcb0, letra: Some('m')),
-        (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060),
+        (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060, letra: Some('g')),
         (id: "mictecacihuatl", nombre: "Mictecacíhuatl", color: 0xb070e0),
         (id: "mictlantecuhtli", nombre: "Mictlantecuhtli", color: 0xe8e0d0),
         (id: "tezcatlipoca", nombre: "Tezcatlipoca", color: 0x9aa4b8),
+        (id: "itzpapalotl", nombre: "Itzpapálotl", color: 0xc080ff),
     ],
 )

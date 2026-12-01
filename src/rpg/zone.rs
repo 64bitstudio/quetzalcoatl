@@ -91,7 +91,8 @@ pub struct Zone {
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 9] = [
+pub const ZONAS: [(&str, &str); 10] = [
+    ("teotihuacan", include_str!("../../assets/mapas/teotihuacan.txt")),
     ("tollan", include_str!("../../assets/mapas/tollan.txt")),
     ("tlalocan", include_str!("../../assets/mapas/tlalocan.txt")),
     ("trampas", include_str!("../../assets/mapas/trampas.txt")),
@@ -142,7 +143,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 }
                 exits.insert(l.as_bytes()[0], (z.trim().to_string(), to.as_bytes()[0]));
             }
-            (Some("presencia"), Some(l)) if l.len() == 1 && "cxem".contains(l) => {
+            (Some("presencia"), Some(l)) if l.len() == 1 && "cxemg".contains(l) => {
                 let conds: Vec<super::script::Cond> = ron::from_str(v).map_err(|e| format!("{id}: presencia {l}: {e}"))?;
                 presence.insert(l.as_bytes()[0], conds);
             }
@@ -174,7 +175,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'K' => Cell::Casa,
                 'Y' => Cell::Templo,
                 'T' => Cell::Arbol,
-                'c' | 'x' | 'e' | 'm' => Cell::Npc(ch as u8),
+                'c' | 'x' | 'e' | 'm' | 'g' => Cell::Npc(ch as u8),
                 '^' | '&' | '%' => Cell::Trampa(ch as u8),
                 '>' => Cell::Lanzador(1),
                 'X' => Cell::Altar,
