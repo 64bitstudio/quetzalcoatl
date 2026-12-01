@@ -25,10 +25,12 @@ cargo run --release
 | Moverse | Flechas / WASD |
 | Atacar (3 golpes seguidos; mantener tras el primero carga un giro) | Z / J |
 | Esquivar (justo a tiempo = esquiva perfecta) | C / L / Shift / Espacio |
+| Ráfaga del viento (impulso; gasta tonalli) | V |
+| Planeo del viento (cruza agua angosta y baja riscos; gasta tonalli) | B |
 | Especial (gasta tonalli) | X / K |
 | Frenesí (con la barra llena) | F / O |
 | Usar una curación | R |
-| Hablar, orar en un altar, avanzar | E / Enter |
+| Hablar, orar en un altar (guarda; en un altar del viento ya despierto, viajar a otro), avanzar | E / Enter |
 | Elegir una opción de diálogo | Arriba / abajo y E |
 | Orden al grupo (seguir, atacar, defender, mantener distancia) | G |
 | Cambiar quién lleva el mando | Q |

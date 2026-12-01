@@ -249,7 +249,15 @@ impl Vista {
             Some((nombre, vec2(ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k)))
         });
         let frenesi = 1.0 - (w.hero.frenzy / 100.0).clamp(0.0, 1.0);
-        let habilidades = [("Z", "Ataque", 0.0), ("X", "Especial", 0.0), ("C", "Esquiva", 0.0), ("F", "Frenesí", frenesi), ("R", "Curación", 0.0)];
+        use crate::rpg::world::{PLANEO_COOL, RAFAGA_COOL};
+        let habilidades = [
+            ("Z", "Ataque", 0.0),
+            ("X", "Especial", 0.0),
+            ("V", "Ráfaga", w.rafaga_cool / RAFAGA_COOL),
+            ("B", "Planeo", w.planeo_cool / PLANEO_COOL),
+            ("F", "Frenesí", frenesi),
+            ("R", "Curación", 0.0),
+        ];
         let titulo = activa.map(|e| e.nombre.clone()).unwrap_or_default();
         self.hud.dibujar(&hud::Datos {
             nombre: "Ehécatl-Quetzalcóatl",

@@ -487,6 +487,25 @@ impl Mundo {
         }
     }
 
+    /// Los altares del viento del mundo (070): casilla y el nombre del lugar más cercano.
+    pub fn altares(&self) -> Vec<((i32, i32), String)> {
+        let cu = cuenca::cuenca();
+        let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().map(|l| (l.nombre.clone(), cuenca::Cuenca::en_mundo(l))).collect();
+        lugares.extend(self.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
+        self.obras
+            .dibujos
+            .iter()
+            .chain(&self.red.dibujos)
+            .filter_map(|d| match *d {
+                cuenca::Dibujo::Altar { tx, ty, .. } => {
+                    let n = lugares.iter().min_by_key(|(_, p)| (p.0 - tx).pow(2) + (p.1 - ty).pow(2)).map(|(n, _)| n.clone()).unwrap_or_default();
+                    Some(((tx, ty), n))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// ¿Hay algo que estorbe el paso en la casilla (un tronco, un maguey)?
     pub fn obstaculo(&self, tx: i32, ty: i32) -> bool {
         if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) {
