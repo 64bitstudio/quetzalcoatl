@@ -212,5 +212,8 @@ Quetzalcóatl ya no tiene cara humana: `serpent_face` dibuja una cabeza de serpi
 
 ## Hacia dónde va
 
-El pivote a roguelite está definido en [`docs/definiciones/roguelite-mictlan.md`](definiciones/roguelite-mictlan.md)
-(máquina de estados de alto nivel, salas por plantillas, bendiciones, Tamoanchan). Este documento se actualiza con cada ticket.
+**Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
+Su decisión D9 dice qué módulos se conservan (arte, luz, fuente, RNG, calendario, audio), cuáles se adaptan y cuáles se
+reemplazan (`player`, `combat`, `level`, `rooms`, `descent`, `hazards`). Este documento describe el juego de plataformas hasta
+que cada ticket (026–058) actualice su sección. El estado anterior queda en la etiqueta git `v-plataformas`; la definición
+previa ([`roguelite-mictlan.md`](definiciones/roguelite-mictlan.md)) queda como sustituida.

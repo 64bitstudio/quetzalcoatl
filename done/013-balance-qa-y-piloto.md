@@ -27,3 +27,12 @@ Definición: `docs/definiciones/roguelite-mictlan.md`
   - El origen y el total de las corridas quedaron explícitos en PENDIENTES.
   - Las trabas se dejaron como pendiente abierto.
 - **Pruebas:** `cargo test` 110/110; `clippy` estricto limpio.
+
+## Hecho
+**Cerrado como obsoleto por decisión P4 del PO (2026-11-30)** al aprobar el pivote a RPG de acción cenital (`docs/definiciones/rpg-cenital.md`).
+- El criterio 2 (duración de 20–30 min) no se validó jugando. El PO decidió no hacerlo porque el balance del plataformas ya no aplica: el combate, las salas y la estructura de partida se reemplazan.
+- Lo que sí quedó cumplido:
+  - criterio 1 (piloto sin panics);
+  - criterio 3 (QA de 008–013 con hallazgos corregidos).
+- Las herramientas del piloto (`QZ_SEED`, `QZ_RUNLOG` y el vigilante de trabas) se adaptan en el ticket 058 (balance del RPG).
+- El último estado del plataformas queda en la etiqueta git `v-plataformas`.

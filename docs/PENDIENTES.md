@@ -2,6 +2,14 @@
 
 Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en curso. Se revisan todas juntas al final.
 
+## Vigente tras el pivote a RPG (2026-11-30)
+
+- **Tianguis:** ahora entra en el ticket 055; Mictecacíhuatl entra como compañera condicional (047/053).
+- **Audio:** nunca se escuchó en una sesión de prueba; revisar en el 056.
+- **Balance de dones:** pasa al 042 (adaptación cenital) y al 058 (balance del RPG).
+- **Visual del rediseño por revisar jugando** (sección "Rediseño visual"): sigue aplicando a la fuente, la luz y los marcos. Los biomas laterales se rehacen en cenital (029/041).
+- **Narrativa de Tamoanchan (007):** se migra al motor de guion (048) y se revisa junto con el acto 1 (051).
+
 ## Decisiones abiertas de la definición
 
 - ~~P7, P8, P9~~ resueltas el 2026-11-29 (teclado en v1; narrativa borrador de Claude; prólogo jugable corto).
@@ -21,17 +29,6 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 
 - **Mejora continua (regla 10, del QA de 008–012):** (1) convención del equipo: no guardar índices de `Vec`s que se compactan con `retain` en estado que dura más de un cuadro (causó que Xólotl pudiera traer un pacto); se puede vigilar en el gate de QA con un grep. (2) Las pruebas de salas deben recorrer las combinaciones de opciones (ya se agregó una). (3) Extraer a funciones puras la lógica con criterios TDD que vive en `Game` (se hizo con los récords del Tonalli).
 
-## Alcance diferido (planeado en otros tickets)
-
-- **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices listos (005); el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
-- **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
-- ~~**Jefes 6 y 9:**~~ Itzpapálotl y Mictlantecuhtli implementados en el 010.
-- **Mictecacíhuatl (HU-9 la menciona entre paréntesis):** el 010 implementa solo a Mictlantecuhtli; no aparece su consorte. Decidir si se agrega (p. ej. como tercera fase o invocación).
-- ~~**Huesos:**~~ se guardan desde el 007 (la mitad al caer).
-- **Nivel lineal anterior:** convertido en prólogo (006); el mapa completo sigue para escenas de depuración.
-- **Armas y atavíos:** desde el 007 se desbloquean con habitantes de la aldea (costos 20–150 huesos; revisar en el balance 013).
-- ~~**Biomas:**~~ cada nivel tiene su bioma, forma de sala y peligro desde el 009.
-
 ## Decisiones tomadas sobre la marcha (revisar)
 
 - ~~**Pregunta del QA (HU-10)**~~ **resuelta por el PO (2026-11-30): la partida diaria ignora la aldea** (ticket 014). Texto original: la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
@@ -43,7 +40,34 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Modificadores de los 20 signos (011):** propuesta de diseño (p. ej. Miquiztli −1 vida y huesos ×2, Ácatl lluvia de flechas); revisar en el balance 013.
 - ~~**Sin pantalla durante parte del trabajo (008–011):**~~ las capturas y pruebas del piloto se hicieron antes de fusionar (PRs #9–#13).
 
-## Juego (detectado en sesiones anteriores)
+## Rediseño visual (definición aprobada 2026-11-30, implementado en los tickets 015–025)
+
+- **Mejora de hook (regla 10, visto en los PRs #17–#27):** cuando `gh pr create` se ejecuta dentro de un script, el gate `qa-review-pr-create.sh` no se dispara, porque el hook busca el texto literal del comando. Se corrió a mano en cada PR (`merge_pr.sh` lo detecta). Propuesta: que `qa-review-pr-merge.sh` corra el chequeo si el PR no tiene comentario de QA, así no depende de cómo se creó el PR.
+- **Visual por revisar jugando:**
+  - La vista más grande con escala fraccionaria en la ventana de 1280×720.
+  - La fuente Jersey 10.
+  - La oscuridad del nivel 8, ahora con hongos que alumbran.
+  - El tamaño de los jefes.
+
+- **P1–P3 tomadas por defecto** al dar el VoBo sin contestarlas: tabla de biomas tal cual, Tezcatlipoca crece solo en dibujo (hitbox igual) y prólogo redibujado con la propuesta 6. Revisar.
+- **Riesgo R1 (piloto, revisar):** el arte sigue procedural. El nivel 1 (río de sangre, cráneos tallados, puente de huesos) quedó en `docs/capturas/019-nivel1.png`; como el VoBo fue "dale hasta terminar", se siguió con los demás biomas sin esperar la revisión del piloto. Si no convence, replantear (p. ej. PNG a mano).
+
+## Obsoleto por el pivote a RPG cenital (decisión P6, 2026-11-30)
+
+Se conserva como historia. Aplicaba al plataformas roguelite, que queda en la etiqueta git `v-plataformas`; el ticket 013 se cerró como obsoleto (P4). Lo que sigue vivo se reubicó arriba, en "Vigente tras el pivote".
+
+### Alcance diferido del roguelite
+
+- **Recompensas de las puertas:** bendiciones y pactos listos (004); Códices listos (005); el tianguis (tienda) no está en ningún ticket — decidir si se agrega.
+- **Balance de bendiciones:** valores iniciales sin prueba manual (p. ej. Espejo humeante +60%, Corazón de jaguar 20% crítico); revisar en el ticket 013.
+- ~~**Jefes 6 y 9:**~~ Itzpapálotl y Mictlantecuhtli implementados en el 010.
+- **Mictecacíhuatl (HU-9 la menciona entre paréntesis):** el 010 implementa solo a Mictlantecuhtli; no aparece su consorte. Decidir si se agrega (p. ej. como tercera fase o invocación).
+- ~~**Huesos:**~~ se guardan desde el 007 (la mitad al caer).
+- **Nivel lineal anterior:** convertido en prólogo (006); el mapa completo sigue para escenas de depuración.
+- **Armas y atavíos:** desde el 007 se desbloquean con habitantes de la aldea (costos 20–150 huesos; revisar en el balance 013).
+- ~~**Biomas:**~~ cada nivel tiene su bioma, forma de sala y peligro desde el 009.
+
+### Juego (plataformas)
 
 - **Salas con islas entre huecos:** el piloto automático cae seguido en el bloque de huecos de 2 tiles; para un jugador es un salto normal, pero conviene revisarlo al balancear (ticket 013).
 - **Balance sin prueba manual:** el combate frenético y las emboscadas solo se probaron con el piloto automático; falta jugarlo.
@@ -52,7 +76,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Audio:** carga sin errores pero nunca se escuchó en una sesión de prueba.
 - ~~**Título:** la primera línea de controles se salía de la pantalla.~~ Resuelto en el 008 (tres líneas, con Q: Xólotl).
 
-## Balance y piloto (ticket 013)
+### Balance y piloto (ticket 013)
 
 Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`. Se repitió dos veces y salieron cifras idénticas.
 
@@ -71,15 +95,3 @@ Medición con el código final del 013: `QZ_SPEED=16` y azar fijo por `QZ_SEED`.
 - **Otro límite conocido del piloto:** solo camina en horizontal hacia una emboscada que no se ha activado. Si la zona está en otro piso, no llega y el vigilante lo marca como `TRABA`.
 - **Prólogo:** antes de fijar el azar, un enemigo volador empujó varias veces al piloto al mismo foso del prólogo. Por eso las mediciones arrancan desde Tamoanchan.
 - **Mejora continua (regla 10):** el vigilante sale con código 2 aunque no haya `QZ_SHOT`, y `QZ_SEED` fija también el azar del combate. Propuesta: un script de humo con 3 semillas como paso fijo antes de cerrar tickets que toquen salas o enemigos. El script guardaría las líneas `[partida]` y `TRABA` en un archivo, para que las cifras se puedan comprobar.
-
-## Rediseño visual (definición aprobada 2026-11-30, implementado en los tickets 015–025)
-
-- **Mejora de hook (regla 10, visto en los PRs #17–#27):** cuando `gh pr create` se ejecuta dentro de un script, el gate `qa-review-pr-create.sh` no se dispara, porque el hook busca el texto literal del comando. Se corrió a mano en cada PR (`merge_pr.sh` lo detecta). Propuesta: que `qa-review-pr-merge.sh` corra el chequeo si el PR no tiene comentario de QA, así no depende de cómo se creó el PR.
-- **Visual por revisar jugando:**
-  - La vista más grande con escala fraccionaria en la ventana de 1280×720.
-  - La fuente Jersey 10.
-  - La oscuridad del nivel 8, ahora con hongos que alumbran.
-  - El tamaño de los jefes.
-
-- **P1–P3 tomadas por defecto** al dar el VoBo sin contestarlas: tabla de biomas tal cual, Tezcatlipoca crece solo en dibujo (hitbox igual) y prólogo redibujado con la propuesta 6. Revisar.
-- **Riesgo R1 (piloto, revisar):** el arte sigue procedural. El nivel 1 (río de sangre, cráneos tallados, puente de huesos) quedó en `docs/capturas/019-nivel1.png`; como el VoBo fue "dale hasta terminar", se siguió con los demás biomas sin esperar la revisión del piloto. Si no convence, replantear (p. ej. PNG a mano).
