@@ -31,6 +31,15 @@ cargo clippy --all-targets -- -D warnings
 Se guarda solo en un JSON local (ver `docs/BASE_DE_DATOS.md` para la ruta y el formato). Para probar sin tocar tu
 progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 
+## Modo cenital (RPG en construcción)
+
+```sh
+QZ_SCENE=cenital cargo run                      # sala de prueba cenital: caminar en 8 direcciones (flechas/WASD), Esc sale
+QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
+```
+
+Es el RPG del pivote (`docs/definiciones/rpg-cenital.md`), que se construye junto al juego de plataformas hasta reemplazarlo.
+
 ## Escenas de depuración y piloto automático
 
 ```sh
