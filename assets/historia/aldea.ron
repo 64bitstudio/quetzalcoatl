@@ -16,6 +16,18 @@
             ],
             efectos: [Tienda("artesano")],
         )]),
+        // el tonalpouhqui y la mazmorra del día (ticket 057, decisión P2: desde el acto 2, sin tocar la historia)
+        (id: "tk0", actor: "tonalpouhqui", si: [SinBandera("acto")], nodos: [(lineas: [
+            "Leo el tonalpohualli, el libro de los días. Cada día tiene su signo y su camino en el Mictlán.",
+            "Aún no estás listo para caminar los días. Vuelve cuando hayas vencido en Itztépetl.",
+        ])]),
+        (id: "tk1", actor: "tonalpouhqui", si: [Bandera("acto", 2)], nodos: [(
+            lineas: ["El día de hoy abre su camino en el Mictlán. Es el mismo para todos los que lo caminan hoy."],
+            opciones: [
+                (texto: "Bajar por el camino de hoy.", efectos: [Tonalli]),
+                (texto: "Hoy no.", va: Some("no")),
+            ],
+        ), (id: "no", lineas: ["Los días no esperan, pero vuelven."])]),
         (id: "ar2", actor: "artesano", nodos: [(
             lineas: ["¿Qué templamos hoy?"],
             efectos: [Tienda("artesano")],

@@ -235,6 +235,8 @@ pub struct World {
     pub scene_sounds: Vec<String>,
     /// Misiones (ticket 050).
     pub quests: BTreeMap<String, super::quests::QuestState>,
+    /// Récords locales de la mazmorra del día, por fecha `AAAA-MM-DD` (ticket 057).
+    pub tonalli: BTreeMap<String, super::delve::DailyRecord>,
     /// Efectos de sonido pedidos en este cuadro (los toca `sound.rs` y vacía la lista, ticket 056).
     pub sfx: Vec<super::music::Sfx>,
     /// Tienda abierta: tianguis o artesano (ticket 055). Mientras está abierta, el mundo espera.
@@ -399,6 +401,7 @@ impl World {
             queued_scene: None,
             scene_sounds: Vec::new(),
             quests: BTreeMap::new(),
+            tonalli: BTreeMap::new(),
             sfx: Vec::new(),
             shop: None,
             foes: Vec::new(),
@@ -606,6 +609,7 @@ impl World {
             dialogos_vistos: self.seen_dialogs.clone(),
             escenas_vistas: self.seen_scenes.clone(),
             misiones: self.quests.clone(),
+            mazmorra_del_dia: self.tonalli.clone(),
             avisos_vistos: self.seen.clone(),
             tiempo: self.play_time,
             muertes: self.deaths,
@@ -643,6 +647,7 @@ impl World {
         w.seen_dialogs = p.dialogos_vistos.clone();
         w.seen_scenes = p.escenas_vistas.clone();
         w.quests = p.misiones.clone();
+        w.tonalli = p.mazmorra_del_dia.clone();
         w.seen = p.avisos_vistos.clone();
         w.play_time = p.tiempo;
         w.deaths = p.muertes;
@@ -707,7 +712,8 @@ impl World {
 
     /// Avanza las misiones abiertas que ya cumplen una salida y aplica sus efectos y recompensas (ticket 050).
     pub fn update_quests(&mut self) {
-        if self.quests.values().all(|q| q.terminada) {
+        // en la mazmorra del día la historia no avanza (ticket 057)
+        if self.quests.values().all(|q| q.terminada) || self.in_daily() {
             return;
         }
         let (changes, effects, events) = self.with_facts(super::quests::advance);
@@ -869,6 +875,11 @@ impl World {
                     }
                 }
                 Efecto::Xp(n) => self.gain_xp(*n),
+                Efecto::Tonalli => {
+                    let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
+                    self.talk = None;
+                    self.enter_daily(jdn);
+                }
                 Efecto::Tienda(t) => {
                     let kind = if t == "artesano" { super::shop::ShopKind::Artesano } else { super::shop::ShopKind::Tianguis };
                     self.shop = Some(super::shop::Shop::new(kind));
@@ -2070,8 +2081,9 @@ mod tests {
         assert!(!w.npcs().iter().any(|n| n.0 == b'm'));
         w.flags.insert("habitantes".into(), 1);
         assert!(w.npcs().iter().any(|n| n.0 == b'm'));
-        // Cihuacóatl, el eco de Ehécatl, los primeros humanos, el pochteca (055) y Xólotl, que va en el grupo
-        assert_eq!(w.npcs().len(), 5);
+        // Cihuacóatl, el eco de Ehécatl, los primeros humanos, el pochteca (055), el tonalpouhqui (057) y Xólotl,
+        // que va en el grupo
+        assert_eq!(w.npcs().len(), 6);
     }
 
     #[test]

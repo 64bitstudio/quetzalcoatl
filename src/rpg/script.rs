@@ -99,6 +99,8 @@ pub enum Efecto {
     Final,
     /// Abre la tienda: `tianguis` o `artesano` (ticket 055).
     Tienda(String),
+    /// Entra a la mazmorra del día de hoy (ticket 057).
+    Tonalli,
 }
 
 #[derive(Clone, Debug, Deserialize)]

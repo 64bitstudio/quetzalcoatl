@@ -20,6 +20,27 @@ pub struct Delve {
     pub prog: Progress,
     /// Sala actual.
     pub room: usize,
+    /// Mazmorra del día (ticket 057): día juliano y segundos que lleva dentro.
+    pub daily: Option<(i64, f32)>,
+}
+
+/// Récord local de la mazmorra del día (ticket 057), por fecha.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct DailyRecord {
+    pub intentos: u32,
+    /// Mejor tiempo hasta vencer al guardián (segundos), si se venció.
+    pub mejor: Option<f32>,
+}
+
+/// Nivel del Mictlán de la mazmorra del día: sale de la fecha, igual para todos.
+pub fn daily_level(jdn: i64) -> u8 {
+    1 + jdn.rem_euclid(9) as u8
+}
+
+/// La mazmorra del día: misma fecha, misma mazmorra (no depende de la partida).
+pub fn daily_dungeon(jdn: i64) -> Dungeon {
+    dungeon::generate(daily_level(jdn), crate::calendar::daily_seed(jdn))
 }
 
 /// Objeto en el suelo de una sala: `M` cofre, `N` llave.
@@ -84,9 +105,27 @@ impl World {
         m.visitas += 1;
         let d = dungeon::generate(level, dungeon::dungeon_seed(base, level, visit));
         let entrance = d.entrance;
-        self.delve = Some(Delve { d, prog: Progress::default(), room: entrance });
+        self.delve = Some(Delve { d, prog: Progress::default(), room: entrance, daily: None });
         self.enter(&rooms::room_id(level, entrance), b'E');
         self.notice = Some((format!("Mictlán, nivel {level}: {}", rooms::LEVEL_NAMES[(level - 1) as usize]), NOTICE_TIME));
+    }
+
+    /// Entra a la mazmorra del día `jdn` (ticket 057). No toca la historia: no cuenta como visita ni como nivel
+    /// superado, no dispara escenas y las misiones no avanzan mientras se está dentro.
+    pub fn enter_daily(&mut self, jdn: i64) {
+        let d = daily_dungeon(jdn);
+        let (level, entrance) = (d.level, d.entrance);
+        self.delve = Some(Delve { d, prog: Progress::default(), room: entrance, daily: Some((jdn, 0.0)) });
+        self.tonalli.entry(crate::calendar::date_key(jdn)).or_default().intentos += 1;
+        self.want_save = true;
+        self.enter(&rooms::room_id(level, entrance), b'E');
+        let t = crate::calendar::Tonalli::of(jdn);
+        self.notice = Some((format!("Tonalli del día, {}: nivel {level}, {}", t.name(), rooms::LEVEL_NAMES[(level - 1) as usize]), NOTICE_TIME + 1.0));
+    }
+
+    /// ¿Se está dentro de la mazmorra del día?
+    pub fn in_daily(&self) -> bool {
+        self.delve.as_ref().is_some_and(|d| d.daily.is_some())
     }
 
     /// Zona por id: una sala de la mazmorra en curso, o una zona de archivo.
@@ -118,6 +157,13 @@ impl World {
     /// Un cuadro dentro de la mazmorra: objetos, candados, sala limpia y guardián.
     pub(super) fn update_delve(&mut self, dt: f32) {
         self.lock_hint = (self.lock_hint - dt).max(0.0);
+        // reloj de la mazmorra del día (mientras su guardián siga en pie)
+        let alive_boss = self.foes.iter().any(|f| f.boss.is_some() && f.alive());
+        if let Some((_, t)) = self.delve.as_mut().and_then(|d| d.daily.as_mut()) {
+            if alive_boss || !self.zone.guardian {
+                *t += dt;
+            }
+        }
         let Some((level, room)) = rooms::parse_room_id(&self.zone.id) else { return };
         let Some(dv) = self.delve.as_mut() else { return };
         dv.room = room;
@@ -229,7 +275,18 @@ impl World {
                     self.notice = Some((super::gift_fx::codex_notice(c), NOTICE_TIME + 2.0));
                 }
             }
-            if self.zone.guardian {
+            if self.zone.guardian && self.in_daily() {
+                // la mazmorra del día: solo el récord (la historia no se entera)
+                let (jdn, secs) = self.delve.as_ref().and_then(|d| d.daily).unwrap_or_default();
+                let r = self.tonalli.entry(crate::calendar::date_key(jdn)).or_default();
+                let best = r.mejor.map_or(secs, |b| b.min(secs));
+                r.mejor = Some(best);
+                self.want_save = true;
+                let mmss = |s: f32| format!("{}:{:02}", s as u32 / 60, s as u32 % 60);
+                self.notice = Some((format!("¡Tonalli superado en {}! Récord del día: {}", mmss(secs), mmss(best)), NOTICE_TIME + 2.0));
+                let p = self.hero.pos + vec2(5.0, -40.0);
+                self.ftexts.push(FText { pos: p, text: "¡Tonalli superado!".into(), t: 0.0, big: true });
+            } else if self.zone.guardian {
                 let m = self.dungeons.entry(level).or_default();
                 let first = !m.superada;
                 m.superada = true;

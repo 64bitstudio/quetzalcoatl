@@ -371,7 +371,14 @@ pub async fn run() {
         light.composite();
         w.draw_hud(&art);
         if menu.open {
-            menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), endings::reached(&w.flags).map(|f| f.name()), w.time + frames as f32 / 60.0);
+            let daily = {
+                let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
+                w.tonalli.get(&crate::calendar::date_key(jdn)).map(|r| {
+                    let best = r.mejor.map(|s| format!("{}:{:02}", s as u32 / 60, s as u32 % 60)).unwrap_or_else(|| "—".into());
+                    format!("Tonalli de hoy ({}): récord {best}, {} intentos", crate::calendar::Tonalli::of(jdn).name(), r.intentos)
+                })
+            };
+            menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), endings::reached(&w.flags).map(|f| f.name()), daily.as_deref(), w.time + frames as f32 / 60.0);
         }
         if let Some(o) = &w.offer {
             gifts::draw_offer(o, w.time + frames as f32 / 60.0);
