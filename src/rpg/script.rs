@@ -97,6 +97,8 @@ pub enum Efecto {
     Quita(String, u32),
     /// Decide el final con la regla de `endings.rs` y lo deja en la bandera `final` (1, 2 o 3; ticket 053).
     Final,
+    /// Abre la tienda: `tianguis` o `artesano` (ticket 055).
+    Tienda(String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -156,12 +158,13 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 5] = [
+pub const FILES: [(&str, &str); 6] = [
     ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
     ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
     ("acto2.ron", include_str!("../../assets/historia/acto2.ron")),
     ("acto3.ron", include_str!("../../assets/historia/acto3.ron")),
     ("secundarias.ron", include_str!("../../assets/historia/secundarias.ron")),
+    ("aldea.ron", include_str!("../../assets/historia/aldea.ron")),
 ];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
@@ -378,7 +381,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn item_exists(id: &str) -> bool {
-        super::super::inventory::equip_def(id).is_some() || super::super::inventory::consum_def(id).is_some()
+        super::super::inventory::name_of(id).is_some()
     }
 
     pub(crate) fn zone_exists(z: &str) -> bool {
@@ -469,6 +472,7 @@ pub(crate) mod tests {
                     Efecto::Recluta(a) => assert!(super::super::party::AllyKind::from_id(a).is_some(), "{}: compañero {a} no existe", d.id),
                     Efecto::Escena(e) => assert!(super::super::scene::find(e).is_some(), "{}: la escena {e} no existe", d.id),
                     Efecto::Mision(q) => assert!(super::super::quests::find(q).is_some(), "{}: misión {q} no existe", d.id),
+                    Efecto::Tienda(t) => assert!(t == "tianguis" || t == "artesano", "{}: tienda {t}", d.id),
                     Efecto::Quita(id, _) => assert!(item_exists(id), "{}: objeto {id} no existe", d.id),
                     _ => {}
                 }

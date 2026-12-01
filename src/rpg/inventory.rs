@@ -102,10 +102,30 @@ pub struct ConsumDef {
     pub desc: String,
 }
 
+/// Material para mejorar el equipo (ticket 055).
+#[derive(Clone, Debug, Deserialize)]
+pub struct MaterialDef {
+    pub id: String,
+    pub nombre: String,
+    pub precio: u32,
+    pub desc: String,
+}
+
+/// Lo que vende el tianguis: objeto y desde qué acto.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Venta {
+    pub id: String,
+    pub desde: i32,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Catalogo {
     pub equipo: Vec<EquipDef>,
     pub consumibles: Vec<ConsumDef>,
+    #[serde(default)]
+    pub materiales: Vec<MaterialDef>,
+    #[serde(default)]
+    pub tianguis: Vec<Venta>,
 }
 
 pub fn catalogo() -> &'static Catalogo {
@@ -121,6 +141,38 @@ pub fn consum_def(id: &str) -> Option<&'static ConsumDef> {
     catalogo().consumibles.iter().find(|e| e.id == id)
 }
 
+pub fn material_def(id: &str) -> Option<&'static MaterialDef> {
+    catalogo().materiales.iter().find(|e| e.id == id)
+}
+
+/// Consumibles y materiales se apilan; el equipo ocupa un lugar por pieza.
+pub fn stackable(id: &str) -> bool {
+    consum_def(id).is_some() || material_def(id).is_some()
+}
+
+/// Nombre de cualquier objeto del catálogo.
+pub fn name_of(id: &str) -> Option<&'static str> {
+    equip_def(id).map(|d| d.nombre.as_str()).or_else(|| consum_def(id).map(|d| d.nombre.as_str())).or_else(|| material_def(id).map(|d| d.nombre.as_str()))
+}
+
+/// Precio de catálogo de cualquier objeto (0: no se compra ni se vende).
+pub fn price_of(id: &str) -> u32 {
+    equip_def(id).map(|d| d.precio).or_else(|| consum_def(id).map(|d| d.precio)).or_else(|| material_def(id).map(|d| d.precio)).unwrap_or(0)
+}
+
+/// Lo que suma cada nivel de mejora según la ranura (ticket 055): el arma, fuerza; la cabeza, vida; la capa,
+/// defensa; el pectoral, tonalli; las sandalias, agilidad.
+pub fn upgrade_bonus(r: Ranura, level: u8) -> Attrs {
+    let n = level as i32;
+    match r {
+        Ranura::Arma => Attrs { fuerza: n, ..Default::default() },
+        Ranura::Cabeza => Attrs { vida: 2 * n, ..Default::default() },
+        Ranura::Capa => Attrs { defensa: n, ..Default::default() },
+        Ranura::Pectoral => Attrs { tonalli: 5 * n, ..Default::default() },
+        Ranura::Sandalias => Attrs { agilidad: n, ..Default::default() },
+    }
+}
+
 /// Lugares distintos en la bolsa (cada pieza de equipo o pila de consumibles ocupa uno).
 pub const CAPACITY: usize = 24;
 /// Máximo de un mismo consumible en una pila.
@@ -132,11 +184,12 @@ pub struct Stack {
     pub count: u32,
 }
 
-/// Bolsa + equipo puesto.
+/// Bolsa + equipo puesto + nivel de mejora de cada pieza (por id, ticket 055).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inventory {
     pub bag: Vec<Stack>,
     pub worn: [Option<String>; 5],
+    pub mejoras: std::collections::BTreeMap<String, u8>,
 }
 
 impl Default for Inventory {
@@ -146,7 +199,7 @@ impl Default for Inventory {
         worn[Ranura::Arma.index()] = Some("macuahuitl".into());
         worn[Ranura::Cabeza.index()] = Some("penacho-quetzal".into());
         worn[Ranura::Capa.index()] = Some("capa-plumas".into());
-        Inventory { bag: vec![Stack { id: "tamal".into(), count: 3 }], worn }
+        Inventory { bag: vec![Stack { id: "tamal".into(), count: 3 }], worn, mejoras: Default::default() }
     }
 }
 
@@ -162,7 +215,7 @@ pub fn effect_of(e: Efecto) -> (i32, i32) {
 impl Inventory {
     /// Mete un objeto (equipo o consumible). `false` si no cabe.
     pub fn add(&mut self, id: &str, count: u32) -> bool {
-        if consum_def(id).is_some() {
+        if stackable(id) {
             if let Some(s) = self.bag.iter_mut().find(|s| s.id == id && s.count < STACK) {
                 let room = STACK - s.count;
                 if count <= room {
@@ -214,9 +267,19 @@ impl Inventory {
         }
     }
 
-    /// Bonos totales del equipo puesto.
+    /// Bonos totales del equipo puesto (con sus mejoras).
     pub fn bonus(&self) -> Attrs {
-        self.worn.iter().flatten().filter_map(|id| equip_def(id)).fold(Attrs::default(), |a, d| a + d.bonos.attrs())
+        self.worn.iter().flatten().filter_map(|id| equip_def(id)).fold(Attrs::default(), |a, d| a + d.bonos.attrs() + upgrade_bonus(d.ranura, self.level_of(&d.id)))
+    }
+
+    /// Nivel de mejora de una pieza (0–3).
+    pub fn level_of(&self, id: &str) -> u8 {
+        *self.mejoras.get(id).unwrap_or(&0)
+    }
+
+    /// ¿Tiene la pieza (en la bolsa o puesta)?
+    pub fn owns(&self, id: &str) -> bool {
+        self.count(id) > 0 || self.worn.iter().flatten().any(|w| w == id)
     }
 
     /// Diferencia de atributos si se pusiera `id` en su ranura (positivo = mejora).

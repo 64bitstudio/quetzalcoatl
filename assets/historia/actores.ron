@@ -15,5 +15,8 @@
         (id: "tolteca", nombre: "Viejo tolteca", color: 0xd8ccb0, letra: Some('q')),
         (id: "tlaloque", nombre: "Tlaloque", color: 0x70c8f0, letra: Some('l')),
         (id: "sacerdote", nombre: "Sacerdote del fuego", color: 0xf0a060, letra: Some('y')),
+        // el tianguis y el artesano de Tamoanchan (ticket 055)
+        (id: "pochteca", nombre: "Pochteca", color: 0xf0d080, letra: Some('r')),
+        (id: "artesano", nombre: "Artesano de obsidiana", color: 0xa8a8c0, letra: Some('i')),
     ],
 )

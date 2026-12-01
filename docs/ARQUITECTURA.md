@@ -534,6 +534,21 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - `every_side_quest_can_be_completed_by_every_branch`: un guion de prueba por misión y por rama.
   - **Semilla fija:** las pruebas de historia fijan `semilla`. Sin ella, las mazmorras salen del reloj (`miniquad_time`) y la prueba deja de ser reproducible.
 
+- **Tianguis, artesano y economía (ticket 055):**
+  - **Reglas puras (`rpg/economy.rs`), cada una con sus pruebas de precios y límites:**
+    - comprar lo que el tianguis vende en el acto actual (`objetos.ron`, lista `tianguis`);
+    - vender a la mitad del precio (lo puesto y el equipo inicial no se venden);
+    - mejorar una pieza hasta el nivel 3 por `25 × (n+1)` de cacao y `n+1` piezas del material de su ranura (obsidiana, pluma o jade);
+    - lo que suma cada nivel está en `inventory::upgrade_bonus`.
+  - **Pantalla (`rpg/shop.rs`):**
+    - el tianguis tiene pestañas Comprar y Vender; el artesano, la lista de equipo con su nivel y costo;
+    - la abre el efecto del guion `Tienda`;
+    - `World::shop_action` aplica lo decidido.
+  - **Materiales:** van en `objetos.ron`, se apilan y salen de los cofres (40% cuando no sale equipo).
+  - **Guardado:** las mejoras van en `Partida::mejoras`, por id de pieza.
+  - **Tamoanchan crece:** los mapas declaran obras (`obra x,y anchoxalto CELDA: [condiciones]`). `World::apply_works` las levanta al cargar la zona, también al cargar una partida. Hoy son el taller del artesano en el acto 2 y casas para la gente nueva según `habitantes`.
+  - **Habitantes nuevos:** el pochteca del tianguis (`r`, desde el principio) y el artesano de obsidiana (`i`, desde el acto 2).
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

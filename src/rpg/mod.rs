@@ -14,6 +14,7 @@ pub mod party;
 pub mod path;
 pub mod quests;
 pub mod dungeon;
+pub mod economy;
 pub mod endings;
 pub mod gift_fx;
 pub mod gifts;
@@ -28,6 +29,7 @@ pub mod props;
 pub mod rooms;
 pub mod save;
 pub mod scene;
+pub mod shop;
 pub mod script;
 pub mod stats;
 #[cfg(test)]
@@ -153,6 +155,10 @@ pub async fn run() {
             }
         }
     }
+    // QZ_TIENDA=tianguis|artesano: abre la tienda (capturas del ticket 055)
+    if let Ok(t) = std::env::var("QZ_TIENDA") {
+        w.apply_effects(&[script::Efecto::Tienda(t)]);
+    }
     // QZ_MISIONES=ofrenda,...: abre esas misiones (capturas del diario, ticket 050)
     if let Ok(v) = std::env::var("QZ_MISIONES") {
         let fx: Vec<script::Efecto> = v.split(',').map(|q| script::Efecto::Mision(q.to_string())).collect();
@@ -264,7 +270,21 @@ pub async fn run() {
         let view = vec2(VW, VH);
         w.ground.step(&w.zone, w.world_cam(), view, 8.0);
         w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
-        if w.offer.is_some() {
+        if let Some(mut s) = w.shop.take() {
+            // la tienda detiene el mundo (ticket 055)
+            s.tick(dt);
+            let acto = *w.flags.get("acto").unwrap_or(&1);
+            let rows = s.rows(&w.hero.inv, acto);
+            let action = menu::read_input().and_then(|i| s.navigate(i, &rows));
+            w.shop = Some(s);
+            if let Some(a) = action {
+                w.shop_action(a);
+            }
+            if let Some(s) = w.shop.as_mut() {
+                let n = s.rows(&w.hero.inv, acto).len();
+                s.clamp(n);
+            }
+        } else if w.offer.is_some() {
             // la oferta de un dios detiene el mundo hasta elegir
             if let Some(i) = menu::read_input() {
                 w.offer_input(i);
@@ -337,6 +357,9 @@ pub async fn run() {
         }
         if let Some(o) = &w.offer {
             gifts::draw_offer(o, w.time + frames as f32 / 60.0);
+        }
+        if let Some(s) = &w.shop {
+            shop::draw(s, &w.hero.inv, w.hero.cacao, *w.flags.get("acto").unwrap_or(&1));
         }
         set_default_camera();
         clear_background(BLACK);

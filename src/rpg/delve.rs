@@ -96,7 +96,23 @@ impl World {
                 return Ok(rooms::build(&dv.d, room, &dv.prog));
             }
         }
-        zone::load(id)
+        let mut z = zone::load(id)?;
+        self.apply_works(&mut z);
+        Ok(z)
+    }
+
+    /// Levanta las obras de la zona cuyas condiciones ya se cumplen (Tamoanchan crece con la historia, ticket 055).
+    pub fn apply_works(&self, z: &mut Zone) {
+        let works = z.works.clone();
+        for ((x, y, w, h), cell, conds) in works {
+            if self.with_facts(|f| conds.iter().all(|c| c.ok(f))) {
+                for ty in y..y + h {
+                    for tx in x..x + w {
+                        z.set(tx, ty, cell);
+                    }
+                }
+            }
+        }
     }
 
     /// Un cuadro dentro de la mazmorra: objetos, candados, sala limpia y guardián.
@@ -147,7 +163,7 @@ impl World {
                     let (item, cacao) = chest_loot(level, seed, &self.hero.inv);
                     let cacao = if self.hero.gifts.codices.has(crate::codex::CodexId::Huesos) { cacao * 2 } else { cacao };
                     self.hero.cacao += cacao;
-                    let name = item.as_deref().and_then(|id| inventory::equip_def(id).map(|d| d.nombre.clone()).or_else(|| inventory::consum_def(id).map(|d| d.nombre.clone())));
+                    let name = item.as_deref().and_then(inventory::name_of);
                     if let Some(id) = &item {
                         if !self.hero.inv.add(id, 1) {
                             self.notice = Some(("La bolsa está llena.".into(), NOTICE_TIME));
@@ -309,6 +325,9 @@ pub fn chest_loot(level: u8, seed: u64, inv: &inventory::Inventory) -> (Option<S
     let missing: Vec<&inventory::EquipDef> = cat.equipo.iter().filter(|e| e.precio > 0 && !owned(&e.id)).collect();
     let item = if !missing.is_empty() && r.chance(0.55) {
         Some(missing[r.next_u32() as usize % missing.len()].id.clone())
+    } else if !cat.materiales.is_empty() && r.chance(0.4) {
+        // un material para el artesano (ticket 055)
+        Some(cat.materiales[r.next_u32() as usize % cat.materiales.len()].id.clone())
     } else {
         Some(cat.consumibles[r.next_u32() as usize % cat.consumibles.len()].id.clone())
     };
@@ -540,7 +559,7 @@ mod tests {
         for s in 0..50 {
             let (item, cacao) = chest_loot(3, s, &inv);
             let id = item.unwrap();
-            assert!(inventory::equip_def(&id).is_some() || inventory::consum_def(&id).is_some());
+            assert!(inventory::name_of(&id).is_some());
             assert!(!inv.worn.iter().flatten().any(|w| *w == id), "no da lo que ya traes puesto");
             assert!(cacao >= 28);
         }
