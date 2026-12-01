@@ -728,6 +728,20 @@ flowchart LR
   - cada entrada cabe completa en la pestaña.
 - `QZ_CODICE=todo` y `QZ_MENU=codice` (con `QZ_MENU_CURSOR`) para las capturas.
 
+## Balance y piloto del tramo (ticket 076)
+
+- **Piloto del tramo** (`World::auto_tramo`, `QZ_AUTO=tramo`): el prólogo con el piloto de los huesos y, al despertar, la era con su piloto.
+  - En el juego real imprime una línea `[tramo]` con la duración por tipo de tiempo (registro de partida), muertes, cautivos, nivel, cuadros por segundo y peor cuadro.
+  - Un vigilante corta con código 2 si el progreso (`progreso_tramo`) no cambia en 3 minutos de juego.
+  - `QZ_LENTOS=1` lista los cuadros de más de 50 ms con su lugar en la historia.
+- **Pruebas:**
+  - el tramo completo con 3 semillas en modo dios;
+  - `medir_tramo` (ignorada; con `--ignored --nocapture`), que mide con y sin modo dios.
+- **La vista ya no se rehace** al cambiar de mundo o de sala (`Vista::cambiar_mundo`, `Vista::cambiar_sala`).
+  - Conserva los personajes armados, y cuando solo cambian las obras sigue dibujando lo horneado hasta que llega lo nuevo.
+  - Los atuendos de los rangos y los guerreros se arman en un hilo aparte al crear la vista.
+- La medición y lo que queda por decidir están en `docs/mediciones/076-tramo.md`.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

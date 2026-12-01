@@ -202,6 +202,12 @@ impl Hud {
         }
     }
 
+    /// El mundo cambió (sus obras): el minimapa se rehace en el próximo cuadro (076).
+    pub fn refrescar_minimapa(&mut self) {
+        self.minimapa = None;
+        self.mapa = None;
+    }
+
     pub fn aviso(&mut self, texto: &str) {
         self.avisos.push((texto.to_string(), 6.0));
     }
