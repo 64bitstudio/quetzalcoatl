@@ -42,6 +42,8 @@ pub struct Input {
     pub use_item: bool,
     /// Cambiar la orden del grupo (G).
     pub order: bool,
+    /// Cambiar de líder (Q, ticket 046).
+    pub switch: bool,
     /// Atacar: pulsación y mantenida (carga).
     pub attack: bool,
     pub attack_down: bool,
@@ -65,6 +67,7 @@ impl Input {
             frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
             use_item: is_key_pressed(KeyCode::R),
             order: is_key_pressed(KeyCode::G),
+            switch: is_key_pressed(KeyCode::Q),
         }
     }
 
@@ -268,6 +271,10 @@ pub struct World {
     /// Grupo de compañeros (ticket 045).
     pub party: super::party::Party,
     pub(super) ally_swing: u32,
+    /// Quién lleva el control: `None` es Quetzalcóatl; `Some(i)`, el miembro `i` del grupo (ticket 046).
+    pub leader: Option<usize>,
+    /// Quetzalcóatl cayó pero el grupo sigue en pie: se levanta al terminar el combate.
+    pub hero_down: bool,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -396,6 +403,8 @@ impl World {
             boss_intro: 0.0,
             party: super::party::Party::default(),
             ally_swing: 0,
+            leader: None,
+            hero_down: false,
         };
         // Xólotl, el gemelo de Quetzalcóatl, acompaña desde el principio
         w.party.recruit(super::party::AllyKind::Xolotl, w.hero.pos + vec2(16.0, 8.0));
@@ -509,6 +518,12 @@ impl World {
     /// mazmorra y la mitad del cacao sin gastar; reaparece curado en el último altar.
     pub fn respawn_after_death(&mut self) {
         self.dead = None;
+        self.hero_down = false;
+        self.leader = None;
+        for m in self.party.members.iter_mut() {
+            m.get_up();
+            m.hp = m.max_hp;
+        }
         let (keep, lost) = super::save::death_cacao(self.hero.cacao);
         self.hero.cacao = keep;
         self.clear_gifts();
@@ -707,7 +722,22 @@ impl World {
             }
             return;
         }
-        if self.hero.hp <= 0 && !self.try_rebirth() {
+        if self.hero.hp <= 0 && !self.hero_down && !self.try_rebirth() {
+            // si queda alguien del grupo en pie, Quetzalcóatl solo cae y el control pasa a ese miembro
+            if let Some(i) = self.standing_ally() {
+                self.hero_down = true;
+                self.hero.action = fight::Action::Libre;
+                self.hero.moving = false;
+                self.hero.fall_t = None;
+                self.leader = Some(i);
+                self.talk = None;
+                self.notice = Some((format!("Quetzalcóatl cayó: {} toma el mando", self.party.members[i].kind.name()), NOTICE_TIME));
+            }
+        }
+        // derrota solo si cae todo el grupo
+        if self.hero.hp <= 0 && (!self.hero_down || self.standing_ally().is_none()) {
+            self.hero_down = false;
+            self.leader = None;
             self.dead = Some(0.0);
             self.deaths += 1;
             self.talk = None;
@@ -741,7 +771,7 @@ impl World {
         }
         // atacar también habla, pero solo en calma (con enemigos cerca, atacar es atacar)
         let calm = !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco);
-        let wants_talk = input.talk || (input.attack && self.hero.action == fight::Action::Libre && calm);
+        let wants_talk = self.leader.is_none() && (input.talk || (input.attack && self.hero.action == fight::Action::Libre && calm));
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() && self.npc_in_reach().is_none() {
             if let Some(a) = self.altar_in_reach() {
                 self.use_altar(a);
@@ -770,14 +800,20 @@ impl World {
             dt
         };
         self.shake = (self.shake - dt * 30.0).max(0.0);
+        if input.switch {
+            self.switch_leader();
+        }
+        // cuando otro lleva el mando, la entrada mueve a ese miembro y Quetzalcóatl sigue su propia IA
+        let ally_input = input;
+        let input = if self.leader.is_some() { self.hero_follow_input() } else { input };
         let busy = self.fade.busy();
-        if !busy && self.hero.fall_t.is_none() {
+        if !busy && self.hero.fall_t.is_none() && !self.hero_down {
             if input.use_item {
                 self.use_healing();
             }
             self.update_fight(dt, &input);
         }
-        self.update_allies(dt, &input);
+        self.update_allies(dt, &ally_input);
         self.update_foes(dt);
         self.update_traps(dt);
         self.update_delve(dt);
@@ -788,7 +824,7 @@ impl World {
         self.room_time += dt;
         let h = &mut self.hero;
         h.safe_t = (h.safe_t - dt).max(0.0);
-        if busy {
+        if busy || self.hero_down {
             h.moving = false;
         } else if let Some(t) = h.fall_t.as_mut() {
             *t += dt;
@@ -820,8 +856,67 @@ impl World {
             }
             self.touch_cell();
         }
-        let target = self.hero_center();
+        let target = self.leader_center();
         self.cam = motion::follow(self.cam, target, vec2(48.0, 32.0), vec2(VW, VH), self.zone.size_px());
+    }
+
+    /// Centro de quien lleva el mando (la cámara lo sigue).
+    pub fn leader_center(&self) -> Vec2 {
+        match self.leader {
+            Some(i) => self.party.members[i].center(),
+            None => self.hero_center(),
+        }
+    }
+
+    /// Primer compañero activo en pie.
+    pub fn standing_ally(&self) -> Option<usize> {
+        self.party.active.iter().copied().find(|&i| !self.party.members[i].down())
+    }
+
+    /// Pasa el mando al siguiente del grupo que siga en pie (Quetzalcóatl, luego los compañeros activos).
+    pub fn switch_leader(&mut self) {
+        let mut order: Vec<Option<usize>> = Vec::new();
+        if !self.hero_down {
+            order.push(None);
+        }
+        order.extend(self.party.active.iter().filter(|&&i| !self.party.members[i].down()).map(|&i| Some(i)));
+        if order.len() < 2 {
+            return;
+        }
+        let at = order.iter().position(|o| *o == self.leader).unwrap_or(0);
+        self.leader = order[(at + 1) % order.len()];
+        self.hero.moving = false;
+        let name = self.leader.map(|i| self.party.members[i].kind.name()).unwrap_or("Quetzalcóatl");
+        self.notice = Some((format!("Al mando: {name}"), NOTICE_TIME));
+    }
+
+    /// IA de Quetzalcóatl cuando otro lleva el mando: pelea si hay enemigos cerca; si no, sigue al líder.
+    fn hero_follow_input(&self) -> Input {
+        let c = self.hero_center();
+        let near = self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco && (f.center() - c).length() < 110.0);
+        if near {
+            let mut i = self.auto_fight((self.time * 60.0) as u32);
+            i.special = false;
+            i.frenzy = false;
+            return i;
+        }
+        let goal = self.leader_center();
+        if (goal - c).length() < 26.0 {
+            return Input::default();
+        }
+        let tile = |p: Vec2| ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
+        let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t) && !matches!(self.zone.at(t.0, t.1), Cell::Salida(_));
+        let to = if super::party::line_clear(&self.zone, c, goal) {
+            goal
+        } else {
+            match super::path::astar(&pass, tile(c), tile(goal), 800).and_then(|p| p.first().copied()) {
+                Some(t) => vec2(t.0 as f32 * TS + 8.0, t.1 as f32 * TS + 8.0),
+                None => goal,
+            }
+        };
+        let d = to - c;
+        let dead = 2.0;
+        Input { left: d.x < -dead, right: d.x > dead, up: d.y < -dead, down: d.y > dead, ..Default::default() }
     }
 
     /// Habitantes presentes en la zona: (letra, centro del tile).
@@ -1102,6 +1197,13 @@ impl World {
 
     fn draw_hero<'a>(&self, art: &'a Art) {
         let h = &self.hero;
+        if self.hero_down {
+            // caído: echado y gris, hasta que termine el combate
+            let base = h.pos + vec2(FEET.x / 2.0, FEET.y);
+            draw_ellipse(base.x, base.y - 1.0, 8.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, 0.3));
+            art.hero.lado.hurt.draw_rot(base.x, base.y - 3.0, 1.45, 0.5, Color::new(0.6, 0.6, 0.7, 0.85));
+            return;
+        }
         if h.safe_t > 0.0 && ((h.safe_t * 12.0) as i32) % 2 == 0 {
             return;
         }
@@ -1166,6 +1268,11 @@ impl World {
         };
         let tint = if a.hurt_t > 0.0 { Color::new(1.0, 0.6, 0.6, 1.0) } else { WHITE };
         spr.draw(base.x, base.y - 0.5, flip, 0.5, tint, a.hurt_t > 0.2);
+        // marca del que lleva el mando
+        if self.leader.map(|l| self.party.members[l].kind) == Some(a.kind) {
+            let y = base.y - 26.0 + (self.time * 4.0).sin();
+            draw_triangle(vec2(base.x - 2.5, y), vec2(base.x + 2.5, y), vec2(base.x, y + 3.0), hex(0xf2c14e));
+        }
         // vida del compañero si está herido
         if a.hp < a.max_hp {
             let w = 12.0;
@@ -1446,6 +1553,8 @@ mod tests {
         w.hero.recompute();
         let bag = w.hero.inv.clone();
         w.enter("bestias", b'A');
+        // cae todo el grupo
+        w.party.members[0].take(999);
         w.hero.hp = 0;
         for _ in 0..(60.0 * (DEATH_TIME + 0.2)) as usize {
             w.update(1.0 / 60.0, Input::default());

@@ -135,20 +135,59 @@ impl World {
             self.party.order_all(next);
             self.notice = Some((format!("Orden al grupo: {}", next.name()), super::world::NOTICE_TIME));
         }
-        let leader = self.hero_center();
-        let lf = fight::facing_vec(self.hero.facing);
+        // si el compañero al mando cae, el mando pasa a Quetzalcóatl o a otro en pie
+        if let Some(l) = self.leader {
+            if self.party.members[l].down() || !self.party.active.contains(&l) {
+                self.leader = if self.hero_down { self.standing_ally() } else { None };
+            }
+        }
+        let leader = self.leader_center();
+        let lf = match self.leader {
+            Some(l) => fight::facing_vec(self.party.members[l].facing),
+            None => fight::facing_vec(self.hero.facing),
+        };
         let foes: Vec<(Vec2, bool)> = self.foes.iter().map(|f| (f.center(), f.hittable() && f.kind != super::foe::FoeKind::Muneco)).collect();
         let fighting = foes.iter().any(|(p, alive)| *alive && (*p - leader).length() < 140.0);
+        let busy = self.fade.busy();
         let mut hits = Vec::new();
-        for (slot, &i) in self.party.active.clone().iter().enumerate() {
+        let mut slot = 0;
+        for &i in &self.party.active.clone() {
             let a = &mut self.party.members[i];
-            let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot };
-            if let Some(super::party::AllyEvent::Golpe { target, dmg }) = a.think(&v, dt) {
+            let ev = if self.leader == Some(i) {
+                // al mando: lo mueve el jugador
+                let dir = if busy { Vec2::ZERO } else { motion::input_dir(input.left, input.right, input.up, input.down) };
+                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot: 0 };
+                a.control(dir, input.attack && !busy, &v, dt)
+            } else {
+                // los demás siguen al que lleve el mando (Quetzalcóatl incluido)
+                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot };
+                slot += 1;
+                a.think(&v, dt)
+            };
+            if let Some(super::party::AllyEvent::Golpe { target, dmg }) = ev {
                 hits.push((a.center(), target, dmg));
             }
             // tras el combate, los caídos se levantan
             if a.down() && !fighting {
                 a.get_up();
+            }
+        }
+        if self.hero_down && !fighting {
+            self.hero_down = false;
+            self.hero.hp = (self.hero.max_hp * 3 / 10).max(1);
+            self.hero.safe_t = 1.0;
+            self.notice = Some(("Quetzalcóatl se levanta".into(), super::world::NOTICE_TIME));
+        }
+        // el compañero al mando también cruza las salidas caminando hacia ellas
+        if let Some(l) = self.leader {
+            let a = &self.party.members[l];
+            let moving = motion::input_dir(input.left, input.right, input.up, input.down) != Vec2::ZERO;
+            if let Cell::Salida(x) = self.zone.cell_under(a.pos) {
+                if moving && !busy && !self.sealed() {
+                    if let Some((to, at)) = self.zone.exits.get(&x) {
+                        self.fade = super::zone::Fade::Sale(0.0, to.clone(), *at);
+                    }
+                }
             }
         }
         for (from, t, dmg) in hits {
@@ -166,11 +205,24 @@ impl World {
         }
     }
 
+    /// Quiénes del grupo pueden recibir ataques: Quetzalcóatl (si no cayó) y los compañeros activos en pie.
+    fn targets(&self) -> Vec<Vec2> {
+        let mut t: Vec<Vec2> = self.party.active.iter().map(|&i| &self.party.members[i]).filter(|m| !m.down()).map(|m| m.center()).collect();
+        if !self.hero_down {
+            t.insert(0, self.hero_center());
+        }
+        t
+    }
+
     pub(super) fn update_foes(&mut self, dt: f32) {
         let hc = self.hero_center();
+        let targets = self.targets();
         let mut events = Vec::new();
         for (i, f) in self.foes.iter_mut().enumerate() {
-            if let Some(e) = f.update(&self.zone, hc, dt) {
+            // cada enemigo va por el miembro en pie más cercano (el héroe gana los empates)
+            let c = f.center();
+            let goal = targets.iter().copied().min_by(|a, b| ((*a - c).length() - 0.5).total_cmp(&(*b - c).length())).unwrap_or(hc);
+            if let Some(e) = f.update(&self.zone, goal, dt) {
                 events.push((i, e));
             }
             // separación suave: nadie se encima en el héroe
@@ -191,7 +243,7 @@ impl World {
                             m.take(dmg);
                         }
                     }
-                    if self.foes[i].hit_done || !zone.contains(self.hero_center()) {
+                    if self.hero_down || self.foes[i].hit_done || !zone.contains(self.hero_center()) {
                         continue;
                     }
                     self.foes[i].hit_done = true;
@@ -236,9 +288,19 @@ impl World {
             let t = ((p.pos.x / TS).floor() as i32, (p.pos.y / TS).floor() as i32);
             if Air(&self.zone).solid(t.0, t.1) {
                 p.ttl = 0.0;
-            } else if (p.pos - hc).length() < 7.0 {
+            } else if !self.hero_down && (p.pos - hc).length() < 7.0 {
                 hits.push((k, p.dmg, p.pos - p.vel.normalize_or_zero() * 10.0));
                 p.ttl = 0.0;
+            } else {
+                // las flechas también alcanzan a los compañeros
+                for &a in &self.party.active {
+                    let m = &mut self.party.members[a];
+                    if !m.down() && (p.pos - m.center()).length() < 7.0 {
+                        m.take(p.dmg);
+                        p.ttl = 0.0;
+                        break;
+                    }
+                }
             }
         }
         for (_, dmg, from) in hits {
@@ -323,6 +385,9 @@ impl World {
 
     /// Un golpe enemigo alcanza al héroe desde `from`. Devuelve qué pasó (para que el enemigo reaccione).
     pub fn hurt_hero(&mut self, dmg: i32, from: Vec2) -> Dodge {
+        if self.hero_down {
+            return Dodge::Esquivado;
+        }
         let h = &mut self.hero;
         let dodge_t = match h.action {
             Action::Esquiva { t, .. } => Some(t),
@@ -387,6 +452,10 @@ impl World {
             if let Some(next) = super::path::astar(&pass, tile(c), tile(target.center()), 800).and_then(|p| p.first().copied()) {
                 d = vec2(next.0 as f32 * TS + 8.0, next.1 as f32 * TS + 8.0) - c;
             }
+        }
+        if !far {
+            // de cerca apunta al cuerpo (los que vuelan lo tienen más arriba que los pies), que es lo que golpea
+            d = target.body() - (c + vec2(0.0, -6.0));
         }
         let lean = if far { 4.0 } else { 0.5 };
         i.left = d.x < -lean;
@@ -591,6 +660,41 @@ impl World {
         let fr = if h.frenzy_t > 0.0 { h.frenzy_t / fight::FRENZY_TIME } else { h.frenzy / 100.0 };
         let fcol = if h.frenzy_t > 0.0 || h.frenzy >= 100.0 { hex(0xff6a5a) } else { hex(0x8a5a5a) };
         bar(y + 16.0, fr, fcol, if h.frenzy >= 100.0 && h.frenzy_t <= 0.0 { "F: frenesí" } else { "frenesí" });
+        self.draw_party_hud();
+    }
+
+    /// HUD de grupo (ticket 046): abajo a la izquierda, una fila por miembro con su vida; marca quién lleva el
+    /// mando y quién está caído.
+    fn draw_party_hud(&self) {
+        if self.party.active.is_empty() {
+            return;
+        }
+        let mut rows: Vec<(&str, i32, i32, bool, bool)> = vec![("Quetzalcóatl", self.hero.hp, self.hero.max_hp, self.leader.is_none(), self.hero_down)];
+        for &i in &self.party.active {
+            let m = &self.party.members[i];
+            rows.push((m.kind.name(), m.hp, m.max_hp, self.leader == Some(i), m.down()));
+        }
+        let (x, w, rh) = (8.0, 112.0, 11.0);
+        let y0 = crate::art::VH - 8.0 - rows.len() as f32 * rh - 10.0;
+        draw_rectangle(x - 4.0, y0 - 4.0, w + 8.0, rows.len() as f32 * rh + 16.0, Color::new(0.05, 0.04, 0.06, 0.72));
+        for (k, (name, hp, max, lead, down)) in rows.iter().enumerate() {
+            let y = y0 + k as f32 * rh;
+            let col = if *down { hex(0x8a8494) } else if *lead { hex(0xf2c14e) } else { hex(0xf2e6c9) };
+            if *lead {
+                font::draw(">", x - 2.0, y, 1.0, col);
+            }
+            font::draw(name, x + 6.0, y, 1.0, col);
+            let (bx, bw) = (x + 70.0, 40.0);
+            draw_rectangle(bx - 1.0, y + 2.0, bw + 2.0, 5.0, Color::new(0.03, 0.02, 0.05, 0.9));
+            if *down {
+                font::draw("caído", bx + 6.0, y, 1.0, col);
+            } else {
+                let frac = *hp as f32 / (*max).max(1) as f32;
+                let c = if frac < 0.3 { hex(0xe0473c) } else { hex(0x6fe08a) };
+                draw_rectangle(bx, y + 3.0, bw * frac.clamp(0.0, 1.0), 3.0, c);
+            }
+        }
+        font::draw("Q: cambiar  G: orden", x + 6.0, y0 + rows.len() as f32 * rh, 1.0, with_alpha(hex(0xf2e6c9), 0.55));
     }
 }
 
@@ -796,6 +900,74 @@ mod tests {
         }
         let hp1: i32 = w.foes.iter().map(|f| f.hp.max(0)).sum();
         assert!(hp1 < hp0 || w.kills > 0, "Xólotl hizo daño");
+    }
+
+    fn press_switch(w: &mut World) {
+        w.update(1.0 / 60.0, Input { switch: true, ..Default::default() });
+    }
+
+    #[test]
+    fn switching_leader_hands_over_control_and_camera() {
+        let mut w = World::new();
+        w.hero.pos = zone::tile_center(20, 20) - FEET / 2.0;
+        w.party.gather(w.hero_center(), &w.zone);
+        press_switch(&mut w);
+        assert_eq!(w.leader, Some(0), "Xólotl al mando");
+        let x0 = w.party.members[0].center();
+        let h0 = w.hero_center();
+        for _ in 0..90 {
+            w.update(1.0 / 60.0, Input { right: true, ..Default::default() });
+        }
+        let x1 = w.party.members[0].center();
+        assert!(x1.x > x0.x + 40.0, "la entrada mueve a Xólotl: {x0:?} -> {x1:?}");
+        assert!((w.hero_center() - x1).length() < 60.0, "Quetzalcóatl lo sigue");
+        assert!(w.hero_center().x > h0.x, "Quetzalcóatl no se quedó atrás");
+        // la cámara sigue al líder: Xólotl queda dentro de la zona muerta del centro
+        let on_screen = x1 - w.cam;
+        assert!((on_screen.x - crate::art::VW / 2.0).abs() <= 49.0, "cámara sobre Xólotl: {on_screen:?}");
+        // y de vuelta a Quetzalcóatl
+        press_switch(&mut w);
+        assert_eq!(w.leader, None);
+    }
+
+    #[test]
+    fn if_the_leader_falls_control_passes_to_a_standing_member() {
+        let mut w = World::at("sala5");
+        w.hero.hp = 0;
+        w.update(1.0 / 60.0, Input::default());
+        assert!(w.dead.is_none(), "con Xólotl en pie no es derrota");
+        assert!(w.hero_down);
+        assert_eq!(w.leader, Some(0), "el control pasa a Xólotl");
+        assert_eq!(w.leader_center(), w.party.members[0].center());
+        // si ahora cae Xólotl al mando, ya no queda nadie: derrota
+        w.party.members[0].take(999);
+        w.update(1.0 / 60.0, Input::default());
+        assert!(w.dead.is_some(), "derrota con todo el grupo caído");
+        assert_eq!(w.deaths, 1);
+    }
+
+    #[test]
+    fn a_fallen_companion_at_the_helm_returns_control_to_the_hero() {
+        let mut w = World::at("sala5");
+        press_switch(&mut w);
+        assert_eq!(w.leader, Some(0));
+        w.party.members[0].take(999);
+        w.update(1.0 / 60.0, Input::default());
+        assert_eq!(w.leader, None, "vuelve a Quetzalcóatl");
+        assert!(w.dead.is_none());
+        // sin nadie más en pie, cambiar de líder no hace nada
+        press_switch(&mut w);
+        assert_eq!(w.leader, None);
+    }
+
+    #[test]
+    fn the_fallen_get_up_when_the_fight_ends() {
+        let mut w = World::new();
+        w.hero.hp = 0;
+        w.update(1.0 / 60.0, Input::default());
+        // en la aldea no hay enemigos: el combate ya terminó y se levanta
+        w.update(1.0 / 60.0, Input::default());
+        assert!(!w.hero_down && w.hero.hp > 0 && w.dead.is_none());
     }
 
     #[test]

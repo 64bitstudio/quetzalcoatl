@@ -445,7 +445,7 @@ mod tests {
                 }
                 frames += 1;
             }
-            assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció a {kind:?} en {frames} cuadros");
+            assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció a {kind:?} en {frames} cuadros; quedan {:?}", w.foes.iter().map(|f| (f.kind, f.hp, f.center(), f.state)).collect::<Vec<_>>());
             assert_eq!(phases, [true; 3], "nivel {level}: no pasó por las tres fases");
         }
     }

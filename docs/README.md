@@ -65,7 +65,7 @@ desconocidas y verifica que cada salida llegue a una zona y letra existentes.
 Es el RPG del pivote (`docs/definiciones/rpg-cenital.md`), que se construye junto al juego de plataformas hasta reemplazarlo.
 
 Controles del combate cenital: atacar Z/J (3 golpes seguidos; mantener tras el primero carga un giro), esquivar
-C/L/Shift/Espacio (justo a tiempo = esquiva perfecta), especial X/K (gasta tonalli), frenesí F/O (con la barra llena), R usa una curación, G cambia la orden del grupo (seguir, atacar, defender, mantener distancia), Esc/I/Tab abre el menú.
+C/L/Shift/Espacio (justo a tiempo = esquiva perfecta), especial X/K (gasta tonalli), frenesí F/O (con la barra llena), R usa una curación, G cambia la orden del grupo (seguir, atacar, defender, mantener distancia), Q cambia quién lleva el mando, Esc/I/Tab abre el menú.
 
 ## Escenas de depuración y piloto automático
 
