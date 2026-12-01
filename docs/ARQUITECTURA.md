@@ -357,6 +357,12 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - **Guardián:** provisional, élite ×4 de vida y +1 de daño (los guardianes de verdad llegan en el 043). Vencerlo marca el nivel como superado y guarda.
     - **Salida:** salir a Tamoanchan olvida la mazmorra.
   - **Depuración:** `QZ_MAZMORRA=nivel[:sala]`.
+- **Bloques y paletas por bioma (ticket 041):**
+  - **`rpg/blocks.rs`:** 13 plantillas de sala diseñadas a mano con comodines `L` (líquido), `H` (peligro) y `O` (obstáculo).
+    - Cada nivel tiene 6 bloques propios que pintan los comodines con su bioma: sangre y losas que se hunden en el 1; grietas en el 2; pinchos de obsidiana en el 3; selva roja con fumarolas en el 7; aguas oscuras en el 8; etc.
+    - El nivel 6 suma lanzadardos en los muros.
+    - Los retos usan bloques con peligros. La entrada, el don y el guardián usan salas abiertas y sin trampas.
+  - **`ground::look("mictlanN")`:** paleta de cada nivel tomada de los biomas del rediseño. El 8 casi no tiene luz y el aura del héroe crece ahí.
 
 ## Hacia dónde va
 
