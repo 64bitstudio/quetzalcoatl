@@ -83,6 +83,8 @@ QZ_HABLAR=30 cargo run                           # pulsar "hablar" en ese cuadro
 QZ_TIENDA=tianguis|artesano cargo run            # abrir una tienda
 QZ_VIDA=0 cargo run                              # vida inicial (captura de "Caíste")
 QZ_SEED=7 cargo run                              # semilla de las mazmorras de la partida
+QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
+QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
 ```
 
 ## El juego de plataformas anterior

@@ -442,6 +442,41 @@ Desde el ticket 058 es el juego por omisión y desde el 059 el único: `main.rs`
     - las misiones no avanzan mientras se está dentro (`World::in_daily`).
   - **Récord local por fecha (`World::tonalli`, guardado en `Partida::mazmorra_del_dia`):** intentos y mejor tiempo. Sale en la pestaña Estado.
 
+## Motor isométrico (`src/iso/`, ticket 060)
+
+El mundo abierto ([`definiciones/mundo-abierto-mexica.md`](definiciones/mundo-abierto-mexica.md), D7) se dibuja con un
+motor isométrico de vóxeles que vive junto al RPG cenital hasta que lo sustituya (ticket 067). Por ahora se entra con
+`QZ_ISO=1`.
+
+```mermaid
+flowchart LR
+    src[Voxels<br/>fuente pura del mundo] --> baker[Baker<br/>hilos de fondo]
+    baker -->|unidad 8×8 casillas<br/>color + profundidad| units[(unidades horneadas)]
+    models[model.rs<br/>personajes en vóxeles finos] -->|al cargar| sprites[(sprites<br/>color + profundidad)]
+    units --> frame[Frame<br/>composición por profundidad en CPU]
+    sprites --> frame
+    frame -->|contornos, viñeta, RGBA| tex[una textura 960×540<br/>escalada a la ventana]
+```
+
+- **Proyección 2:1:** un punto `(x, y, z)` en vóxeles cae en `X = 4·(x − y)`, `Y = 2·(x + y) − 4·z` (píxeles internos de
+  960×540). Una casilla mide 8 vóxeles de lado. Los rayos de cámara van en `(−1, −1, −1)`.
+- **Profundidad global:** la clave `x + y + z` del punto visible (mayor = más cerca). Unidades y sprites usan la misma,
+  así el compositor no necesita ordenar nada.
+- **Horneado (`bake.rs`):** cada unidad traza un rayo por píxel de su rectángulo y se queda con el primer vóxel si es
+  suyo. Así las unidades no se duplican: un objeto alto de una unidad tapa a la de atrás por profundidad. La luz es la
+  del piloto: cielo con oclusión ambiental, sol con sombra proyectada, agua por profundidad con destellos, espuma y
+  lirios. Es puro: la misma fuente da la misma imagen (prueba).
+- **Hilos (`Baker`):** las unidades se piden de la más cercana al héroe a la más lejana y se hornean en
+  `núcleos − 1` hilos. El hilo principal no hornea nada, solo recoge lo terminado.
+- **Personajes (`model.rs`):** modelos por piezas en vóxeles finos (2.7 por vóxel el héroe, 3.2 la gente), horneados
+  una vez a sprites. Al dibujarlos se suman la sombra de contacto, la sombra del mundo (un rayo al sol desde el pecho)
+  y el contorno oscuro.
+- **Composición (`compose.rs`):** copia unidades y sprites con prueba de profundidad, oscurece los cambios fuertes de
+  profundidad y el borde de los personajes, aplica la viñeta y sube una sola textura por cuadro.
+- **Medición (ticket 060, Mac de desarrollo, release):** 473 ms de CPU por unidad, 1.3 MB por unidad, 22 unidades
+  visibles listas a los 1.4 s; composición 3–5 ms por cuadro; **60 fps** caminando (peor cuadro 18.8 ms, ninguno
+  sobre 20 ms). En el perfil de desarrollo también 60 fps (composición ~6 ms).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

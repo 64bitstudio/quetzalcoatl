@@ -11,6 +11,7 @@ mod codice;
 mod codex;
 mod font;
 mod items;
+mod iso;
 mod light;
 mod rng;
 mod rpg;
@@ -34,5 +35,10 @@ fn window_conf() -> Conf {
 #[macroquad::main(window_conf)]
 async fn main() {
     prevent_quit();
+    // QZ_ISO=1: escena de prueba del motor isométrico (ticket 060)
+    if std::env::var("QZ_ISO").is_ok() {
+        iso::run_demo().await;
+        return;
+    }
     rpg::run().await;
 }
