@@ -76,6 +76,7 @@ QZ_MAZMORRA=9:guardian QZ_FASE=3 cargo run       # entrar a una mazmorra (sala =
 QZ_AUTO=pelea cargo run                          # el piloto pelea (QZ_AUTO=1: recorrido fijo)
 QZ_SAVE_DIR=/tmp/qz QZ_RANURA=1 cargo run         # guardar en otra carpeta, en la ranura 1 (sin QZ_RANURA ni QZ_ZONA sale la pantalla de ranuras; QZ_TITULO=1 la fuerza)
 QZ_HOJA=frente|espaldas|lado|enemigos|enemigos2|companeros cargo run   # hojas de arte
+QZ_HOJA=iso QZ_SHOT=hoja.png cargo run --release  # hoja de personajes isométricos (8 direcciones y animaciones, 065)
 QZ_MENU=equipo|elegir|bolsa|estado|grupo|diario|opciones cargo run     # menú abierto
 QZ_BOLSA=xiuhcoatl,atole QZ_EQUIP=viento,fuego,jade cargo run          # objetos a la bolsa; atavíos (cabeza,capa,arma)
 QZ_GRUPO=cihuacoatl,aguila QZ_LIDER=1 QZ_CAIDO=1 cargo run             # compañeros; uno al mando; el héroe caído

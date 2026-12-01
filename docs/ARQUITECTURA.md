@@ -558,6 +558,18 @@ flowchart LR
 - **Regiones** (`assets/mundo/regiones.ron`): nombre, tema musical y enemigos por bioma.
 - **Prioridad del terreno:** cambios del jugador > obras de la cuenca > red > terreno puro.
 
+## Personajes animados (`src/iso/model.rs`, ticket 065)
+
+- **Modelos por piezas** en vóxeles finos (18×18×60): héroe, Xólotl (nuevo: cabeza de xoloitzcuintle, joyel de viento),
+  Tenoch, guerreros jaguar y águila, sacerdote, mujeres y macehuales.
+- **Poses** (`posar`): las piernas giran sobre la cadera y los brazos sobre el hombro (con lo que sostienen) por
+  regiones del cuerpo neutro; `Anim`: quieto (1 cuadro), caminar (4), atacar (3), capturar (2, con la cuerda) y
+  rendido (1, de rodillas).
+- **8 direcciones** (`girar`): el modelo se gira k·45° con muestreo inverso antes de hornearse; `direccion(dx, dy)`
+  elige la más cercana al rumbo del movimiento.
+- **`Personaje`**: hornea los 88 sprites de un tipo (11 cuadros × 8 direcciones) y da el de cada momento.
+- **Hoja de revisión:** `QZ_HOJA=iso` (`iso::hoja`).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

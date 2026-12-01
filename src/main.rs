@@ -51,6 +51,11 @@ async fn main() {
         img.export_png(&path);
         return;
     }
+    // QZ_HOJA=iso: hoja de personajes isométricos (ticket 065)
+    if std::env::var("QZ_HOJA").is_ok_and(|h| h == "iso") {
+        iso::hoja();
+        return;
+    }
     // QZ_ISO=1: escena de prueba del motor isométrico (ticket 060)
     if std::env::var("QZ_ISO").is_ok() {
         iso::run_demo().await;

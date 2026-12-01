@@ -1,13 +1,17 @@
-//! Personajes en vóxeles finos, horneados a sprites (ticket 060; las 8 direcciones y la animación llegan en el 065).
-//! Los modelos son los del piloto aprobado (`tools/piloto-iso/src/chars.rs`).
+//! Personajes en vóxeles finos, horneados a sprites (tickets 060 y 065). Los modelos salen del piloto aprobado
+//! (`tools/piloto-iso/src/chars.rs`) y se animan por **poses**: piernas y brazos se giran sobre la cadera y el hombro,
+//! y el modelo entero se gira en 8 direcciones antes de hornearse.
 #![allow(clippy::too_many_arguments)]
 use super::hash3;
 
 /// Tipo del héroe (Ehécatl-Quetzalcóatl).
 pub const HERO: i32 = 999;
-/// Vóxeles finos por vóxel del mundo: el héroe se dibuja algo más grande que la gente.
-pub const HERO_SCALE: f32 = 2.7;
-pub const PEOPLE_SCALE: f32 = 3.2;
+/// Tipo de Xólotl, el gemelo, compañero desde el prólogo.
+pub const XOLOTL: i32 = 998;
+/// Vóxeles finos por vóxel del mundo: el héroe se dibuja algo más grande que la gente (065: todos más grandes que en
+/// el piloto, que se veían pequeños).
+pub const HERO_SCALE: f32 = 2.5;
+pub const PEOPLE_SCALE: f32 = 2.85;
 pub const DX: i32 = 18;
 pub const DY: i32 = 18;
 pub const DZ: i32 = 60;
@@ -40,6 +44,8 @@ pub const ORANGE: u8 = 24;
 pub const EYE: u8 = 25;
 pub const POT: u8 = 26;
 pub const MAIZE: u8 = 27;
+pub const XOLO: u8 = 28;
+pub const ROPE: u8 = 29;
 
 pub struct Model {
     pub m: Vec<u8>,
@@ -136,8 +142,7 @@ fn pelo(m: &mut Model, largo: bool) {
     m.fill(7, 7, 27, 12, 8, 34, HAIR); // nuca
     m.fill(7, 8, 30, 8, 11, 34, HAIR); // lados
     m.fill(11, 8, 30, 12, 11, 34, HAIR);
-    // fleco: deja libre la cara
-    m.clear(8, 11, 27, 11, 12, 32);
+    // fleco sobre la frente (la cara queda libre: el piloto la borraba con todo y ojos, hallazgo del 065)
     m.fill(8, 11, 33, 11, 12, 34, HAIR);
     if largo {
         m.fill(7, 6, 18, 12, 8, 34, HAIR);
@@ -192,6 +197,7 @@ pub fn build(kind: i32) -> Model {
     let k = kind;
     match k {
         999 => heroe(&mut m),
+        998 => xolotl(&mut m),
         0 => tenoch(&mut m),
         _ if k >= 100 && k % 2 == 0 => jaguar(&mut m),
         _ if k >= 100 => aguila(&mut m),
@@ -227,19 +233,21 @@ fn heroe(m: &mut Model) {
     m.fill(7, 11, 25, 12, 12, 26, JADE);
     // pelo y gorro cónico (copilli) de piel de ocelote
     pelo(m, true);
-    for z in 35..50 {
-        let r = 2 - (z - 35) / 6;
+    // gorro más bajo y angosto que en el piloto (pesaba mucho), con banda roja y una pluma de quetzal
+    for z in 35..44 {
+        let r = if z < 38 { 2 } else if z < 41 { 1 } else { 0 };
         m.fill(9 - r, 8 - r, z, 10 + r, 9 + r, z + 1, JAG);
     }
     m.fill(7, 7, 34, 12, 12, 35, RED); // banda
-    m.fill(7, 7, 35, 12, 8, 36, WHITE);
+    m.fill(9, 8, 44, 10, 9, 47, QUETZAL);
     // máscara bucal roja (pico) cubriendo boca y nariz
     m.fill(8, 12, 27, 11, 14, 30, RED);
     m.fill(9, 14, 27, 10, 15, 29, RED);
     m.fill(8, 11, 27, 11, 12, 30, RED);
-    // ojos blancos sobre la cara negra
-    m.set(8, 11, 31, WHITE);
-    m.set(10, 11, 31, WHITE);
+    // ojos blancos y grandes sobre la cara negra (se leían poco de lejos), con cejas doradas
+    m.fill(7, 11, 31, 9, 12, 32, WHITE);
+    m.fill(10, 11, 31, 12, 12, 32, WHITE);
+    m.fill(7, 11, 32, 12, 12, 33, GOLD);
     orejeras(m, GOLD);
     // abanico de plumas de quetzal detrás de la cabeza
     for i in -3i32..=3 {
@@ -258,6 +266,30 @@ fn heroe(m: &mut Model) {
     m.set(15, 11, 38, GOLD);
     m.set(15, 12, 37, GOLD);
     m.set(15, 12, 36, GOLD);
+}
+
+fn xolotl(m: &mut Model) {
+    // Xólotl, el gemelo perro: cabeza de xoloitzcuintle con orejas erguidas, cuerpo gris oscuro, máxtlatl blanco y el
+    // joyel de viento que comparte con Quetzalcóatl
+    let b = Body { skin: XOLO, legs: XOLO, loin: WHITE, torso: XOLO, arms: XOLO, feet: SANDAL };
+    humano(m, &b);
+    maxtlatl(m, WHITE, RED);
+    m.fill(8, 11, 19, 11, 12, 23, SHELL);
+    // cabeza de perro: hocico, nariz, ojos rojos, orejas
+    m.fill(7, 7, 27, 12, 12, 34, XOLO);
+    m.fill(8, 12, 27, 11, 15, 31, XOLO);
+    m.fill(9, 15, 29, 10, 16, 31, HAIR);
+    m.fill(8, 14, 27, 11, 15, 28, WHITE); // colmillos
+    m.set(8, 11, 32, WHITE);
+    m.set(10, 11, 32, WHITE);
+    m.fill(7, 8, 34, 9, 10, 40, XOLO);
+    m.fill(10, 8, 34, 12, 10, 40, XOLO);
+    m.fill(7, 9, 35, 9, 10, 39, RED); // interior de las orejas
+    m.fill(10, 9, 35, 12, 10, 39, RED);
+    // capa corta roja y negra
+    for x in 4..15 {
+        m.fill(x, 6, 14, x + 1, 7, 26, if x % 2 == 0 { RED } else { HAIR });
+    }
 }
 
 fn tenoch(m: &mut Model) {
@@ -315,14 +347,16 @@ fn aguila(m: &mut Model) {
     m.fill(6, 11, 16, 12, 12, 25, WHITE);
     m.fill(2, 7, 14, 3, 11, 26, EAGLE);
     m.fill(15, 7, 14, 16, 11, 26, EAGLE);
-    // yelmo de águila con el pico sobre la frente
-    m.fill(6, 6, 29, 13, 12, 37, EAGLE);
+    // yelmo de águila con el pico sobre la frente: la cabeza blanca la distingue del jaguar amarillo
+    m.fill(6, 6, 29, 13, 12, 37, WHITE);
+    m.fill(6, 6, 33, 13, 8, 37, EAGLE);
     m.fill(7, 11, 27, 12, 13, 32, SKIN);
     m.set(8, 12, 30, EYE);
     m.set(10, 12, 30, EYE);
     m.set(9, 12, 28, LIP);
-    m.fill(8, 11, 32, 11, 14, 34, BEAK);
-    m.fill(9, 14, 31, 10, 15, 33, BEAK);
+    m.fill(7, 11, 32, 12, 15, 35, BEAK);
+    m.fill(8, 15, 31, 11, 16, 34, BEAK);
+    m.fill(9, 16, 30, 10, 17, 33, BEAK);
     m.set(8, 13, 35, EYE);
     m.set(11, 13, 35, EYE);
     m.fill(7, 7, 37, 12, 11, 38, WHITE);
@@ -424,7 +458,7 @@ pub fn albedo(mat: u8, c: [i32; 3], axis: usize) -> [f32; 3] {
         JAG => {
             // rosetas
             let r = hash3(c[0] / 2, c[1] / 2, c[2] / 2 + 300);
-            if r > 0.78 {
+            if r > 0.72 {
                 [0.20, 0.13, 0.08]
             } else {
                 [0.92, 0.66, 0.22]
@@ -444,6 +478,8 @@ pub fn albedo(mat: u8, c: [i32; 3], axis: usize) -> [f32; 3] {
         SANDAL => [0.56, 0.38, 0.22],
         SHELL => [0.99, 0.97, 0.90],
         INDIGO => [0.22, 0.28, 0.56],
+        XOLO => [0.24, 0.23, 0.26],
+        ROPE => [0.86, 0.76, 0.46],
         BASKET => {
             if (c[0] + c[2]) % 2 == 0 {
                 [0.82, 0.64, 0.36]
@@ -542,6 +578,9 @@ pub fn dda_model(m: &Model, o: [f32; 3], d: [f32; 3], tmax: f32) -> Option<(f32,
 
 /// Hornea un modelo a sprite con `f` vóxeles finos por vóxel del mundo. `rot` cambia hacia dónde mira (+y o +x).
 pub fn bake_sprite(m: &Model, f: f32, rot: bool) -> Sprite {
+    if rot {
+        return bake_sprite(&girar(m, 2), f, false);
+    }
     let (hx, hy, hz) = (DX as f32 / f / 2.0, DY as f32 / f / 2.0, DZ as f32 / f);
     // caja del modelo en el mundo local (pies en el origen) y su rectángulo en pantalla
     let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -608,4 +647,233 @@ pub fn bake_sprite(m: &Model, f: f32, rot: bool) -> Sprite {
         }
     }
     Sprite { w, h, ax: -x0, ay: -y0, color, key }
+}
+
+// ---------------------------------------------------------------- animación (ticket 065)
+
+/// Las animaciones de un personaje.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Anim {
+    Quieto,
+    Caminar,
+    Atacar,
+    Capturar,
+    /// Rendido de rodillas (los humanos al perder la vida, D6).
+    Rendido,
+}
+
+pub const ANIMS: [(Anim, usize); 5] = [(Anim::Quieto, 1), (Anim::Caminar, 4), (Anim::Atacar, 3), (Anim::Capturar, 2), (Anim::Rendido, 1)];
+
+/// Gira en el plano y-z, alrededor de `(py, pz)`, los vóxeles de la región `x0..x1`, `z0..z1`, por `ang` radianes
+/// (positivo: hacia el frente, +y, arriba).
+fn girar_region(m: &mut Model, x0: i32, x1: i32, z0: i32, z1: i32, py: f32, pz: f32, ang: f32) {
+    if ang == 0.0 {
+        return;
+    }
+    let mut src = vec![];
+    for z in z0..z1 {
+        for y in 0..DY {
+            for x in x0..x1 {
+                let v = m.get(x, y, z);
+                if v != 0 {
+                    src.push((x, y, z, v));
+                    m.set(x, y, z, 0);
+                }
+            }
+        }
+    }
+    let (c, s) = (ang.cos(), ang.sin());
+    // muestreo inverso sobre la caja que puede ocupar el miembro girado
+    let lookup: std::collections::HashMap<(i32, i32, i32), u8> = src.iter().map(|&(x, y, z, v)| ((x, y, z), v)).collect();
+    for z in 0..DZ {
+        for y in 0..DY {
+            let (dy, dz) = (y as f32 + 0.5 - py, z as f32 + 0.5 - pz);
+            // rotación inversa: punto original
+            let oy = py + dy * c + dz * s;
+            let oz = pz - dy * s + dz * c;
+            let (iy, iz) = (oy.floor() as i32, oz.floor() as i32);
+            if iz < z0 || iz >= z1 {
+                continue;
+            }
+            for x in x0..x1 {
+                if let Some(&v) = lookup.get(&(x, iy, iz)) {
+                    if m.get(x, y, z) == 0 {
+                        m.set(x, y, z, v);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Baja todo lo que está entre `z0` y arriba `dz` vóxeles (para ponerse de rodillas).
+fn bajar(m: &mut Model, z0: i32, dz: i32) {
+    for z in z0..DZ {
+        for y in 0..DY {
+            for x in 0..DX {
+                let v = m.get(x, y, z);
+                m.set(x, y, z - dz, v);
+                m.set(x, y, z, 0);
+            }
+        }
+    }
+}
+
+/// El modelo en una pose. Las regiones son las del cuerpo neutro de `humano`: piernas en x 6..8 y 10..12 (z < 13),
+/// brazo izquierdo y lo que sostiene en x < 6, brazo derecho y lo que sostiene en x ≥ 13.
+pub fn posar(neutro: &Model, anim: Anim, cuadro: usize) -> Model {
+    let mut m = Model { m: neutro.m.clone() };
+    let (cadera, hombro) = (13.0, 25.0);
+    match anim {
+        Anim::Quieto => {}
+        Anim::Caminar => {
+            // dos pasos: piernas y brazos contrarios
+            let fase = [0.45f32, 0.0, -0.45, 0.0][cuadro % 4];
+            girar_region(&mut m, 5, 9, 0, 13, 9.0, cadera, fase);
+            girar_region(&mut m, 9, 13, 0, 13, 9.0, cadera, -fase);
+            girar_region(&mut m, 0, 6, 12, 26, 9.0, hombro, -fase * 0.8);
+            girar_region(&mut m, 13, DX, 12, 26, 9.0, hombro, fase * 0.8);
+        }
+        Anim::Atacar => {
+            // el brazo del arma (izquierdo) se alza atrás, golpea al frente y vuelve
+            let a = [-0.65f32, 0.85, 0.3][cuadro % 3]; // ángulos moderados: el arma larga no se sale de la caja
+            girar_region(&mut m, 0, 6, 0, DZ, 9.0, hombro, a);
+            girar_region(&mut m, 5, 9, 0, 13, 9.0, cadera, 0.3);
+            girar_region(&mut m, 9, 13, 0, 13, 9.0, cadera, -0.3);
+        }
+        Anim::Capturar => {
+            // los dos brazos al frente con la cuerda
+            let a = [0.9f32, 1.2][cuadro % 2];
+            girar_region(&mut m, 0, 6, 10, 26, 9.0, hombro, a);
+            girar_region(&mut m, 13, DX, 10, 26, 9.0, hombro, a);
+            let zc = (hombro - 10.0 * a.cos()) as i32;
+            let yc = (9.0 + 10.0 * a.sin()) as i32;
+            m.fill(4, yc.min(DY - 1), zc, 14, (yc + 1).min(DY), zc + 1, ROPE);
+        }
+        Anim::Rendido => {
+            // de rodillas: las piernas se doblan hacia atrás y el cuerpo baja
+            girar_region(&mut m, 5, 13, 0, 13, 9.0, 6.0, -1.4);
+            bajar(&mut m, 13, 6);
+            girar_region(&mut m, 0, 6, 0, DZ, 9.0, hombro - 6.0, 0.25);
+            girar_region(&mut m, 13, DX, 0, DZ, 9.0, hombro - 6.0, 0.25);
+        }
+    }
+    m
+}
+
+/// Gira el modelo `k`·45° alrededor de su eje vertical: con `k = 0` mira a +y; `k = 2`, a +x.
+pub fn girar(m: &Model, k: i32) -> Model {
+    let k = k.rem_euclid(8);
+    if k == 0 {
+        return Model { m: m.m.clone() };
+    }
+    let a = k as f32 * std::f32::consts::FRAC_PI_4;
+    let (c, s) = (a.cos(), a.sin());
+    let (cx, cy) = (DX as f32 / 2.0, DY as f32 / 2.0);
+    let mut out = Model::new();
+    for z in 0..DZ {
+        for y in 0..DY {
+            for x in 0..DX {
+                let (tx, ty) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                // inversa de R = [[c, s], [-s, c]]: (x c − y s, x s + y c)
+                let (sx, sy) = (tx * c - ty * s + cx, tx * s + ty * c + cy);
+                let v = m.get(sx.floor() as i32, sy.floor() as i32, z);
+                if v != 0 {
+                    out.set(x, y, z, v);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// La dirección (0..8) más cercana a un rumbo en el mundo: 0 = +y, 2 = +x, 4 = −y, 6 = −x.
+pub fn direccion(dx: f32, dy: f32) -> i32 {
+    let a = dx.atan2(dy);
+    ((a / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8)
+}
+
+/// Todos los sprites de un personaje: 8 direcciones por cada cuadro de cada animación.
+pub struct Personaje {
+    sprites: Vec<Sprite>,
+}
+
+impl Personaje {
+    pub fn new(kind: i32, escala: f32) -> Personaje {
+        let neutro = build(kind);
+        let mut sprites = vec![];
+        for &(anim, n) in &ANIMS {
+            for cuadro in 0..n {
+                let pose = posar(&neutro, anim, cuadro);
+                for d in 0..8 {
+                    sprites.push(bake_sprite(&girar(&pose, d), escala, false));
+                }
+            }
+        }
+        Personaje { sprites }
+    }
+
+    /// El sprite de una animación a los `t` segundos, mirando en la dirección `d`.
+    pub fn sprite(&self, anim: Anim, t: f32, d: i32) -> &Sprite {
+        let mut base = 0;
+        for &(a, n) in &ANIMS {
+            if a == anim {
+                let fps = if anim == Anim::Caminar { 8.0 } else { 6.0 };
+                let cuadro = ((t * fps) as usize) % n;
+                return &self.sprites[(base + cuadro) * 8 + d.rem_euclid(8) as usize];
+            }
+            base += n;
+        }
+        &self.sprites[0]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TIPOS: [i32; 9] = [HERO, XOLOTL, 0, 100, 101, 5, 3, 6, 1];
+
+    #[test]
+    fn every_model_fits_its_box_and_shows_a_face() {
+        for k in TIPOS {
+            let m = build(k);
+            // nada en la cara de arriba de la caja (se saldría del sprite)
+            assert!((0..DY).all(|y| (0..DX).all(|x| m.get(x, y, DZ - 1) == 0)), "{k}: se sale por arriba");
+            // la cara: algo en la frente de la cabeza (y ≥ 11, z 27..34) y ojos u ojos de yelmo
+            let cara = (27..34).any(|z| (6..13).any(|x| (11..DY).any(|y| m.get(x, y, z) != 0)));
+            let ojos = (27..34).any(|z| (6..13).any(|x| (11..DY).any(|y| matches!(m.get(x, y, z), EYE | WHITE))));
+            assert!(cara && ojos, "{k}: sin cara visible");
+        }
+    }
+
+    #[test]
+    fn turning_four_quarter_turns_gives_back_the_same_model() {
+        let m = build(HERO);
+        let mut r = Model { m: m.m.clone() };
+        for _ in 0..4 {
+            r = girar(&r, 2);
+        }
+        assert_eq!(r.m, m.m);
+        assert_ne!(girar(&m, 2).m, m.m, "un cuarto de vuelta cambia el modelo");
+    }
+
+    #[test]
+    fn animation_frames_differ_and_every_direction_bakes() {
+        let m = build(100);
+        let (a, b) = (posar(&m, Anim::Caminar, 0), posar(&m, Anim::Caminar, 2));
+        assert_ne!(a.m, b.m, "los pasos se mueven");
+        assert_ne!(posar(&m, Anim::Atacar, 0).m, posar(&m, Anim::Atacar, 1).m);
+        let rendido = posar(&m, Anim::Rendido, 0);
+        let alto = |m: &Model| (0..DZ).rev().find(|&z| (0..DY).any(|y| (0..DX).any(|x| m.get(x, y, z) != 0))).unwrap();
+        assert!(alto(&rendido) < alto(&m) - 4, "de rodillas es más bajo");
+        let p = Personaje::new(HERO, HERO_SCALE);
+        for d in 0..8 {
+            let s = p.sprite(Anim::Quieto, 0.0, d);
+            assert!(s.key.iter().any(|k| k.is_finite()), "dirección {d} vacía");
+        }
+        assert_eq!(direccion(0.0, 1.0), 0);
+        assert_eq!(direccion(1.0, 0.0), 2);
+        assert_eq!(direccion(-1.0, -1.0), 5);
+    }
 }
