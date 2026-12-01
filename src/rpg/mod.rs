@@ -5,6 +5,7 @@
 
 pub mod motion;
 pub mod world;
+pub mod zone;
 
 use macroquad::prelude::*;
 
@@ -14,6 +15,14 @@ use crate::art::{RH, RW, VH, VW};
 /// bucle principal.
 pub async fn run() {
     let mut w = world::World::new();
+    // QZ_ZONA=<zona>[:x,y]: empieza en esa zona (en su `@`, o en el tile x,y). Para capturas y pruebas a mano.
+    if let Ok(v) = std::env::var("QZ_ZONA") {
+        let (id, at) = v.split_once(':').map_or((v.as_str(), None), |(a, b)| (a, Some(b)));
+        w.enter(id, 0);
+        if let Some((x, y)) = at.and_then(|p| p.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+            w.place(x, y);
+        }
+    }
     let rt = render_target(RW, RH);
     rt.texture.set_filter(FilterMode::Nearest);
     let shot = std::env::var("QZ_SHOT").ok();
@@ -39,7 +48,7 @@ pub async fn run() {
         if let Some(path) = &shot {
             if frames >= shot_frame {
                 get_screen_data().export_png(path);
-                eprintln!("[debug] cenital frames={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={}", frames, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls);
+                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen);
                 break;
             }
         }
