@@ -2,26 +2,63 @@
 
 Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en curso. Se revisan todas juntas al final.
 
+## Para la revisión final (por prioridad, 2026-11-30)
+
+1. **Duración de la historia (058) frente a la meta de 8–12 h.**
+   - **Medición:** la prueba `the_main_story_duration_is_measured_and_logged` hace que el piloto, sin modo dios, limpie las 9 mazmorras subiendo de nivel solo con lo que gana. Un jugador perfecto tarda unos **87 min (1.5 h)** en la historia principal:
+     - 13 min de combate;
+     - 20 de caminar entre salas;
+     - 9 de muertes;
+     - 10 de lectura (9 184 caracteres);
+     - 35 de superficie.
+
+     Con un factor humano razonable (×2.5) y las secundarias, el estimado es de **4 a 5 h**, por debajo de la meta.
+   - **Opciones (decide el PO):**
+     - (a) aceptar una v1 más corta y ajustar la meta;
+     - (b) alargar las mazmorras (más salas y oleadas en los niveles hondos, guardianes más duros);
+     - (c) más contenido (secundarias que pidan repetir mazmorras, una región más, materiales que obliguen a volver);
+     - (d) una combinación.
+
+     No se infló la vida de los enemigos para llegar al número: sería alargar, no equilibrar.
+2. **Playtest del PO con el registro de partida (058).**
+   - La pestaña Estado muestra el tiempo por acto; el JSON de la ranura guarda `registro`: tiempo por acto, en mazmorra, en superficie y en historia, y muertes por nivel.
+   - Con eso se calibra el factor humano de arriba y se cierra el 058.
+3. **Retirar el código del plataformas.**
+   - El RPG ya es el juego por omisión (058); el plataformas solo se abre con `QZ_JUEGO=plataformas` y está completo en la etiqueta `v-plataformas`.
+   - **Propuesta:** un ticket aparte para borrar sus módulos (`game`, `player`, `combat`, `level`, `rooms`, `descent`, `hazards`, `boss`, `run`, `village`, `refuge`, `xolotl`, `flow`, `ui`, `render`, `meta`, `dialogue`…) y sus pruebas. Se conservan los que usa el RPG.
+   - No se hizo sin VoBo.
+4. **Narrativa en borrador** (actos 1–3, secundarias, aldea y escenas): resúmenes en `docs/historia/`. Junto con el riesgo cultural P4 (no hay revisor externo).
+5. **Escuchar el audio** (056): Claude no puede oírlo.
+6. **Decisiones chicas:**
+   - el nombre del artesano;
+   - los modificadores del Tonalli del día;
+   - la orden de inicio de los compañeros;
+   - el arte reusado (macehual con tinte, templo rojo en Tollan y Teotihuacan);
+   - la grafía Itztépetl/Iztépetl;
+   - la trampa de lava.
+
+   Todas están en la lista de abajo.
+
 ## Vigente tras el pivote a RPG (2026-11-30)
 
-- **Tianguis:** ahora entra en el ticket 055; Mictecacíhuatl entra como compañera condicional (047/053).
+- ~~**Tianguis:** ahora entra en el ticket 055~~ hecho en el 055; ~~Mictecacíhuatl compañera condicional~~ hecho (047/053).
 - **Audio (056):** los 11 temas y los efectos del RPG están hechos y probados por código (cobertura, que no sean mudos ni iguales, fundido sin cortes), pero **nadie los ha escuchado**. Claude no puede oírlos: falta que el PO los escuche y diga si suenan bien.
-- **Balance de dones:** pasa al 042 (adaptación cenital) y al 058 (balance del RPG).
+- **Balance de dones:** se adaptaron en el 042. El balance fino depende del playtest (punto 2 de arriba).
 - **Visual del rediseño por revisar jugando** (sección "Rediseño visual"): sigue aplicando a la fuente, la luz y los marcos. Los biomas laterales se rehacen en cenital (029/041).
-- **Narrativa de Tamoanchan (007):** se migra al motor de guion (048) y se revisa junto con el acto 1 (051).
+- **Narrativa de Tamoanchan (007):** migrada al motor de guion (048). Se revisa con los actos (punto 4 de arriba).
 
 - **Compañeros (047):** con la orden "seguir" (la de inicio) se defienden de lo que tengan a menos de 36 px; antes no peleaban nunca. Revisar si se prefiere otra orden de inicio.
 - **Guion (048):**
   - Diálogos nuevos en borrador para revisar: la primera decisión con Cihuacóatl (`c08`: pedir los huesos con respeto o arrebatarlos, bandera `trato_mictlan`) y lo que dice Xólotl de cada rama (`x06`, `x07`).
   - Se ajustó una línea migrada: `x01` decía "dime: Q" (controles del plataformas); ahora menciona G (órdenes) y Q (mando).
-  - Nadie escribe aún la bandera `habitantes` en el RPG, así que los primeros humanos y los diálogos `c03`, `x05`, `m01` y `m02` esperan a los actos (051–053).
+  - ~~Nadie escribe la bandera `habitantes`~~: la escriben las escenas finales (053). Los primeros humanos y `c03`, `x05`, `m01` y `m02` salen después del final, y en Tamoanchan se levantan sus casas (055).
   - `Victorias` solo llega a 1 (vencer a Mictlantecuhtli), así que `e04` ("dos veces") no sale.
 
 - **Acto 1 (051):** borrador completo para revisar en `docs/historia/acto1.md`. Incluye las regiones Tollan y Tlalocan, tres decisiones mayores y las escenas. Las regiones usan arte existente: el templo de Tollan es el mismo templo rojo de Tamoanchan y no hay atlantes con arte propio (son estelas).
 - **Acto 2 (052):** borrador para revisar en `docs/historia/acto2.md`. En Teotihuacan, los templos menores reusan la casa de paja y las pirámides el templo rojo de Tamoanchan.
 - **Acto 3 y finales (053):** borrador para revisar en `docs/historia/acto3.md`, con la regla de los 3 finales y el peso de cada decisión. Revisar también la grafía "Itztépetl" (texto) frente a "Iztépetl" (nombre del nivel 3).
 - **Secundarias (054):** borrador para revisar en `docs/historia/secundarias.md`. Los habitantes nuevos (viejo tolteca, tlaloque, sacerdote) reusan la figura del macehual con tinte.
-- **Piloto contra Mictlantecuhtli (054):** con algunas semillas de mazmorra el piloto de pruebas no vence al guardián del nivel 9 en 10 minutos de juego. Pasó una vez en las pruebas de historia, que ahora fijan la semilla. Revisar en el balance (058): ¿es el piloto o la sala?
+- **Piloto contra Mictlantecuhtli (054):** con algunas semillas de mazmorra el piloto de pruebas no vence al guardián del nivel 9 en 10 minutos de juego. Pasó una vez en las pruebas de historia, que ahora fijan la semilla. En la medición del 058, sin modo dios y con la semilla 21, el piloto sí lo vence. Queda abierto si es el piloto o la sala con otras semillas.
 - **Mejora (regla 10):** una prueba que entra a una mazmorra sin fijar `semilla` toma la del reloj y se vuelve aleatoria. Se puede vigilar con un `debug_assert` en `base_seed` cuando corre en pruebas, o con un grep en el gate de QA.
 - **Economía (055):**
   - El "herrero" de la definición es un **artesano de obsidiana**, más fiel al mundo mexica; revisar el nombre.
@@ -29,8 +66,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
   - Precios, stock por acto y costos de mejora en `objetos.ron` y `economy.rs`, para el balance (058).
   - Los habitantes nuevos (pochteca y artesano) reusan la figura del macehual con tinte.
 - **Mazmorra del día (057):** no aplica los modificadores de los 20 signos del Tonalli del plataformas (más vida a los enemigos, ráfagas, etc.). Solo nombra el día. Decidir si se quieren. El récord es local, sin línea para compartir.
-- **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Las 15–20 secundarias llegan en el 054.
-- **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
+- **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Hay 17 secundarias desde el 054.
+- **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. ~~El comando `Sonido` aún no suena~~: suena desde el 056.
 
 - **Trampa de "lava que crece" (035):** no se hizo; la fumarola cubre el peligro de fuego. Decidir si se quiere aparte.
 

@@ -1,17 +1,16 @@
 # Quetzalcóatl — La Serpiente Emplumada
 
-> **En transición (2026-11-30):** el juego pasa de plataformas roguelite a **RPG de acción cenital** con historia, compañeros y
-> mazmorras generadas ([`docs/definiciones/rpg-cenital.md`](docs/definiciones/rpg-cenital.md), tickets 026–058). Mientras
-> avanzan los tickets, este README describe el juego de plataformas, que queda congelado en la etiqueta git `v-plataformas`
-> (`git checkout v-plataformas`).
+RPG de acción en vista cenital (3/4, estilo Zelda / Secret of Mana) hecho en Rust con [macroquad](https://macroquad.rs).
+Quetzalcóatl baja al Mictlán por los huesos preciosos de la gente del cuarto sol para que Cihuacóatl los muela y nazca la
+humanidad del Quinto Sol (*Leyenda de los Soles*). Por el camino recluta compañeros y toma decisiones que cambian
+misiones, compañeros y el final, uno de tres.
 
-Plataformas 2D pixel art en Rust ([macroquad](https://macroquad.rs)). Quetzalcóatl, en forma humana con traje de escamas,
-capucha de serpiente y penacho de plumas, cruza la Selva, el Templo y el Mictlán para recuperar el fuego del Quinto Sol
-que robó Tezcatlipoca.
+Todo el arte (sprites en 4 direcciones, terreno, retratos, fuente) y el audio (temas por región y jefe, efectos) se
+generan en código al arrancar: no hay assets externos de imagen ni de sonido. El guion, las misiones, los mapas a mano y
+los datos de equilibrio son archivos de texto en `assets/`, validados por pruebas.
 
-Todo el arte (sprites, tiles, fondos, fuente) y el audio (efectos y música) se generan en código al arrancar: no hay assets externos.
-El personaje se arma por partes con ángulos de articulación (correr en 6 frames, respirar, golpe con anticipación, planeo, daño)
-y cada pieza de equipo cambia su forma y colores.
+> El juego anterior (plataformas roguelite) está congelado en la etiqueta git `v-plataformas` y sigue en el código para
+> consulta: `QZ_JUEGO=plataformas cargo run`.
 
 ## Correr
 
@@ -19,102 +18,85 @@ y cada pieza de equipo cambia su forma y colores.
 cargo run --release
 ```
 
-Requiere Rust estable (`rustup`). El arte se renderiza a 640×360 (lógica de juego en 320×180) y se escala en enteros (ventana de 1280×720 redimensionable).
+- Requiere Rust estable (`rustup`).
+- El arte se dibuja a 768×432 (lógica de juego en 384×216) y se escala en enteros; la ventana es de 1280×720 y se
+  puede redimensionar.
+- Al arrancar se elige una de 3 ranuras de aventura.
 
 ## Controles
 
 | Acción | Teclas |
 |---|---|
-| Mover | ← → / A D |
-| Saltar (mantener = más alto) | Espacio / ↑ / W |
-| Bajar de una plataforma | ↓ + Saltar |
-| Entrar por una puerta (sala despejada) | ↑ / W / E |
-| Atacar (cadena de 3 golpes; el 3.º rompe escudos) | Z / J |
-| Lanzador (manda al aire) | ↓ + Atacar en el suelo |
-| Malabares aéreos (hasta 3 golpes que te mantienen en el aire) | Atacar en el aire |
-| Clavado con onda expansiva | ↓ + Atacar en el aire |
-| Esquivar (cancela ataques; justo a tiempo = cámara lenta y contraataque ×2) | C / L / Shift |
-| Frenesí (con la barra llena: 8 s de daño ×1.5 y más velocidad) | F / O |
-| Orden a Xólotl (ataca al enemigo más cercano al frente; si no hay, trae un objeto) | Q |
-| Serpiente de fuego | X / K |
-| Torbellino | V / U |
-| Fuego Nuevo | B / I |
-| Tu build (bendiciones y Códices) | Tab |
-| Saltar el prólogo | P |
+| Moverse (8 direcciones) | Flechas / WASD |
+| Atacar (combo de 3; mantener = golpe cargado y giro) | Z / J |
+| Esquivar (justo a tiempo = esquiva perfecta: cámara lenta y contraataque) | C / L / Shift / Espacio |
+| Especial (con el tonalli lleno) | X / K |
+| Frenesí (con la barra llena) | F / O |
+| Usar una curación | R |
+| Hablar, orar en un altar (guarda), avanzar texto | E / Enter |
+| Elegir una opción de diálogo | Arriba / abajo y E |
+| Orden al grupo (seguir, atacar, defender, mantener distancia) | G |
+| Cambiar de líder del grupo | Q |
+| En escenas: acelerar / saltar (si ya se vio) | Z sostenida / X |
+| Menú: Equipo, Bolsa, Estado, Grupo, Diario, Opciones | Esc / I / Tab |
 | Silenciar | M |
-
-## Combate
-
-- **Combo:** cada golpe suma al contador (rangos ¡Bien!, ¡Brutal!, ¡Feroz!, ¡Divino!, ¡QUETZALCÓATL!). El combo multiplica la XP
-  de cada baja (hasta ×3), cada 20 golpes cura 1 vida y recibir un golpe lo reduce a la mitad.
-- **Enemigos con ataques avisados** (un "!" y un destello antes de atacar): esqueleto lancero, portaescudo (bloquea de frente:
-  rodéalo, lánzalo o usa el 3.er golpe), arquero (línea de mira), guerrero jaguar (salto), guerrero águila (picada),
-  murciélago (picada) y tzitzimitl (ráfaga de cráneos).
-- **Emboscadas:** en la selva, el templo y el Mictlán se cierran muros y llegan oleadas. Si mueres, la emboscada se reinicia.
 
 ## Cómo se juega
 
-Cada partida es un **descenso por los 9 niveles del Mictlán** (5–7 salas por nivel, jefes en 3, 6 y 9). Al despejar una
-sala eliges una puerta viendo su recompensa. Al morir vuelves a **Tamoanchan** con lo rescatado.
+- **Historia en 3 actos.** Se juega en Tamoanchan, en las regiones de superficie (Tollan, el borde de Tlalocan y
+  Teotihuacan) y en los 9 niveles del Mictlán.
+  - Las escenas tienen diálogos con retrato.
+  - Siete decisiones mayores llevan a uno de **3 finales**.
+  - El diario lleva la misión principal de cada acto y **17 misiones secundarias**, 7 de ellas con ramas.
+- **Grupo.** Quetzalcóatl y hasta 2 compañeros con IA, que se pueden mandar o controlar:
+  - **Xólotl:** mordida y aullido.
+  - **Cihuacóatl:** curación y molienda de huesos.
+  - **Guerrero águila:** átlatl, lluvia de dardos y grito de guerra.
+  - **Mictecacíhuatl:** maldición y abrazo de la muerte. Solo se une según tus decisiones.
 
-Cada nivel tiene su bioma, su forma de sala (pasillos de cueva, arenas cerradas, descensos verticales) y su peligro: el
-río Apanohuaya y su corriente, los cerros que chocan, el cerro de navajas, el viento de obsidiana, los estandartes,
-la lluvia de flechas, los que devoran corazones, las aguas oscuras y el humo sin salida.
+  Si cae el líder, el control pasa a quien siga en pie, y la derrota llega solo si cae todo el grupo.
+- **Mazmorras.** Cada nivel del Mictlán se genera al entrar: salas de combate, reto, cofre, llaves y candados, el
+  ofrecimiento de un dios y un guardián.
+  - Dentro, los **dones** de los dioses y los **Códices** cambian tu forma de pelear; se pierden al salir.
+  - Al caer vuelves al último altar con tu nivel y tu equipo, pero pierdes la mitad del cacao.
+- **Progresión.**
+  - Subes de nivel (hasta el 30) y equipas 5 ranuras (arma, cabeza, capa, pectoral y sandalias); las tres visibles
+    cambian el aspecto del personaje.
+  - En el **tianguis** compras y vendes con cacao. El **artesano de obsidiana** mejora el equipo con materiales
+    (obsidiana, plumas de quetzal y jade).
+  - Tamoanchan crece con la historia: llegan habitantes y se levantan edificios.
+- **Mazmorra del día.** Desde el acto 2, el tonalpouhqui abre el camino del día: la misma mazmorra para todos en esa
+  fecha, con récord local. No afecta la historia.
 
-- **Arma sagrada** (se elige en Tamoanchan): Macuahuitl (equilibrada), Bastón de Ehécatl (cuchillas de viento),
-  Xiuhcóatl (quema), Lanza de Jade (alcance y robo de vida). Cabeza y capa son atavíos cosméticos.
-- **Bendiciones** (dentro de la partida): Ehécatl mejora tu esquiva, Tláloc tu ataque (rayos), Xiuhtecuhtli tu especial
-  y el fuego, Coatlicue el lanzador, el clavado y la defensa. Rarezas común → legendaria, bendiciones duales y **pactos de
-  Tezcatlipoca** con maldición. El penacho toma el color de tu dios dominante.
-- **Códices:** reliquias que cambian una regla del juego (13).
-- **Pluma de quetzal:** sube la rareza de una bendición. **Huesos:** se ganan con cada baja (el combo los multiplica).
-- **Jefes:** Tezcatlipoca / Itztlacoliuhqui (nivel 3), Itzpapálotl (6) y Mictlantecuhtli (9), que esparce los huesos
-  de la humanidad: recupéralos para poder vencerlo.
-- **Tonalli del día:** una partida diaria con la fecha del calendario mexica de 260 días (misma semilla para todos, un
-  modificador por signo, un intento oficial; C copia tu resultado). **Cinco Soles:** al ganar se abre el siguiente Sol,
-  con cataclismos acumulables (jaguar, viento, lluvia de fuego, agua).
-- **Xólotl**, tu gemelo xoloitzcuintle, te sigue, te acerca cacao y huesos, muerde a los aturdidos y te revive una
-  vez por nivel (dos con el criador de xolos de la aldea).
-- **Tamoanchan:** al caer conservas la mitad de los huesos; con ellos creas habitantes que abren armas, atavíos y
-  opciones. Habla con Cihuacóatl, Xólotl, el eco de Ehécatl y los primeros humanos.
-- La primera vez se juega un **prólogo** con letreros de tutorial (P para saltarlo).
+## Guardado
 
-## Estructura
+Cada aventura es un JSON en `<datos del usuario>/quetzalcoatl/rpg-N.json`.
 
-| Archivo | Contenido |
-|---|---|
-| `src/main.rs` | Ventana, bucle principal y escenas de depuración |
-| `src/flow.rs` / `src/rng.rs` | Máquina de estados (Título → Tamoanchan → Partida → Resumen) y RNG con semilla |
-| `src/meta.rs` | Guardado persistente en JSON versionado |
-| `src/codex.rs` | Códices que cambian reglas del juego |
-| `src/xolotl.rs` | Xólotl, el compañero: seguir, traer, morder, orden y revivir |
-| `src/village.rs` / `src/dialogue.rs` / `src/refuge.rs` | Aldea de Tamoanchan, diálogos y su pantalla |
-| `src/boons.rs` / `src/choice.rs` | Bendiciones de los dioses, pactos de Tezcatlipoca y su pantalla de elección |
-| `src/rooms.rs` / `src/descent.rs` | Generador de salas (formas, puertas, oleadas, peligros) y carga de salas y recompensas |
-| `src/biomes.rs` / `src/hazards.rs` | Arte de los 9 biomas del Mictlán y sus peligros |
-| `src/boss.rs` | Jefes de los niveles 3, 6 y 9 |
-| `src/calendar.rs` | Tonalpohualli, Tonalli del día y Cinco Soles |
-| `src/run.rs` / `src/player.rs` / `src/boss.rs` / `src/render.rs` / `src/debug.rs` | Partida, jugador, jefe, dibujo del mundo, piloto automático |
-| `src/game.rs` | Tipos del juego, entrada, física y despacho por escena |
-| `src/combat.rs` | Combos, esquiva perfecta, frenesí, contador, IA telegrafiada de enemigos y emboscadas |
-| `src/ui.rs` | HUD, menú de build, título, Tamoanchan y resumen |
-| `src/canvas.rs` | Rasterizador de pixel art: volúmenes sombreados, rampas de color, dithering, contornos |
-| `src/sprites.rs` | Personaje esqueletal por partes (cada pieza de equipo cambia su forma), enemigos, jefe, íconos |
-| `src/scenery.rs` | Tiles con variantes, decoración por zona y fondos por capas con parallax |
-| `src/art.rs` | Utilidades de color y constantes de pantalla |
-| `src/items.rs` | Armas sagradas y atavíos cosméticos |
-| `src/level.rs` | Mapa de tiles y diseño del nivel |
-| `src/audio.rs` | Síntesis de efectos y música (WAV en memoria) |
-| `src/font.rs` | Fuente pixel 3×5 con acentos |
-| `src/tests.rs` | Pruebas de la lógica pura |
+- Se guarda al orar en un altar, al caer y al avanzar misiones.
+- El formato está en [`docs/BASE_DE_DATOS.md`](docs/BASE_DE_DATOS.md).
+- La pestaña Estado muestra el tiempo jugado por acto (registro de partida).
 
-## Pruebas y capturas
+## Pruebas
 
 ```sh
-cargo test                                            # salas, bendiciones, Códices, guardado, build, prólogo, fuente
-QZ_SCENE=boss QZ_SHOT=shots/boss.png cargo run        # captura tras 90 frames y sale
+cargo test
+cargo clippy --all-targets -- -D warnings
 ```
 
-Escenas: `title`, `refugio`, `diario`, `xolotl`, `jefe6`, `nivel1`…`nivel9`, `aldea`, `habitantes`, `hablar`, `prologo`, `penacho`, `resumen`, `sala`, `puertas`, `bendicion`, `pacto`, `codices`, `jefe3`, `jefe9`, `play`, `build`, `menu`, `equip`, `mictlan`, `ambush`, `temple`, `boss`. `QZ_FRAMES=<n>` cambia el frame de la captura.
-Con `QZ_AUTO=1` un piloto automático pelea solo (combos, lanzador, clavado, esquiva, frenesí) para pruebas de humo del combate;
-al tomar la captura imprime un resumen (bajas, combo máximo, emboscadas completadas).
+Las pruebas cubren:
+
+- la lógica pura: combate, IA, A*, generador de mazmorras, guion, escenas, misiones, finales, economía y audio;
+- los validadores de contenido: referencias, alcanzabilidad, banderas y glifos;
+- pilotos automáticos que juegan la historia completa hasta cada uno de los 3 finales, cada misión secundaria por cada
+  rama, y las 9 mazmorras sin modo dios para medir la duración.
+
+## Documentación
+
+- [`docs/README.md`](docs/README.md): instalación, variables de depuración y capturas.
+- [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md): cómo se comunican las partes.
+- [`docs/COMPONENTES.md`](docs/COMPONENTES.md): pantallas y HUD.
+- [`docs/BASE_DE_DATOS.md`](docs/BASE_DE_DATOS.md): guardado y datos.
+- [`docs/definiciones/rpg-cenital.md`](docs/definiciones/rpg-cenital.md): la definición del RPG.
+- [`docs/historia/`](docs/historia): resumen de cada acto y de las secundarias para revisión.
+- [`docs/PENDIENTES.md`](docs/PENDIENTES.md): lo que queda por revisar.
+- Tickets: `pending/`, `in-process/` y `done/`.

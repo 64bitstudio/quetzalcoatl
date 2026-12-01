@@ -235,6 +235,8 @@ pub struct World {
     pub scene_sounds: Vec<String>,
     /// Misiones (ticket 050).
     pub quests: BTreeMap<String, super::quests::QuestState>,
+    /// Registro de partida (ticket 058).
+    pub log: super::save::Registro,
     /// Récords locales de la mazmorra del día, por fecha `AAAA-MM-DD` (ticket 057).
     pub tonalli: BTreeMap<String, super::delve::DailyRecord>,
     /// Efectos de sonido pedidos en este cuadro (los toca `sound.rs` y vacía la lista, ticket 056).
@@ -402,6 +404,7 @@ impl World {
             scene_sounds: Vec::new(),
             quests: BTreeMap::new(),
             tonalli: BTreeMap::new(),
+            log: Default::default(),
             sfx: Vec::new(),
             shop: None,
             foes: Vec::new(),
@@ -610,6 +613,7 @@ impl World {
             escenas_vistas: self.seen_scenes.clone(),
             misiones: self.quests.clone(),
             mazmorra_del_dia: self.tonalli.clone(),
+            registro: self.log.clone(),
             avisos_vistos: self.seen.clone(),
             tiempo: self.play_time,
             muertes: self.deaths,
@@ -648,6 +652,7 @@ impl World {
         w.seen_scenes = p.escenas_vistas.clone();
         w.quests = p.misiones.clone();
         w.tonalli = p.mazmorra_del_dia.clone();
+        w.log = p.registro.clone();
         w.seen = p.avisos_vistos.clone();
         w.play_time = p.tiempo;
         w.deaths = p.muertes;
@@ -973,8 +978,30 @@ impl World {
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
         let before = self.sound_snapshot();
+        let was_dead = self.dead.is_some();
         self.step_world(dt, input);
         self.emit_sfx(before);
+        self.log_time(dt, was_dead);
+    }
+
+    /// Registro de partida (ticket 058): tiempo por acto y por lugar, y muertes por nivel.
+    fn log_time(&mut self, dt: f32, was_dead: bool) {
+        let dt = dt as f64;
+        let acto = (*self.flags.get("acto").unwrap_or(&1)).clamp(1, 3) as usize;
+        if self.flags.get("fin") != Some(&1) {
+            self.log.acto[acto] += dt;
+        }
+        if self.scene.is_some() || self.talk.is_some() {
+            self.log.historia += dt;
+        } else if self.zone.dungeon {
+            self.log.mazmorra += dt;
+        } else {
+            self.log.superficie += dt;
+        }
+        if self.dead.is_some() && !was_dead {
+            let level = super::rooms::parse_room_id(&self.zone.id).map(|(l, _)| l as usize).unwrap_or(0);
+            self.log.muertes[level.min(9)] += 1;
+        }
     }
 
     /// Lo que se compara para saber qué sonó en el cuadro.
@@ -2073,6 +2100,27 @@ mod tests {
         w.hero.facing = Facing::Arriba;
         w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
         assert!(w.sfx.contains(&Sfx::Altar));
+    }
+
+    #[test]
+    fn the_play_log_counts_time_by_act_and_place_and_deaths_by_level() {
+        let mut w = World::new();
+        for _ in 0..60 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert!((w.log.acto[1] - 1.0).abs() < 0.01 && (w.log.superficie - 1.0).abs() < 0.01);
+        w.flags.insert("acto".into(), 2);
+        w.flags.insert("semilla".into(), 3);
+        w.enter_dungeon(2);
+        for _ in 0..30 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert!((w.log.acto[2] - 0.5).abs() < 0.01 && w.log.mazmorra > 0.4);
+        w.hero.hp = 0;
+        w.party = super::super::party::Party::default();
+        w.update(1.0 / 60.0, Input::default());
+        assert_eq!(w.log.muertes[2], 1);
+        assert_eq!(World::from_partida(&w.to_partida()).log, w.log, "se guarda con la partida");
     }
 
     #[test]

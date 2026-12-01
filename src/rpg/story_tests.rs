@@ -606,3 +606,99 @@ fn the_daily_dungeon_never_touches_the_story_and_keeps_the_record() {
     // y se guarda
     assert_eq!(World::from_partida(&w.to_partida()).tonalli[&key], w.tonalli[&key]);
 }
+
+// ---------------------------------------------------------------- duración de la historia (ticket 058)
+
+/// Minutos de juego de un jugador perfecto en las mazmorras de la historia: el piloto, sin modo dios, limpia cada
+/// sala de los 9 niveles y vence a su guardián, subiendo de nivel solo con lo que gana. Devuelve (minutos por
+/// nivel, muertes por nivel, nivel del héroe al final).
+fn dungeon_minutes() -> (Vec<f32>, Vec<u32>, u32) {
+    let mut w = World::new();
+    w.flags.insert("semilla".into(), 21);
+    let (mut minutes, mut deaths) = (Vec::new(), Vec::new());
+    for level in 1..=9u8 {
+        w.enter_dungeon(level);
+        let d = w.delve.as_ref().unwrap().d.clone();
+        let order: Vec<usize> = (0..d.rooms.len()).filter(|&r| r != d.guardian).chain(std::iter::once(d.guardian)).collect();
+        let (mut frames, mut died) = (0u32, 0u32);
+        for room in order {
+            w.enter(&rooms::room_id(level, room), b'A');
+            w.traps.clear();
+            let mut f = 0u32;
+            while w.foes.iter().any(|x| x.alive() && x.kind != super::foe::FoeKind::Muneco) && f < 60 * 300 {
+                if w.dead.is_some() || w.hero.hp <= 0 {
+                    // muere: cuenta, y vuelve a la misma sala con la vida llena (el viaje de vuelta va en la penalización)
+                    died += 1;
+                    w.dead = None;
+                    w.hero.recompute();
+                    w.hero.hp = w.hero.max_hp;
+                    w.enter(&rooms::room_id(level, room), b'A');
+                    w.traps.clear();
+                    if died > 40 {
+                        break;
+                    }
+                }
+                if w.scene.is_some() || w.talk.is_some() || w.offer.is_some() {
+                    w.scene = None;
+                    w.talk = None;
+                    w.offer = None;
+                }
+                let i = w.auto_fight(f);
+                w.update(1.0 / 60.0, i);
+                f += 1;
+            }
+            frames += f;
+            // entre salas: la vida se recupera a medias (consumibles, altar), como haría un jugador
+            w.hero.hp = (w.hero.hp + w.hero.max_hp / 2).min(w.hero.max_hp);
+        }
+        minutes.push(frames as f32 / 3600.0);
+        deaths.push(died);
+    }
+    (minutes, deaths, w.hero.level.level)
+}
+
+/// Caracteres que se leen en la historia principal (diálogos de los actos, Tamoanchan y escenas).
+fn story_chars() -> usize {
+    let s = super::script::script();
+    let dialogs: usize = s.dialogos.iter().filter(|d| !d.id.starts_with('s') && !["po1", "po2", "ar1", "ar2"].contains(&d.id.as_str())).flat_map(|d| d.nodos.iter().flat_map(|n| n.lineas.iter())).map(|l| l.chars().count()).sum();
+    let scenes: usize = super::scene::escenas().iter().flat_map(|e| e.comandos.iter()).filter_map(|c| match c {
+        super::scene::Cmd::Decir(_, t) => Some(t.chars().count()),
+        _ => None,
+    }).sum();
+    dialogs + scenes
+}
+
+/// Supuestos del cálculo (para el registro y el playtest del PO).
+pub const PER_ROOM_WALK_S: f32 = 12.0;
+pub const DEATH_PENALTY_S: f32 = 90.0;
+pub const READ_CHARS_PER_S: f32 = 15.0;
+/// Visitas a regiones de superficie en la historia principal y minutos de cada una.
+pub const SURFACE_VISITS: f32 = 14.0;
+pub const SURFACE_MIN: f32 = 2.5;
+
+#[test]
+fn the_main_story_duration_is_measured_and_logged() {
+    let (minutes, deaths, hero_level) = dungeon_minutes();
+    let rooms: f32 = (1..=9u8).map(|l| super::delve::daily_dungeon(l as i64).rooms.len() as f32).sum::<f32>();
+    let fight: f32 = minutes.iter().sum();
+    let walk = rooms * PER_ROOM_WALK_S / 60.0;
+    let death = deaths.iter().sum::<u32>() as f32 * DEATH_PENALTY_S / 60.0;
+    let read = story_chars() as f32 / READ_CHARS_PER_S / 60.0;
+    let surface = SURFACE_VISITS * SURFACE_MIN;
+    let perfect = fight + walk + death + read + surface;
+    let report = format!(
+        "Duración de la historia principal (jugador perfecto, piloto sin modo dios):\n\
+         combate en mazmorras por nivel (min): {:?}\n\
+         muertes por nivel: {:?}; nivel del héroe al final: {hero_level}\n\
+         combate {fight:.0} min + caminar {walk:.0} + muertes {death:.0} + lectura {read:.0} ({} caracteres) + superficie {surface:.0}\n\
+         = {perfect:.0} min ({:.1} h) de un jugador perfecto",
+        minutes.iter().map(|m| (m * 10.0).round() / 10.0).collect::<Vec<_>>(),
+        deaths,
+        story_chars(),
+        perfect / 60.0
+    );
+    eprintln!("{report}");
+    // el piloto sí termina las 9 mazmorras sin modo dios
+    assert!(deaths.iter().all(|d| *d <= 40), "el piloto se atoró en algún nivel: {deaths:?}");
+    assert!(perfect > 30.0, "{report}");
+}
