@@ -72,6 +72,8 @@ pub enum Efecto {
     Cacao(i32),
     /// Recluta al compañero (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`).
     Recluta(String),
+    /// Corre la escena (`assets/historia/escenas.ron`, ticket 049).
+    Escena(String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -381,6 +383,7 @@ mod tests {
                 match e {
                     Efecto::Da(id, n) => assert!(*n > 0 && (super::super::inventory::equip_def(id).is_some() || super::super::inventory::consum_def(id).is_some()), "{}: objeto {id} no existe", d.id),
                     Efecto::Recluta(a) => assert!(super::super::party::AllyKind::from_id(a).is_some(), "{}: compañero {a} no existe", d.id),
+                    Efecto::Escena(e) => assert!(super::super::scene::find(e).is_some(), "{}: la escena {e} no existe", d.id),
                     _ => {}
                 }
             }

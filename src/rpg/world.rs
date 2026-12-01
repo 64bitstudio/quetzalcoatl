@@ -228,6 +228,11 @@ pub struct World {
     /// Conversación abierta: (habitante, diálogo, línea).
     /// Conversación abierta (motor de guion, ticket 048).
     pub talk: Option<Conv>,
+    /// Escena en curso, escenas vistas, la que espera a que termine la actual y los sonidos que pidió (049).
+    pub scene: Option<super::scene::Run>,
+    pub seen_scenes: BTreeSet<String>,
+    pub queued_scene: Option<usize>,
+    pub scene_sounds: Vec<String>,
     /// Enemigos y muñecos de la zona.
     pub foes: Vec<Foe>,
     pub ftexts: Vec<fight::FText>,
@@ -372,6 +377,10 @@ impl World {
             notice: None,
             seen_dialogs: BTreeSet::new(),
             talk: None,
+            scene: None,
+            seen_scenes: BTreeSet::new(),
+            queued_scene: None,
+            scene_sounds: Vec::new(),
             foes: Vec::new(),
             ftexts: Vec::new(),
             hitstop: 0.0,
@@ -455,6 +464,9 @@ impl World {
         self.spawn_foes();
         self.party.gather(self.hero_center(), &self.zone);
         self.snap_camera();
+        self.scene = None;
+        let z = self.zone.id.clone();
+        self.try_trigger(&super::scene::Disparador::EntrarZona(z));
     }
 
     /// Crea los enemigos que marca el mapa de la zona (en la sala del guardián, élites) y sus objetos.
@@ -571,6 +583,7 @@ impl World {
             puesto: h.inv.worn.clone(),
             banderas: self.flags.clone(),
             dialogos_vistos: self.seen_dialogs.clone(),
+            escenas_vistas: self.seen_scenes.clone(),
             avisos_vistos: self.seen.clone(),
             tiempo: self.play_time,
             muertes: self.deaths,
@@ -605,6 +618,7 @@ impl World {
         h.tonalli = if p.tonalli > 0.0 { p.tonalli.min(h.tonalli_max()) } else { h.tonalli_max() };
         w.flags = p.banderas.clone();
         w.seen_dialogs = p.dialogos_vistos.clone();
+        w.seen_scenes = p.escenas_vistas.clone();
         w.seen = p.avisos_vistos.clone();
         w.play_time = p.tiempo;
         w.deaths = p.muertes;
@@ -635,6 +649,74 @@ impl World {
             w.snap_camera();
         }
         w
+    }
+
+    /// Centro de la cámara que sigue al héroe (a donde regresa `CamaraHeroe`).
+    fn hero_cam_center(&self) -> Vec2 {
+        let view = vec2(VW, VH);
+        motion::follow(self.cam, self.hero_center(), vec2(48.0, 32.0), view, self.zone.size_px()) + view / 2.0
+    }
+
+    /// Empieza la escena `idx` (ticket 049).
+    pub fn start_scene(&mut self, idx: usize) {
+        let c = self.cam + vec2(VW, VH) / 2.0;
+        self.scene = Some(super::scene::Run::new(idx, self.hero_center(), self.hero.facing, c));
+        self.talk = None;
+        self.hero.moving = false;
+        self.hero.action = fight::Action::Libre;
+    }
+
+    /// Corre la primera escena con ese disparador cuyas condiciones se cumplan (si no se vio, o si se repite).
+    pub fn try_trigger(&mut self, t: &super::scene::Disparador) -> bool {
+        let found = super::scene::escenas().iter().position(|e| &e.disparador == t && (e.repite || !self.seen_scenes.contains(&e.id)) && self.with_facts(|f| e.si.iter().all(|c| c.ok(f))));
+        match found {
+            Some(i) => {
+                self.start_scene(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Un cuadro de escena. Devuelve si hay una corriendo (entonces el resto del mundo espera).
+    fn update_scene(&mut self, dt: f32, input: &Input) -> bool {
+        let Some(mut run) = self.scene.take() else { return false };
+        let hero_cam = self.hero_cam_center();
+        let seen = self.seen_scenes.contains(&run.escena().id);
+        if input.special && seen {
+            run.skip(hero_cam);
+        } else {
+            run.step(dt, super::scene::Ctl { advance: input.talk || input.attack, fast: input.attack_down }, hero_cam);
+        }
+        let effects = std::mem::take(&mut run.effects);
+        self.apply_effects(&effects);
+        self.scene_sounds.append(&mut run.sounds);
+        // el héroe va donde su actor
+        if let Some(h) = run.actors.get(super::scene::HERO) {
+            self.hero.pos = h.pos - FEET / 2.0;
+            self.hero.facing = h.facing;
+            self.hero.moving = h.moving;
+            if h.moving {
+                self.hero.walk_t += dt;
+            }
+        }
+        let view = vec2(VW, VH);
+        self.cam = match run.cam {
+            Some(c) => motion::follow(self.cam, c, Vec2::ZERO, view, self.zone.size_px()),
+            None => motion::follow(self.cam, self.hero_center(), vec2(48.0, 32.0), view, self.zone.size_px()),
+        };
+        if run.done {
+            self.seen_scenes.insert(run.escena().id.clone());
+            self.hero.moving = false;
+        } else {
+            self.scene = Some(run);
+        }
+        true
+    }
+
+    /// ¿La escena en curso trae a este actor? (entonces su versión del mapa no se dibuja)
+    fn in_scene(&self, actor: &str) -> bool {
+        self.scene.as_ref().is_some_and(|r| r.actors.contains_key(actor))
     }
 
     /// Lo que el guion consulta del juego (banderas, diálogos vistos, progreso y grupo).
@@ -668,6 +750,7 @@ impl World {
                     }
                 }
                 Efecto::Cacao(n) => self.hero.cacao = (self.hero.cacao as i64 + *n as i64).max(0) as u32,
+                Efecto::Escena(id) => self.queued_scene = super::scene::find(id),
                 Efecto::Recluta(id) => {
                     if let Some(k) = super::party::AllyKind::from_id(id) {
                         let p = self.hero.pos;
@@ -793,6 +876,15 @@ impl World {
             }
         }
         // conversación abierta: el héroe no se mueve y la tecla de hablar avanza las líneas
+        // escenas: mientras corre una, el jugador solo avanza, acelera o salta
+        if self.scene.is_none() {
+            if let Some(i) = self.queued_scene.take() {
+                self.start_scene(i);
+            }
+        }
+        if self.update_scene(dt, &input) {
+            return;
+        }
         if let Some(mut conv) = self.talk {
             // arriba/abajo eligen opción; hablar o atacar avanza o elige
             if input.nav_up || input.nav_down {
@@ -827,6 +919,10 @@ impl World {
         }
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() {
             if let Some(npc) = self.npc_in_reach() {
+                // una escena al hablar con alguien va antes que su diálogo
+                if self.try_trigger(&super::scene::Disparador::Hablar(actor_id(npc).to_string())) {
+                    return;
+                }
                 if let Some((d, _)) = self.with_facts(|f| script::pick(actor_id(npc), f)) {
                     self.talk = Some(Conv::new(d));
                     self.hero.moving = false;
@@ -1141,6 +1237,7 @@ impl World {
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
             Ally(usize),
+            Actor(&'static str),
             Altar(f32, f32, bool),
             Foe(usize),
             Pilar(f32, f32),
@@ -1158,7 +1255,7 @@ impl World {
                     Cell::Vasija => ents.push((py + TS, Ent::Vasija(px, py))),
                     Cell::Altar => ents.push((py + TS, Ent::Altar(px, py, self.respawn.0 == self.zone.id && self.respawn.1 == Some((tx as usize, ty as usize))))),
                     Cell::Arbol => ents.push((py + TS, Ent::Arbol(px, py, hash(tx as i64, ty as i64) % 3))),
-                    Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
+                    Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) && !self.in_scene(actor_id(k)) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
                     _ => {}
                 }
             }
@@ -1169,6 +1266,15 @@ impl World {
         }
         for &i in &self.party.active {
             ents.push((self.party.members[i].pos.y + super::party::SIZE.y, Ent::Ally(i)));
+        }
+        // actores de la escena en curso (el héroe ya está)
+        if let Some(run) = &self.scene {
+            for (id, p) in &run.actors {
+                if id != super::scene::HERO {
+                    let id: &'static str = super::scene::escenas()[run.scene].actores.iter().find(|a| &a.0 == id).map(|a| a.0.as_str()).unwrap_or("");
+                    ents.push((p.pos.y + 3.0, Ent::Actor(id)));
+                }
+            }
         }
         let ys: Vec<f32> = ents.iter().map(|e| e.0).collect();
         for i in motion::draw_order(&ys) {
@@ -1199,7 +1305,7 @@ impl World {
                     let flip = k == b'x' && self.hero_center().x < px + 8.0;
                     f.draw(px + 8.0, py + 14.0 + fl, flip, 0.5, n.tint, false);
                     // aviso de diálogo nuevo
-                    if self.talk.is_none() && self.with_facts(|f| script::has_new(actor_id(k), f)) {
+                    if self.talk.is_none() && self.scene.is_none() && self.with_facts(|f| script::has_new(actor_id(k), f)) {
                         let bob = ((self.time * 4.0).sin() * 1.0).round();
                         font::draw_centered("!", px + 8.0, py - 26.0 + bob + fl, 1.0, hex(0xffd23f));
                     }
@@ -1207,6 +1313,7 @@ impl World {
                 Ent::Heroe => self.draw_hero(art),
                 Ent::Foe(i) => self.draw_foe(&self.foes[i], art),
                 Ent::Ally(i) => self.draw_ally(&self.party.members[i], art),
+                Ent::Actor(id) => self.draw_scene_actor(id, art),
             }
         }
         self.draw_gift_fx();
@@ -1215,6 +1322,23 @@ impl World {
 
     /// HUD (cámara de pantalla activa): nombre de la zona, vida, avisos y fundido.
     pub fn draw_hud(&self, art: &Art) {
+        if let Some(run) = &self.scene {
+            // escena: franjas de cine, lo que se dice, el fundido y "X: saltar" si ya se vio
+            draw_rectangle(0.0, 0.0, VW, 14.0, BLACK);
+            draw_rectangle(0.0, VH - 8.0, VW, 8.0, BLACK);
+            if let Some((who, text, typed)) = run.speech() {
+                let shown: String = text.chars().take(typed).collect();
+                self.draw_speech(art, who, &shown, &[], 0, typed >= text.chars().count());
+            }
+            if run.fade > 0.0 {
+                draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, run.fade));
+            }
+            if self.seen_scenes.contains(&run.escena().id) {
+                font::draw("X: saltar", VW - 50.0, 3.0, 1.0, hex(0xc8b8a0));
+            }
+            font::draw("Z sostenida: acelerar", 6.0, 3.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.6));
+            return;
+        }
         draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
         font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
         self.draw_fight_hud();
@@ -1226,38 +1350,8 @@ impl World {
             font::draw_centered(t, VW / 2.0, VH - 29.0, 1.0, Color::new(0.95, 0.9, 0.79, a));
         }
         if let Some(conv) = self.talk {
-            let actor = script::actor(conv.speaker());
-            let (name, color) = actor.map(|a| (a.nombre.as_str(), a.color)).unwrap_or(("", 0xf2e6c9));
             let opts: Vec<&str> = if self.with_facts(|f| conv.choosing(f)) { self.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.as_str()).collect() } else { Vec::new() };
-            let lines = font::wrap(conv.text(), 60);
-            // la caja crece hacia arriba si hay opciones
-            let h = 52.0f32.max(22.0 + lines.len() as f32 * 9.0 + opts.len() as f32 * 10.0 + 6.0);
-            let (x, y, w) = (12.0, VH - 10.0 - h, VW - 24.0);
-            draw_rectangle(x, y, w, h, Color::new(0.03, 0.02, 0.05, 0.94));
-            crate::codice::ornate_frame(x, y, w, h, hex(color));
-            // retrato a la izquierda (64×64 del lienzo = 32 unidades, a resolución completa)
-            let tx = match art.portraits.iter().find(|p| p.0 == name) {
-                Some((_, p)) => {
-                    p.draw(x + 8.0, y + 10.0, false, 0.5, WHITE, false);
-                    x + 46.0
-                }
-                None => x + 10.0,
-            };
-            font::draw_s(name, tx, y + 7.0, 1.0, hex(color));
-            for (i, l) in lines.iter().enumerate() {
-                font::draw(l, tx, y + 19.0 + i as f32 * 9.0, 1.0, WHITE);
-            }
-            let oy = y + 22.0 + lines.len() as f32 * 9.0;
-            for (i, o) in opts.iter().enumerate() {
-                let on = i == conv.cursor;
-                if on {
-                    draw_rectangle(tx - 3.0, oy + i as f32 * 10.0 - 1.0, w - (tx - x) - 8.0, 10.0, Color::new(0.28, 0.16, 0.3, 0.95));
-                }
-                font::draw(&format!("{} {o}", if on { ">" } else { " " }), tx, oy + i as f32 * 10.0, 1.0, if on { hex(0xf2c14e) } else { hex(0xc8b8a0) });
-            }
-            if opts.is_empty() && ((self.time * 2.0) as i32) % 2 == 0 {
-                font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
-            }
+            self.draw_speech(art, conv.speaker(), conv.text(), &opts, conv.cursor, true);
         } else if self.dead.is_some() {
         } else if self.npc_in_reach().is_some() && !self.fade.busy() && !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco) {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
@@ -1327,6 +1421,78 @@ impl World {
         draw_ellipse(base.x, base.y - 1.0, 6.0 * scale, 2.5 * scale, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
         let tint = if h.frenzy_t > 0.0 { Color::new(1.0, 0.82, 0.78, 1.0) } else { WHITE };
         spr.draw(base.x, base.y - 0.5, flip, 0.5 * scale, tint, matches!(h.action, fight::Action::Herido { t } if t < 0.08));
+    }
+
+    /// Un actor de escena: compañeros con su arte de grupo, habitantes con el suyo y Mictlantecuhtli con el de jefe.
+    fn draw_scene_actor(&self, id: &str, art: &Art) {
+        let Some(p) = self.scene.as_ref().and_then(|r| r.actors.get(id)) else { return };
+        let base = p.pos + vec2(0.0, 3.0);
+        let flip = p.facing == Facing::Izquierda;
+        draw_ellipse(base.x, base.y - 1.0, 6.0, 2.4, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+        if let Some(k) = super::party::AllyKind::from_id(id) {
+            if let Some(s) = art.allies.iter().find(|x| x.0 == k).map(|x| &x.1) {
+                let d = match p.facing {
+                    _ if s.side_only => &s.lado,
+                    Facing::Abajo => &s.frente,
+                    Facing::Arriba => &s.espaldas,
+                    _ => &s.lado,
+                };
+                let spr = if p.moving { &d.walk[(self.time * 8.0) as usize % d.walk.len()] } else { &d.idle[(self.time * 2.0) as usize % d.idle.len()] };
+                spr.draw(base.x, base.y - 0.5, flip, 0.5, WHITE, false);
+            }
+            return;
+        }
+        if id == "mictlantecuhtli" {
+            if let Some(s) = art.foes.iter().find(|x| x.0 == FoeKind::Mictlantecuhtli).map(|x| &x.1) {
+                let d = match p.facing {
+                    Facing::Abajo => &s.frente,
+                    Facing::Arriba => &s.espaldas,
+                    _ => &s.lado,
+                };
+                d.walk[(self.time * 4.0) as usize % d.walk.len()].draw(base.x, base.y - 0.5, flip, 0.5, WHITE, false);
+            }
+            return;
+        }
+        if let Some(k) = script::actor(id).and_then(|a| a.letra) {
+            if let Some(n) = art.npcs.iter().find(|n| n.0 == k as u8).map(|n| &n.1) {
+                n.frames[(self.time * 1.5) as usize % n.frames.len()].draw(base.x, base.y - 0.5, flip, 0.5, n.tint, false);
+            }
+        }
+    }
+
+    /// Caja de diálogo con retrato: quién habla, texto y opciones (si hay).
+    fn draw_speech(&self, art: &Art, speaker: &str, text: &str, opts: &[&str], cursor: usize, waiting: bool) {
+        let actor = script::actor(speaker);
+        let (name, color) = actor.map(|a| (a.nombre.as_str(), a.color)).unwrap_or(("", 0xf2e6c9));
+        let lines = font::wrap(text, 60);
+        // la caja crece hacia arriba si hay opciones
+        let h = 52.0f32.max(22.0 + lines.len() as f32 * 9.0 + opts.len() as f32 * 10.0 + 6.0);
+        let (x, y, w) = (12.0, VH - 10.0 - h, VW - 24.0);
+        draw_rectangle(x, y, w, h, Color::new(0.03, 0.02, 0.05, 0.94));
+        crate::codice::ornate_frame(x, y, w, h, hex(color));
+        // retrato a la izquierda (64×64 del lienzo = 32 unidades, a resolución completa)
+        let tx = match art.portraits.iter().find(|p| p.0 == name) {
+            Some((_, p)) => {
+                p.draw(x + 8.0, y + 10.0, false, 0.5, WHITE, false);
+                x + 46.0
+            }
+            None => x + 10.0,
+        };
+        font::draw_s(name, tx, y + 7.0, 1.0, hex(color));
+        for (i, l) in lines.iter().enumerate() {
+            font::draw(l, tx, y + 19.0 + i as f32 * 9.0, 1.0, WHITE);
+        }
+        let oy = y + 22.0 + lines.len() as f32 * 9.0;
+        for (i, o) in opts.iter().enumerate() {
+            let on = i == cursor;
+            if on {
+                draw_rectangle(tx - 3.0, oy + i as f32 * 10.0 - 1.0, w - (tx - x) - 8.0, 10.0, Color::new(0.28, 0.16, 0.3, 0.95));
+            }
+            font::draw(&format!("{} {o}", if on { ">" } else { " " }), tx, oy + i as f32 * 10.0, 1.0, if on { hex(0xf2c14e) } else { hex(0xc8b8a0) });
+        }
+        if waiting && opts.is_empty() && ((self.time * 2.0) as i32) % 2 == 0 {
+            font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
+        }
     }
 
     fn draw_ally(&self, a: &super::party::Ally, art: &Art) {
@@ -1591,6 +1757,53 @@ mod tests {
         assert!(w.hero.inv.count("tamal") >= 1);
         assert!(w.party.members.iter().any(|m| m.kind == super::super::party::AllyKind::Aguila));
         assert_eq!(w.flags.get("x"), Some(&3));
+    }
+
+    #[test]
+    fn the_opening_scene_runs_once_moves_the_actors_and_leaves_its_flag() {
+        use super::super::scene::Disparador;
+        let mut w = World::new();
+        let hero0 = w.hero.pos;
+        assert!(w.try_trigger(&Disparador::Inicio));
+        // mientras corre, moverse no mueve al héroe y Cihuacóatl de la escena sustituye a la del mapa
+        w.update(1.0 / 60.0, Input { left: true, ..Default::default() });
+        assert_eq!(w.hero.pos, hero0);
+        assert!(!w.npcs().iter().any(|n| n.0 == b'c') || w.in_scene("cihuacoatl"));
+        // verla completa avanzando cada cuadro
+        let mut frames = 0;
+        while w.scene.is_some() && frames < 60 * 120 {
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+            frames += 1;
+        }
+        assert!(w.scene.is_none(), "terminó");
+        assert_eq!(w.flags.get("intro_vista"), Some(&1));
+        assert!(w.seen_scenes.contains("inicio"));
+        assert!(!w.try_trigger(&Disparador::Inicio), "no se repite");
+        // y se guarda
+        assert!(World::from_partida(&w.to_partida()).seen_scenes.contains("inicio"));
+    }
+
+    #[test]
+    fn a_seen_scene_can_be_skipped_with_the_same_result() {
+        let watch = {
+            let mut w = World::new();
+            w.start_scene(super::super::scene::find("inicio").unwrap());
+            while w.scene.is_some() {
+                w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+            }
+            (w.hero.pos, w.hero.facing, w.flags.clone())
+        };
+        let mut w = World::new();
+        w.seen_scenes.insert("inicio".into());
+        w.start_scene(super::super::scene::find("inicio").unwrap());
+        w.update(1.0 / 60.0, Input { special: true, ..Default::default() });
+        assert!(w.scene.is_none(), "X la salta de golpe");
+        assert_eq!((w.hero.pos, w.hero.facing, w.flags.clone()), watch);
+        // una escena no vista no se salta
+        let mut w = World::new();
+        w.start_scene(super::super::scene::find("inicio").unwrap());
+        w.update(1.0 / 60.0, Input { special: true, ..Default::default() });
+        assert!(w.scene.is_some());
     }
 
     #[test]

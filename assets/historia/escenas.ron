@@ -1,0 +1,27 @@
+// Escenas (ticket 049). Narrativa en borrador, pendiente de revisión del PO.
+// Coordenadas en tiles del mapa de la zona. `quetzalcoatl` es el héroe.
+(
+    escenas: [
+        (
+            id: "inicio",
+            disparador: Inicio,
+            actores: [("cihuacoatl", (9, 9))],
+            comandos: [
+                Fundido(1.0, 0.0),
+                Camara((20, 4), 0.0),
+                Fundido(0.0, 1.5),
+                Esperar(0.6),
+                Decir("cihuacoatl", "Despierta, Quetzalcóatl. El cuarto sol se apagó y su gente se volvió polvo."),
+                Camara((20, 17), 2.0),
+                Mover("cihuacoatl", (19, 19), 2.5),
+                Mirar("cihuacoatl", Derecha),
+                Mirar("quetzalcoatl", Izquierda),
+                Decir("cihuacoatl", "Tamoanchan te espera, hermano. Sin gente, ni el Sol camina."),
+                Decir("quetzalcoatl", "Bajaré al Mictlán por los huesos. Xólotl conoce el camino."),
+                Decir("cihuacoatl", "Habla conmigo antes de bajar. Y que tu sangre no se seque en el camino."),
+                Efectos([Pon("intro_vista", 1)]),
+                CamaraHeroe(1.0),
+            ],
+        ),
+    ],
+)

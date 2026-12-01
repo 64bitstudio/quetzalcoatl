@@ -57,6 +57,8 @@ pub struct Partida {
     /// Banderas de la historia (ticket 048).
     pub banderas: BTreeMap<String, i32>,
     pub dialogos_vistos: BTreeSet<String>,
+    /// Escenas ya vistas (ticket 049): no se repiten y, si se repiten, se pueden saltar.
+    pub escenas_vistas: BTreeSet<String>,
     pub avisos_vistos: Vec<(String, u8)>,
     /// Segundos jugados.
     pub tiempo: f64,
@@ -84,6 +86,7 @@ impl Default for Partida {
             puesto: Default::default(),
             banderas: BTreeMap::new(),
             dialogos_vistos: BTreeSet::new(),
+            escenas_vistas: BTreeSet::new(),
             avisos_vistos: Vec::new(),
             tiempo: 0.0,
             muertes: 0,

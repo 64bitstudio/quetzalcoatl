@@ -467,6 +467,25 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - todo texto tiene sus glifos.
   - **Plataformas:** el juego de plataformas sigue usando `src/dialogue.rs` hasta que se retire.
 
+- **Motor de escenas (ticket 049, `rpg/scene.rs`):** las escenas viven en `assets/historia/escenas.ron`.
+  - **Formato:** disparador, condiciones, si se repite, actores con su tile inicial y comandos.
+  - **Disparadores:** `Inicio` (aventura nueva), `EntrarZona`, `Hablar` (va antes que el diálogo del actor), `Superar(nivel)` (la primera vez) o solo el efecto `Escena` del guion.
+  - **Intérprete puro (`Run`):**
+    - `Mirar`, `Sonido` y `Efectos` son instantáneos;
+    - `Mover`, `Esperar`, `Camara`, `CamaraHeroe` y `Fundido` interpolan durante sus segundos;
+    - `Decir` escribe el texto a 40 caracteres por segundo y espera a E;
+    - Z sostenida acelera ×3;
+    - X salta una escena ya vista (`skip` aplica el estado final de cada comando, el mismo que verla).
+  - **En el mundo:**
+    - el héroe sigue a su actor (`quetzalcoatl`);
+    - los actores de la escena sustituyen a los del mapa mientras corre;
+    - la cámara va a donde diga la escena;
+    - el HUD cambia a franjas de cine, caja de diálogo con retrato y fundido;
+    - los efectos se aplican al momento;
+    - los sonidos se juntan en `World::scene_sounds` (los tocará el 056);
+    - las escenas vistas se guardan (`Partida::escenas_vistas`).
+  - **Depuración:** `QZ_ESCENA=id`, `QZ_ESCENA_VISTA=1` y `QZ_AVANZA=n`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

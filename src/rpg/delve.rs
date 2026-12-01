@@ -215,7 +215,12 @@ impl World {
             }
             if self.zone.guardian {
                 let m = self.dungeons.entry(level).or_default();
+                let first = !m.superada;
                 m.superada = true;
+                // escena de la primera vez que se supera el nivel (ticket 049)
+                if first {
+                    self.try_trigger(&super::scene::Disparador::Superar(level));
+                }
                 self.want_save = true;
                 let text = if level == 9 {
                     "¡Mictlantecuhtli cae! Los huesos preciosos son tuyos.".to_string()

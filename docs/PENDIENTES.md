@@ -17,6 +17,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
   - Nadie escribe aún la bandera `habitantes` en el RPG, así que los primeros humanos y los diálogos `c03`, `x05`, `m01` y `m02` esperan a los actos (051–053).
   - `Victorias` solo llega a 1 (vencer a Mictlantecuhtli), así que `e04` ("dos veces") no sale.
 
+- **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
+
 - **Trampa de "lava que crece" (035):** no se hizo; la fumarola cubre el peligro de fuego. Decidir si se quiere aparte.
 
 ## Decisiones abiertas de la definición
