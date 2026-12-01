@@ -1,4 +1,5 @@
-//! Guardianes del Mictlán (ticket 043) y marco común con los jefes mayores (ticket 044). Lógica pura.
+//! Guardianes del Mictlán (ticket 043) y jefes mayores (ticket 044: Tezcatlipoca, Itzpapálotl y Mictlantecuhtli,
+//! con una tercera fase al bajar a la cuarta parte de su vida). Lógica pura.
 //!
 //! Cada guardián repite un **patrón de ataques** (cada uno se telegrafía en el suelo antes de golpear). Al bajar a
 //! la mitad de su vida entra en **fase 2**: patrón más agresivo, preparaciones más cortas y, en algunos, una
@@ -41,15 +42,21 @@ pub fn name(k: FoeKind) -> (&'static str, &'static str) {
         FoeKind::GuardianBandera => ("Pantecatl, el abanderado", "Guardián de Pancuetlacalaya"),
         FoeKind::GuardianJaguar => ("Océlotl, devorador de corazones", "Guardián de Teyollocualoyan"),
         FoeKind::GuardianAhuizotl => ("Ahuízotl mayor", "Guardián de Apanohualoyan"),
+        FoeKind::Tezcatlipoca => ("Tezcatlipoca", "Espejo humeante, señor de la noche"),
+        FoeKind::Itzpapalotl => ("Itzpapálotl", "Mariposa de obsidiana"),
+        FoeKind::Mictlantecuhtli => ("Mictlantecuhtli", "Señor del Mictlán"),
         _ => ("", ""),
     }
 }
 
-/// Guardián de cada nivel (los de 3, 6 y 9 son los jefes mayores del ticket 044).
+/// Guardián de cada nivel (en 3, 6 y 9, los jefes mayores).
 pub fn of_level(level: u8) -> Option<FoeKind> {
     match level {
         1 => Some(FoeKind::GuardianPerro),
         2 => Some(FoeKind::GuardianCerro),
+        3 => Some(FoeKind::Tezcatlipoca),
+        6 => Some(FoeKind::Itzpapalotl),
+        9 => Some(FoeKind::Mictlantecuhtli),
         4 => Some(FoeKind::GuardianViento),
         5 => Some(FoeKind::GuardianBandera),
         7 => Some(FoeKind::GuardianJaguar),
@@ -58,8 +65,32 @@ pub fn of_level(level: u8) -> Option<FoeKind> {
     }
 }
 
-/// Patrón de ataques de un guardián en su fase.
-pub fn pattern(k: FoeKind, phase2: bool) -> &'static [Attack] {
+/// ¿Es uno de los tres jefes mayores? (tienen tercera fase)
+pub fn is_major(k: FoeKind) -> bool {
+    matches!(k, FoeKind::Tezcatlipoca | FoeKind::Itzpapalotl | FoeKind::Mictlantecuhtli)
+}
+
+/// Patrón de ataques de un guardián o jefe en su fase (0, 1 o 2).
+pub fn pattern(k: FoeKind, phase: u8) -> &'static [Attack] {
+    use Attack::*;
+    match (k, phase) {
+        // Tezcatlipoca: navajas de obsidiana, desaparece en su espejo humeante y reaparece junto a ti, humo
+        (FoeKind::Tezcatlipoca, 0) => &[Rafaga, Emergen(1), Anillo(48.0)],
+        (FoeKind::Tezcatlipoca, 1) => &[Invoca(FoeKind::Jaguar, 1), Cruz(false), Emergen(2), Rafaga],
+        (FoeKind::Tezcatlipoca, _) => &[Cruz(true), Emergen(3), Rafaga, Anillo(56.0)],
+        // Itzpapálotl: lluvia de plumas de obsidiana, picada, y sus tzitzimime
+        (FoeKind::Itzpapalotl, 0) => &[Rocas(3), Embestida(120.0)],
+        (FoeKind::Itzpapalotl, 1) => &[Invoca(FoeKind::Tzitzimitl, 2), Rocas(4), Embestida(130.0), Cruz(true)],
+        (FoeKind::Itzpapalotl, _) => &[Rocas(4), Cruz(true), Embestida(140.0), Rocas(4)],
+        // Mictlantecuhtli: zarpazos de hueso, ondas de muerte, huesos que caen y su ejército
+        (FoeKind::Mictlantecuhtli, 0) => &[Zarpazo, Anillo(60.0), Rocas(3)],
+        (FoeKind::Mictlantecuhtli, 1) => &[Invoca(FoeKind::Esqueleto, 3), Anillo(64.0), Rocas(4), Rafaga],
+        (FoeKind::Mictlantecuhtli, _) => &[Invoca(FoeKind::Tzitzimitl, 1), Cruz(true), Anillo(72.0), Rocas(4), Rafaga],
+        (k, p) => guardian_pattern(k, p >= 1),
+    }
+}
+
+fn guardian_pattern(k: FoeKind, phase2: bool) -> &'static [Attack] {
     use Attack::*;
     match (k, phase2) {
         (FoeKind::GuardianPerro, false) => &[Salto, Embestida(90.0), Zarpazo],
@@ -78,12 +109,12 @@ pub fn pattern(k: FoeKind, phase2: bool) -> &'static [Attack] {
     }
 }
 
-/// Las preparaciones se acortan en la fase 2.
-pub fn windup_mult(phase2: bool) -> f32 {
-    if phase2 {
-        0.72
-    } else {
-        1.0
+/// Las preparaciones se acortan en cada fase.
+pub fn windup_mult(phase: u8) -> f32 {
+    match phase {
+        0 => 1.0,
+        1 => 0.72,
+        _ => 0.6,
     }
 }
 
@@ -113,7 +144,9 @@ pub struct Boss {
     /// Índice del siguiente ataque del patrón.
     pub idx: usize,
     pub phase2: bool,
-    /// Ya invocó (una vez por pelea).
+    /// Tercera fase (solo los jefes mayores, a la cuarta parte de la vida).
+    pub phase3: bool,
+    /// Ya invocó (una vez por fase).
     pub summoned: bool,
     /// Versión de repaso (la mazmorra ya estaba superada).
     pub review: bool,
@@ -122,9 +155,19 @@ pub struct Boss {
 }
 
 impl Boss {
-    /// Siguiente ataque del patrón (se salta la invocación si ya se hizo).
+    pub fn phase(&self) -> u8 {
+        if self.phase3 {
+            2
+        } else if self.phase2 {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Siguiente ataque del patrón (se salta la invocación si ya se hizo en esta fase).
     pub fn next(&mut self, k: FoeKind) -> Attack {
-        let p = pattern(k, self.phase2);
+        let p = pattern(k, self.phase());
         for _ in 0..p.len() {
             let a = p[self.idx % p.len()];
             self.idx += 1;
@@ -140,11 +183,19 @@ impl Boss {
         Attack::Zarpazo
     }
 
-    /// Entra en fase 2 al bajar a la mitad de la vida (una vez). Devuelve si acaba de entrar.
-    pub fn check_phase(&mut self, hp: i32, max: i32) -> bool {
+    /// Entra en fase 2 a la mitad de la vida y, los jefes mayores, en fase 3 a la cuarta parte. Devuelve si
+    /// acaba de cambiar de fase.
+    pub fn check_phase(&mut self, k: FoeKind, hp: i32, max: i32) -> bool {
         if !self.phase2 && hp * 2 <= max {
             self.phase2 = true;
             self.idx = 0;
+            self.summoned = false;
+            return true;
+        }
+        if is_major(k) && self.phase2 && !self.phase3 && hp * 4 <= max {
+            self.phase3 = true;
+            self.idx = 0;
+            self.summoned = false;
             return true;
         }
         false
@@ -165,26 +216,23 @@ mod tests {
     #[test]
     fn every_level_but_the_major_bosses_has_its_guardian_with_a_name() {
         for l in 1..=9u8 {
-            match of_level(l) {
-                Some(k) => {
-                    let (n, t) = name(k);
-                    assert!(!n.is_empty() && !t.is_empty());
-                    assert!(n.chars().chain(t.chars()).all(crate::font::has_glyph));
-                }
-                None => assert!([3, 6, 9].contains(&l), "nivel {l} sin guardián"),
-            }
+            let k = of_level(l).unwrap_or_else(|| panic!("nivel {l} sin guardián"));
+            let (n, t) = name(k);
+            assert!(!n.is_empty() && !t.is_empty());
+            assert!(n.chars().chain(t.chars()).all(crate::font::has_glyph));
+            assert_eq!(is_major(k), [3, 6, 9].contains(&l));
         }
     }
 
     #[test]
     fn phase_two_is_more_aggressive_and_summons_only_once() {
         for k in GUARDIANS {
-            assert!(pattern(k, true).len() >= pattern(k, false).len(), "{k:?}");
-            assert!(windup_mult(true) < windup_mult(false));
+            assert!(pattern(k, 1).len() >= pattern(k, 0).len(), "{k:?}");
+            assert!(windup_mult(1) < windup_mult(0));
             let mut b = Boss::default();
-            assert!(!b.check_phase(60, 100));
-            assert!(b.check_phase(50, 100), "a la mitad entra en fase 2");
-            assert!(!b.check_phase(10, 100), "solo una vez");
+            assert!(!b.check_phase(k, 60, 100));
+            assert!(b.check_phase(k, 50, 100), "a la mitad entra en fase 2");
+            assert!(!b.check_phase(k, 10, 100), "los guardianes no tienen fase 3");
             let summons = (0..40).map(|_| b.next(k)).filter(|a| matches!(a, Attack::Invoca(..))).count();
             assert!(summons <= 1, "{k:?} invocó {summons} veces");
         }
@@ -194,9 +242,9 @@ mod tests {
     fn every_attack_marks_a_zone_that_reaches_the_hero_or_starts_at_the_guardian() {
         let from = vec2(100.0, 100.0);
         let hero = vec2(160.0, 120.0);
-        for k in GUARDIANS {
-            for phase2 in [false, true] {
-                for a in pattern(k, phase2) {
+        for k in GUARDIANS.iter().chain(MAJORS.iter()).copied() {
+            for phase in 0..3u8 {
+                for a in pattern(k, phase) {
                     let z = telegraph(*a, from, hero, 7);
                     match a {
                         Attack::Invoca(..) => {}
@@ -205,6 +253,28 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    const MAJORS: [FoeKind; 3] = [FoeKind::Tezcatlipoca, FoeKind::Itzpapalotl, FoeKind::Mictlantecuhtli];
+
+    #[test]
+    fn major_bosses_have_three_phases_each_harsher_and_summon_once_per_phase() {
+        for k in MAJORS {
+            let mut b = Boss::default();
+            assert_eq!(b.phase(), 0);
+            assert!(b.check_phase(k, 50, 100));
+            assert_eq!(b.phase(), 1);
+            assert!(!b.check_phase(k, 30, 100));
+            assert!(b.check_phase(k, 25, 100), "a la cuarta parte, fase 3");
+            assert_eq!(b.phase(), 2);
+            assert!(windup_mult(2) < windup_mult(1));
+            // las tres fases se distinguen
+            assert_ne!(pattern(k, 0), pattern(k, 1));
+            assert_ne!(pattern(k, 1), pattern(k, 2));
+            let mut b = Boss { phase2: true, ..Default::default() };
+            let s1 = (0..30).filter(|_| matches!(b.next(k), Attack::Invoca(..))).count();
+            assert!(s1 <= 1, "{k:?}: invocó {s1} veces en una fase");
         }
     }
 

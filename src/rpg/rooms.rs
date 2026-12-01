@@ -175,6 +175,9 @@ fn kind_char(k: FoeKind) -> u8 {
         FoeKind::GuardianBandera => b'W',
         FoeKind::GuardianJaguar => b'Z',
         FoeKind::GuardianAhuizotl => b'I',
+        FoeKind::Tezcatlipoca => b'!',
+        FoeKind::Itzpapalotl => b'$',
+        FoeKind::Mictlantecuhtli => b'*',
     }
 }
 

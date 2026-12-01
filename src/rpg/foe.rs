@@ -45,10 +45,24 @@ pub enum FoeKind {
     GuardianBandera,
     GuardianJaguar,
     GuardianAhuizotl,
+    // ---- jefes mayores (ticket 044): `!` nivel 3, `$` 6, `*` 9
+    Tezcatlipoca,
+    Itzpapalotl,
+    Mictlantecuhtli,
 }
 
-/// Guardianes de los niveles (ver `guardian.rs`).
-pub const GUARDIAN_KINDS: [FoeKind; 6] = [FoeKind::GuardianPerro, FoeKind::GuardianCerro, FoeKind::GuardianViento, FoeKind::GuardianBandera, FoeKind::GuardianJaguar, FoeKind::GuardianAhuizotl];
+/// Guardianes y jefes mayores de los niveles (ver `guardian.rs`).
+pub const GUARDIAN_KINDS: [FoeKind; 9] = [
+    FoeKind::GuardianPerro,
+    FoeKind::GuardianCerro,
+    FoeKind::GuardianViento,
+    FoeKind::GuardianBandera,
+    FoeKind::GuardianJaguar,
+    FoeKind::GuardianAhuizotl,
+    FoeKind::Tezcatlipoca,
+    FoeKind::Itzpapalotl,
+    FoeKind::Mictlantecuhtli,
+];
 
 pub const ENEMY_KINDS: [FoeKind; 10] = [
     FoeKind::Esqueleto,
@@ -123,6 +137,9 @@ impl FoeKind {
             b'W' => Some(FoeKind::GuardianBandera),
             b'Z' => Some(FoeKind::GuardianJaguar),
             b'I' => Some(FoeKind::GuardianAhuizotl),
+            b'!' => Some(FoeKind::Tezcatlipoca),
+            b'$' => Some(FoeKind::Itzpapalotl),
+            b'*' => Some(FoeKind::Mictlantecuhtli),
             _ => None,
         }
     }
@@ -148,6 +165,9 @@ impl FoeKind {
             FoeKind::GuardianBandera => Stats { hp: 200, defense: 2, speed: 30.0, aggro: 400.0, reach: 130.0, windup: 0.7, strike: 0.45, recover: 0.9, dmg: 4, xp: 190, ..s },
             FoeKind::GuardianJaguar => Stats { hp: 230, speed: 50.0, aggro: 400.0, reach: 110.0, windup: 0.55, strike: 0.32, recover: 0.6, dmg: 4, xp: 240, ..s },
             FoeKind::GuardianAhuizotl => Stats { hp: 190, speed: 40.0, aggro: 400.0, reach: 150.0, windup: 0.9, strike: 0.25, recover: 1.4, dmg: 4, xp: 260, ..s },
+            FoeKind::Tezcatlipoca => Stats { hp: 320, defense: 2, speed: 36.0, aggro: 400.0, reach: 150.0, windup: 0.85, strike: 0.3, recover: 0.8, dmg: 4, xp: 400, ..s },
+            FoeKind::Itzpapalotl => Stats { hp: 380, defense: 2, speed: 40.0, aggro: 400.0, reach: 160.0, windup: 0.9, strike: 0.45, recover: 0.8, dmg: 5, flies: true, keep: 60.0, xp: 600 },
+            FoeKind::Mictlantecuhtli => Stats { hp: 480, defense: 3, speed: 24.0, aggro: 400.0, reach: 160.0, windup: 0.95, strike: 0.3, recover: 0.9, dmg: 5, xp: 900, ..s },
         }
     }
 
@@ -181,6 +201,10 @@ impl FoeKind {
             FoeKind::GuardianBandera => (FoeKind::Escudo, 1.7),
             FoeKind::GuardianJaguar => (FoeKind::Jaguar, 1.6),
             FoeKind::GuardianAhuizotl => (FoeKind::Ahuizotl, 1.7),
+            // los jefes mayores tienen su arte del juego anterior (lienzos grandes): se dibujan reducidos
+            FoeKind::Tezcatlipoca => (FoeKind::Tezcatlipoca, 0.78),
+            FoeKind::Itzpapalotl => (FoeKind::Itzpapalotl, 0.66),
+            FoeKind::Mictlantecuhtli => (FoeKind::Mictlantecuhtli, 0.8),
             k => (k, 1.0),
         }
     }
@@ -192,6 +216,7 @@ impl FoeKind {
             FoeKind::Tzitzimitl => 10.0,
             FoeKind::Remolino => 8.0,
             FoeKind::GuardianViento => 14.0,
+            FoeKind::Itzpapalotl => 12.0,
             _ => 0.0,
         }
     }
@@ -637,14 +662,18 @@ impl Foe {
         let to_hero = hero - c;
         let dist = to_hero.length();
         let mut boss = self.boss.unwrap();
-        boss.check_phase(self.hp, self.max_hp);
-        let wm = guardian::windup_mult(boss.phase2);
+        boss.check_phase(self.kind, self.hp, self.max_hp);
+        let wm = guardian::windup_mult(boss.phase());
         let mut event = None;
         self.state = match self.state {
             State::Vaga { .. } | State::Persigue => {
                 self.facing = Facing::from_dir(snap4(to_hero.normalize_or_zero()), self.facing);
                 if dist <= st.reach && self.sees(z, hero) {
                     let a = boss.next(self.kind);
+                    // al emerger (Ahuízotl) o reaparecer en su espejo (Tezcatlipoca) se esconde mientras marca
+                    if matches!(a, Attack::Emergen(_)) {
+                        self.hidden = true;
+                    }
                     let seed = (self.t * 1000.0) as u32 ^ self.hp as u32;
                     State::Prepara { t: 0.0, zone: guardian::telegraph(a, c, hero, seed) }
                 } else {

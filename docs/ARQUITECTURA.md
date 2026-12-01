@@ -388,6 +388,15 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Arte:** los guardianes reutilizan el de su especie, más grande y teñido (`FoeKind::art`).
   - **HUD:** presentación del guardián al entrar y barra de vida arriba al centro, que cambia de color en fase 2.
 
+- **Jefes mayores (ticket 044):**
+  - **Quiénes:** Tezcatlipoca (nivel 3, `!`), Itzpapálotl (6, `$`) y Mictlantecuhtli (9, `*`), sobre el marco de los guardianes.
+  - **Fases:** tienen **tercera fase** a la cuarta parte de su vida (`Boss::phase3`, `guardian::is_major`). Las preparaciones bajan a ×1, ×0.72 y ×0.6, y pueden invocar una vez por fase.
+  - **Tezcatlipoca:** desaparece en su espejo humeante y reaparece junto al héroe (`Emergen`), lanza navajas de obsidiana y llama a un jaguar.
+  - **Itzpapálotl:** vuela, hace llover plumas de obsidiana, pica y llama tzitzimime.
+  - **Mictlantecuhtli:** ondas de muerte, huesos que caen y su ejército.
+  - **Arte:** las figuras grandes del juego anterior (`sprites::boss_canvas`, `itzpapalotl_canvas` y `mictlantecuhtli_canvas`), con un aura de su color.
+  - **Sala sellada:** las puertas se cierran con sellos de obsidiana mientras viva el guardián o el jefe (`World::sealed`).
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

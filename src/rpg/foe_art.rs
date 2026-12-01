@@ -483,6 +483,22 @@ pub fn canvases(kind: FoeKind, v: Option<View>) -> (Vec<Canvas>, Canvas, Canvas,
         _ => 0,
     };
     match kind {
+        // jefes mayores: su figura grande del juego anterior, igual desde todas las vistas (ticket 044)
+        FoeKind::Tezcatlipoca => {
+            let p = |breath: f32, plume: f32| sprites::P { breath, plume, wang: -1.2, af: (0.5, 1.2), ab: (0.2, 0.4), ..sprites::P::default() };
+            let windup = sprites::P { lean: -1.0, af: (-2.5, 0.4), ab: (0.5, 0.5), wang: -2.0, ..sprites::P::default() };
+            let strike = sprites::P { lean: 3.0, lf: (0.6, 0.6), lb: (-0.6, 0.6), af: (1.5, 0.1), ab: (-1.2, 0.4), wang: 0.0, plume: -2.0, ..sprites::P::default() };
+            let walk = [(0.0, 0.0), (1.5, 1.0), (0.0, 0.0), (1.5, -1.0)].iter().map(|(b, pl)| sprites::boss_canvas(&p(*b, *pl), false)).collect();
+            (walk, sprites::boss_canvas(&windup, false), sprites::boss_canvas(&strike, false), sprites::boss_canvas(&sprites::P { plume: 2.0, wang: -1.6, ..sprites::P::default() }, true), vec2(sprites::BOSS_AX, sprites::BOSS_AY))
+        }
+        FoeKind::Itzpapalotl => {
+            let walk = [-1.0, 0.0, 1.0, 0.0].iter().map(|f| sprites::itzpapalotl_canvas(*f, false, false)).collect();
+            (walk, sprites::itzpapalotl_canvas(0.6, true, false), sprites::itzpapalotl_canvas(0.3, false, true), sprites::itzpapalotl_canvas(0.0, false, false), vec2(sprites::BOSS_AX, sprites::BOSS_AY))
+        }
+        FoeKind::Mictlantecuhtli => {
+            let m = |breath: f32, arms: f32| sprites::mictlantecuhtli_canvas(&sprites::P { breath, ..sprites::P::default() }, arms);
+            ((0..4).map(|i| m(if i % 2 == 1 { 1.5 } else { 0.0 }, 0.0)).collect(), m(0.0, 0.5), m(0.0, 1.0), m(1.5, 0.0), vec2(sprites::BOSS_AX, sprites::BOSS_AY))
+        }
         FoeKind::GuardianCerro => {
             let (back, side) = (v == Some(View::Espaldas), v.is_none());
             ((0..4).map(|i| golem(back, side, 0, i)).collect(), golem(back, side, 1, 0), golem(back, side, 2, 0), golem(back, side, 3, 1), vec2(32.0, 61.0))
@@ -566,6 +582,17 @@ mod tests {
             }
             // los cuadros de caminar cambian
             assert_ne!(f[0].data, f[1].data, "{k:?}: no se anima");
+        }
+    }
+
+    #[test]
+    fn the_major_bosses_have_their_art_with_distinct_poses() {
+        for k in [FoeKind::Tezcatlipoca, FoeKind::Itzpapalotl, FoeKind::Mictlantecuhtli] {
+            let (walk, w, st, h, _) = canvases(k, None);
+            for c in walk.iter().chain([&w, &st, &h]) {
+                assert!(c.data.iter().filter(|p| p.a > 0.5).count() > 1500, "{k:?}");
+            }
+            assert_ne!(w.data, st.data, "{k:?}: preparar y golpear se distinguen");
         }
     }
 
