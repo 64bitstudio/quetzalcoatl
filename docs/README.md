@@ -70,6 +70,7 @@ cargo clippy --all-targets -- -D warnings
 | Rangos por cautivos | `assets/datos/rangos.ron` |
 | Prólogo: el caracol | `assets/historia/prologo.ron`, `assets/mapas/huesos.txt` |
 | Era de la fundación | `assets/historia/fundacion.ron`, `misiones.ron`, `escenas.ron`, `habitantes.ron` |
+| Códice-glosario | `assets/historia/codice.ron` |
 | Progresión, objetos, materiales y tianguis, compañeros | `assets/datos/progresion.ron`, `objetos.ron`, `companeros.ron` |
 
 ## Variables de depuración

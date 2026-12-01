@@ -5,6 +5,7 @@
 
 pub mod blocks;
 pub mod ally_art;
+pub mod codice;
 pub mod combat;
 pub mod delve;
 pub mod fight;
@@ -235,18 +236,29 @@ pub async fn run() {
             w.hero.inv.add(id.trim(), 1);
         }
     }
+    // QZ_CODICE=todo: el códice completo descubierto (capturas, 075)
+    if std::env::var("QZ_CODICE").is_ok_and(|v| v == "todo") {
+        for e in codice::codice() {
+            w.descubrir_codice(&e.id);
+        }
+        w.codice_avisos.clear();
+    }
     let mut menu = menu::Menu::default();
-    // QZ_MENU=equipo|bolsa|estado|opciones|elegir: abre el menú al empezar
+    // QZ_MENU=equipo|bolsa|estado|grupo|diario|codice|opciones|elegir: abre el menú al empezar
     if let Ok(m) = std::env::var("QZ_MENU") {
         let tab = match m.as_str() {
             "bolsa" => menu::Tab::Bolsa,
             "estado" => menu::Tab::Estado,
             "grupo" => menu::Tab::Grupo,
             "diario" => menu::Tab::Diario,
+            "codice" => menu::Tab::Codice,
             "opciones" => menu::Tab::Opciones,
             _ => menu::Tab::Equipo,
         };
+        menu.codice_n = w.codice_descubierto().len();
         menu.open_at(tab);
+        // QZ_MENU_CURSOR=n: la entrada marcada
+        menu.cursor = std::env::var("QZ_MENU_CURSOR").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
         if m == "elegir" {
             menu.navigate(menu::MenuInput::Accept, &w.hero.inv);
         }
@@ -359,6 +371,7 @@ pub async fn run() {
             if let Some(i) = menu::read_input() {
                 menu.party_n = w.party.members.len();
                 menu.journal_n = quests::journal(&w.quests).len();
+                menu.codice_n = w.codice_descubierto().len();
                 match menu.navigate(i, &w.hero.inv) {
                     Some(menu::MenuAction::Equip(id)) => {
                         w.hero.inv.equip(&id);
@@ -445,7 +458,8 @@ pub async fn run() {
                     (crate::calendar::Tonalli::of(jdn).name(), format!("récord {best} · {} intentos", r.intentos))
                 })
             };
-            let info = menu::StatusInfo { ending: endings::reached(&w.flags).map(|f| f.name()), daily: daily.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), log: &w.log };
+            let codice = w.codice_descubierto();
+            let info = menu::StatusInfo { ending: endings::reached(&w.flags).map(|f| f.name()), daily: daily.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), log: &w.log, codice: &codice };
             menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), &info, w.time + frames as f32 / 60.0);
         }
         if let Some(o) = &w.offer {
@@ -469,9 +483,16 @@ pub async fn run() {
         }
         if iso {
             if let Some(v) = vista.as_mut() {
+                // lo nuevo del códice, en los avisos de la izquierda (075)
+                for id in w.codice_avisos.drain(..) {
+                    if let Some(e) = codice::entrada(&id) {
+                        v.hud.aviso(&format!("{} · {}", e.nombre, e.etiqueta.nombre()));
+                    }
+                }
                 v.dibujar(&w, dt, |_| w.draw_fx_iso());
             }
         }
+        w.codice_avisos.clear();
         let s = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * s, RH as f32 * s);
         let ox = ((screen_width() - sw) / 2.0).floor();

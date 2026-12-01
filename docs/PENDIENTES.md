@@ -114,6 +114,10 @@ personajes de vóxeles finos, cuando ya haya animación:
   tiempo en el mundo abierto y en las salas. Viene de antes del 072. Desde el 073 los compañeros ceden el turno a
   cualquier otro habitante al alcance (antes Xólotl tapaba a Mictlantecuhtli). Propuesta: no mostrar la etiqueta de
   los compañeros salvo que tengan algo nuevo que decir.
+- **Códice (075), revisión del PO y de asesoría externa pendiente:**
+  - `assets/historia/codice.ron` tiene 61 entradas con su etiqueta, fuente y libertad creativa;
+  - varias dicen "por verificar" (Tepeyac, Xaltocan) o citan solo la investigación del proyecto (Paso de los volcanes, Ajusco, Otumba, Cuauhnáhuac, Tlaxcala);
+  - la salvaguarda 7 (asesoría de INAH/UNAM y de hablantes de náhuatl) sigue abierta: el códice es el lugar natural para esa revisión.
 - **Guion de la era de la fundación (074), revisión del PO pendiente:** `assets/historia/fundacion.ron`,
   `misiones.ron` (seis misiones), `escenas.ron` (`acamapichtli`, `chimalpopoca`, `fin_era`, `fuego_nuevo`) y
   `habitantes.ron`. Decisiones tomadas para revisar:
