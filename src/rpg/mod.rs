@@ -29,6 +29,8 @@ pub mod save;
 pub mod scene;
 pub mod script;
 pub mod stats;
+#[cfg(test)]
+mod story_tests;
 pub mod traps;
 pub mod world;
 pub mod zone;
@@ -142,13 +144,6 @@ pub async fn run() {
         w.hero.hp = v;
     }
     // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
-    // QZ_ESCENA=id: corre esa escena (capturas del ticket 049); QZ_ESCENA_VISTA=1 la da por vista (se puede saltar)
-    if let Some(i) = std::env::var("QZ_ESCENA").ok().and_then(|id| scene::find(&id)) {
-        if std::env::var("QZ_ESCENA_VISTA").is_ok() {
-            w.seen_scenes.insert(scene::escenas()[i].id.clone());
-        }
-        w.start_scene(i);
-    }
     // QZ_MISIONES=ofrenda,...: abre esas misiones (capturas del diario, ticket 050)
     if let Ok(v) = std::env::var("QZ_MISIONES") {
         let fx: Vec<script::Efecto> = v.split(',').map(|q| script::Efecto::Mision(q.to_string())).collect();
@@ -218,6 +213,13 @@ pub async fn run() {
                 _ => motion::Facing::Abajo,
             };
         }
+    }
+    // QZ_ESCENA=id: corre esa escena, después de entrar a la zona (capturas del ticket 049); QZ_ESCENA_VISTA=1 la da por vista (se puede saltar)
+    if let Some(i) = std::env::var("QZ_ESCENA").ok().and_then(|id| scene::find(&id)) {
+        if std::env::var("QZ_ESCENA_VISTA").is_ok() {
+            w.seen_scenes.insert(scene::escenas()[i].id.clone());
+        }
+        w.start_scene(i);
     }
     let rt = render_target(RW, RH);
     rt.texture.set_filter(FilterMode::Nearest);
@@ -482,10 +484,9 @@ async fn ally_sheet(art: &Art) {
             }
         }
         // retratos
-        for (i, (name, p)) in art.portraits.iter().enumerate() {
-            let x = 6.0 + i as f32 * 62.0;
-            p.draw(x, 168.0, false, 0.5, WHITE, false);
-            crate::font::draw(name.split(' ').next().unwrap_or(name), x, 203.0, 1.0, crate::art::hex(0xb8aa90));
+        for (i, (_, p)) in art.portraits.iter().enumerate() {
+            let (x, y) = (6.0 + (i % 11) as f32 * 34.0, 150.0 + (i / 11) as f32 * 34.0);
+            p.draw(x, y, false, 0.5, WHITE, false);
         }
         set_default_camera();
         clear_background(BLACK);

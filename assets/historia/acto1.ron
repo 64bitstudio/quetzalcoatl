@@ -1,0 +1,45 @@
+// Acto 1 — El Quinto Sol sin gente (ticket 051). Borrador para revisión del PO (ver docs/historia/acto1.md).
+// Decisiones mayores del acto: el espejo de Tezcatlipoca (`espejo_destino`) y si Cihuacóatl baja con el grupo
+// (`cihua_camino`). La tercera, el trato con Mictlantecuhtli (`trato_mictlan`), está en tamoanchan.ron (c08).
+(
+    dialogos: [
+        // Tollan: el espejo humeante (lo abre la escena `espejo`)
+        (id: "t01", actor: "tezcatlipoca", nodos: [
+            (
+                lineas: [
+                    "Hermano. Por fin vuelves a Tollan, la ciudad que te hice perder con pulque y con este mismo espejo.",
+                    "Soy tu sombra, Quetzalcóatl. En mi espejo se ve lo que los muertos esconden. Llévame contigo.",
+                ],
+                opciones: [
+                    (texto: "Romper el espejo. No necesito tus trampas.", efectos: [Pon("espejo", 1), Pon("espejo_destino", 1)], va: Some("roto"), recuerda: true),
+                    (texto: "Guardar el espejo. Lo que muestre, lo veré yo.", efectos: [Pon("espejo", 1), Pon("espejo_destino", 2)], va: Some("guardado"), recuerda: true),
+                ],
+            ),
+            (id: "roto", lineas: ["El humo se dispersa... pero una sombra no se rompe, hermano. Te espero en Itztépetl."]),
+            (id: "guardado", lineas: ["Bien. Mírame cuando dudes. En Itztépetl veremos quién refleja a quién."]),
+        ]),
+        // Tlalocan: Cihuacóatl decide si baja (lo abre la escena `tlalocan_cihua`)
+        (id: "c20", actor: "cihuacoatl", nodos: [
+            (
+                lineas: [
+                    "¿Tú qué dices, hermano? Puedo bajar contigo y cerrar tus heridas en el Mictlán,",
+                    "o volver a Tamoanchan y tener caliente el metate para cuando traigas los huesos.",
+                ],
+                opciones: [
+                    (texto: "Baja conmigo, hermana.", efectos: [Recluta("cihuacoatl"), Pon("cihua_decide", 1), Pon("cihua_camino", 1), Pon("cihua_fuera", 0)], va: Some("viene"), recuerda: true),
+                    (texto: "Vuelve a Tamoanchan y prepara el metate.", efectos: [Pon("cihua_decide", 1), Pon("cihua_camino", 2), Pon("cihua_fuera", 0), Da("atole", 3)], va: Some("vuelve"), recuerda: true),
+                ],
+            ),
+            (id: "viene", lineas: ["Entonces mi jícara viene con nosotros. Que el agua de Tláloc te cierre las heridas."]),
+            (id: "vuelve", lineas: ["Llévate este atole. Cuando vuelvas, el metate estará caliente y la masa lista."]),
+        ]),
+        // consecuencias en lo que dicen después
+        (id: "c21", actor: "cihuacoatl", si: [Igual("cihua_camino", 2)], nodos: [(lineas: ["El metate está caliente, hermano. Baja, cruza los ríos y vuelve con los huesos."])]),
+        (id: "x08", actor: "xolotl", si: [Igual("espejo_destino", 1)], nodos: [(lineas: ["Rompiste el espejo. Bien hecho: ese humo me hacía estornudar."])]),
+        (id: "x09", actor: "xolotl", si: [Igual("espejo_destino", 2)], nodos: [(lineas: [
+            "Guardaste el espejo... A veces, de reojo, veo en él a alguien que no somos nosotros.",
+        ])]),
+        (id: "e05", actor: "ehecatl", si: [Igual("espejo_destino", 2)], nodos: [(lineas: ["Llevas en el morral un humo que no es mío. Cuidado con lo que te muestre."])]),
+        (id: "e06", actor: "ehecatl", si: [Igual("espejo_destino", 1)], nodos: [(lineas: ["El viento ya no huele a humo de espejo. Tollan respira, un poco."])]),
+    ],
+)

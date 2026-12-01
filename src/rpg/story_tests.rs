@@ -1,0 +1,172 @@
+//! Pruebas de la historia de punta a punta (tickets 051–053): un piloto en modo dios juega cada acto con
+//! decisiones dadas y se comprueba que las misiones, escenas y banderas llegan a donde deben.
+
+use std::collections::VecDeque;
+
+use macroquad::prelude::*;
+
+use super::motion::{Facing, TS};
+use super::rooms;
+use super::scene::Disparador;
+use super::world::{Input, World, FEET};
+use super::zone::{self, Cell};
+
+/// Lleva escenas y diálogos hasta que terminan, eligiendo las opciones de `choices` en orden.
+pub fn drive(w: &mut World, choices: &mut VecDeque<usize>) {
+    for _ in 0..60 * 600 {
+        if let Some(conv) = w.talk {
+            if w.with_facts(|f| conv.choosing(f)) {
+                let pick = choices.pop_front().expect("una decisión sin elegir en la prueba");
+                while w.talk.unwrap().cursor != pick {
+                    w.update(1.0 / 60.0, Input { nav_down: true, ..Default::default() });
+                }
+            }
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        } else if w.scene.is_some() {
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        } else {
+            return;
+        }
+    }
+    panic!("la escena o el diálogo no terminó");
+}
+
+/// Se para debajo del habitante `letter` mirándolo y le habla.
+pub fn talk_to(w: &mut World, letter: u8, choices: &mut VecDeque<usize>) {
+    let (_, p) = w.npcs().into_iter().find(|n| n.0 == letter).unwrap_or_else(|| panic!("{} no está en {}", letter as char, w.zone.id));
+    w.hero.pos = p + vec2(0.0, TS) - FEET / 2.0;
+    w.hero.facing = Facing::Arriba;
+    w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+    drive(w, choices);
+}
+
+/// Pisa el disparador `d` de la zona.
+pub fn step_on(w: &mut World, d: u8) {
+    let t = w.zone.tiles_of(Cell::Disparador(b'0' + d))[0];
+    w.hero.pos = zone::tile_center(t.0, t.1);
+    w.update(1.0 / 60.0, Input::default());
+}
+
+/// Entra a una zona y deja correr la escena de llegada, si hay.
+pub fn go_to(w: &mut World, zone: &str, at: u8, choices: &mut VecDeque<usize>) {
+    w.enter(zone, at);
+    drive(w, choices);
+}
+
+/// Baja al nivel y vence a su guardián en modo dios; luego deja correr la escena de la victoria.
+pub fn beat_level(w: &mut World, level: u8, choices: &mut VecDeque<usize>) {
+    w.enter_dungeon(level);
+    let d = w.delve.as_ref().unwrap().d.clone();
+    w.enter(&rooms::room_id(level, d.guardian), b'A');
+    w.traps.clear();
+    let mut frames = 0u32;
+    while !w.dungeons.get(&level).is_some_and(|m| m.superada) && frames < 60 * 600 {
+        w.hero.hp = w.hero.max_hp;
+        if w.scene.is_some() || w.talk.is_some() {
+            drive(w, choices);
+            continue;
+        }
+        let i = w.auto_fight(frames);
+        w.update(1.0 / 60.0, i);
+        frames += 1;
+    }
+    assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció al guardián");
+    drive(w, choices);
+}
+
+fn god(w: &mut World) {
+    w.hero.boons.vida = 9999;
+    w.hero.recompute();
+    w.hero.hp = w.hero.max_hp;
+}
+
+/// Acto 1 con unas decisiones dadas: (trato, espejo, Cihuacóatl).
+fn play_act1(trato: usize, espejo: usize, cihua: usize) -> World {
+    let mut w = World::new();
+    god(&mut w);
+    let mut no = VecDeque::new();
+    assert!(w.try_trigger(&Disparador::Inicio));
+    drive(&mut w, &mut no);
+    assert_eq!(w.quests["camino"].paso, "tollan", "la escena de inicio abre la misión");
+    // Tamoanchan: Cihuacóatl (c01) y su pregunta del trato (c08)
+    talk_to(&mut w, b'c', &mut no);
+    talk_to(&mut w, b'c', &mut VecDeque::from([trato]));
+    assert_eq!(w.flags.get("trato_mictlan"), Some(&(trato as i32 + 1)));
+    // Tollan: llegada y espejo
+    go_to(&mut w, "tollan", b'A', &mut no);
+    assert!(w.seen_scenes.contains("llegada_tollan"));
+    step_on(&mut w, 1);
+    drive(&mut w, &mut VecDeque::from([espejo]));
+    assert_eq!(w.flags.get("espejo_destino"), Some(&(espejo as i32 + 1)));
+    w.update(1.0 / 60.0, Input::default());
+    assert_eq!(w.quests["camino"].paso, "tlalocan");
+    // Cihuacóatl ya no está en Tamoanchan: está en Tlalocan
+    go_to(&mut w, "tamoanchan", b'C', &mut no);
+    assert!(!w.npcs().iter().any(|n| n.0 == b'c'), "Cihuacóatl se fue de Tamoanchan");
+    go_to(&mut w, "tlalocan", b'A', &mut no);
+    assert!(w.seen_scenes.contains("llegada_tlalocan"));
+    talk_to(&mut w, b'c', &mut VecDeque::from([cihua]));
+    w.update(1.0 / 60.0, Input::default());
+    assert_eq!(w.quests["camino"].paso, "bajar");
+    // el Mictlán: niveles 1–3
+    for level in 1..=3 {
+        god(&mut w);
+        beat_level(&mut w, level, &mut no);
+    }
+    w.update(1.0 / 60.0, Input::default());
+    w
+}
+
+#[test]
+fn act_one_plays_from_start_to_end_and_each_decision_has_consequences() {
+    // respeto, guardar el espejo, Cihuacóatl baja con el grupo
+    let a = play_act1(0, 1, 0);
+    assert!(a.quests["camino"].terminada, "misión principal cumplida");
+    assert_eq!(a.flags.get("acto"), Some(&2));
+    assert!(a.seen_scenes.contains("fin_acto1_guardado") && !a.seen_scenes.contains("fin_acto1_roto"));
+    assert!(a.party.members.iter().any(|m| m.kind == super::party::AllyKind::Cihuacoatl), "Cihuacóatl en el grupo");
+    // arrebatar, romper el espejo, Cihuacóatl vuelve a Tamoanchan
+    let b = play_act1(1, 0, 1);
+    assert!(b.quests["camino"].terminada);
+    assert!(b.seen_scenes.contains("fin_acto1_roto") && !b.seen_scenes.contains("fin_acto1_guardado"));
+    assert!(!b.party.members.iter().any(|m| m.kind == super::party::AllyKind::Cihuacoatl), "Cihuacóatl no baja");
+    assert!(b.hero.inv.count("atole") >= 3, "el atole de Cihuacóatl");
+    // consecuencias en diálogos: Xólotl comenta el espejo de forma distinta
+    let pick = |w: &World| w.with_facts(|f| super::script::pick("xolotl", f)).map(|(i, _)| super::script::script().dialogos[i].id.clone());
+    let mut a2 = a;
+    let mut b2 = b;
+    for w in [&mut a2, &mut b2] {
+        for d in ["x01", "x02", "x03", "x04", "x05", "x06", "x07"] {
+            w.seen_dialogs.insert(d.into());
+        }
+    }
+    assert_eq!(pick(&a2).as_deref(), Some("x09"));
+    assert_eq!(pick(&b2).as_deref(), Some("x08"));
+    // y en Tamoanchan, Cihuacóatl solo está si volvió
+    b2.enter("tamoanchan", b'C');
+    assert!(b2.npcs().iter().any(|n| n.0 == b'c'));
+}
+
+#[test]
+fn every_surface_region_is_fully_walkable_from_its_entrances() {
+    for id in ["tamoanchan", "tollan", "tlalocan"] {
+        let z = zone::load(id).unwrap();
+        let walk = |x: usize, y: usize| !super::motion::Grid::solid(&z, x as i32, y as i32) && !super::motion::Grid::pit(&z, x as i32, y as i32);
+        let starts: Vec<(usize, usize)> = (b'A'..=b'H').flat_map(|l| z.tiles_of(Cell::Salida(l))).collect();
+        assert!(!starts.is_empty(), "{id}: sin entradas");
+        let mut seen = vec![false; z.w * z.h];
+        let mut stack = vec![starts[0]];
+        while let Some((x, y)) = stack.pop() {
+            if x >= z.w || y >= z.h || seen[y * z.w + x] || !walk(x, y) {
+                continue;
+            }
+            seen[y * z.w + x] = true;
+            stack.extend([(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]);
+        }
+        for y in 0..z.h {
+            for x in 0..z.w {
+                assert!(!walk(x, y) || seen[y * z.w + x], "{id}: el tile ({x},{y}) no se alcanza");
+            }
+        }
+    }
+}

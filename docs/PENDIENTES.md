@@ -17,6 +17,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
   - Nadie escribe aún la bandera `habitantes` en el RPG, así que los primeros humanos y los diálogos `c03`, `x05`, `m01` y `m02` esperan a los actos (051–053).
   - `Victorias` solo llega a 1 (vencer a Mictlantecuhtli), así que `e04` ("dos veces") no sale.
 
+- **Acto 1 (051):** borrador completo para revisar en `docs/historia/acto1.md`. Incluye las regiones Tollan y Tlalocan, tres decisiones mayores y las escenas. Las regiones usan arte existente: el templo de Tollan es el mismo templo rojo de Tamoanchan y no hay atlantes con arte propio (son estelas).
 - **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Las 15–20 secundarias llegan en el 054.
 - **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
 

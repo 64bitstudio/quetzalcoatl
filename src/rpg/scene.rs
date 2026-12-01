@@ -44,6 +44,8 @@ pub enum Disparador {
     Hablar(String),
     /// Al superar por primera vez el nivel del Mictlán.
     Superar(u8),
+    /// Al pisar el disparador `n` (1–9) de la zona (ticket 051).
+    Pisar(String, u8),
     /// Solo con el efecto `Escena`.
     Ninguno,
 }
@@ -83,6 +85,9 @@ pub enum Cmd {
     Fundido(f32, f32),
     Sonido(String),
     Efectos(Vec<Efecto>),
+    /// Abre un diálogo del guion (con sus opciones) y espera a que termine (ticket 051). Una escena con diálogos no
+    /// se puede repetir, así que nunca se salta.
+    Dialogo(String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -158,6 +163,8 @@ pub struct Run {
     /// Sonidos pedidos (el mundo los vacía cada cuadro).
     pub sounds: Vec<String>,
     pub done: bool,
+    /// El diálogo del comando `Dialogo` actual ya se abrió.
+    pub dialog_open: bool,
     from: Vec2,
     from_f: f32,
 }
@@ -171,7 +178,7 @@ impl Run {
         for (id, t) in &e.actores {
             actors.insert(id.clone(), ActorPos { pos: tile_px(*t), facing: Facing::Abajo, moving: false });
         }
-        let mut r = Run { scene, pc: 0, t: 0.0, actors, cam: None, fade: 0.0, typed: 0.0, effects: Vec::new(), sounds: Vec::new(), done: false, from: hero_cam, from_f: 0.0 };
+        let mut r = Run { scene, pc: 0, t: 0.0, actors, cam: None, fade: 0.0, typed: 0.0, effects: Vec::new(), sounds: Vec::new(), done: false, dialog_open: false, from: hero_cam, from_f: 0.0 };
         r.begin();
         r
     }
@@ -224,7 +231,7 @@ impl Run {
                     self.from_f = self.fade;
                     return;
                 }
-                Cmd::Decir(..) | Cmd::Esperar(_) => return,
+                Cmd::Decir(..) | Cmd::Esperar(_) | Cmd::Dialogo(_) => return,
             }
             self.pc += 1;
         }
@@ -262,7 +269,32 @@ impl Run {
 
     fn next(&mut self) {
         self.pc += 1;
+        self.dialog_open = false;
         self.begin();
+    }
+
+    /// Diálogo que la escena quiere abrir ahora (si aún no lo abrió).
+    pub fn pending_dialog(&self) -> Option<&'static str> {
+        match self.cmd() {
+            Some(Cmd::Dialogo(d)) if !self.dialog_open => Some(d),
+            _ => None,
+        }
+    }
+
+    /// ¿Espera a que termine un diálogo abierto?
+    pub fn in_dialog(&self) -> bool {
+        self.dialog_open && matches!(self.cmd(), Some(Cmd::Dialogo(_)))
+    }
+
+    pub fn dialog_opened(&mut self) {
+        self.dialog_open = true;
+    }
+
+    /// El diálogo terminó: sigue la escena.
+    pub fn dialog_closed(&mut self) {
+        if self.in_dialog() {
+            self.next();
+        }
     }
 
     /// Un cuadro. `hero_cam`: centro de la cámara que sigue al héroe (destino de `CamaraHeroe`).
@@ -275,6 +307,8 @@ impl Run {
         }
         let dt = dt * if ctl.fast { FAST } else { 1.0 };
         match self.cmd() {
+            // el mundo abre el diálogo y avisa al cerrarlo
+            Some(Cmd::Dialogo(_)) => {}
             Some(Cmd::Decir(_, s)) => {
                 let n = s.chars().count() as f32;
                 self.typed = (self.typed + dt * CHARS_PER_S).min(n);
@@ -307,7 +341,7 @@ impl Run {
     /// Salta al final: aplica el estado final de cada comando que falta.
     pub fn skip(&mut self, hero_cam: Vec2) {
         while !self.done {
-            if self.cmd().is_some_and(|c| !matches!(c, Cmd::Decir(..) | Cmd::Esperar(_))) {
+            if self.cmd().is_some_and(|c| !matches!(c, Cmd::Decir(..) | Cmd::Esperar(_) | Cmd::Dialogo(_))) {
                 self.apply(1.0, hero_cam);
                 if let Some(Cmd::Mover(a, ..)) = self.cmd() {
                     if let Some(p) = self.actors.get_mut(a) {
@@ -339,8 +373,15 @@ mod tests {
             for (a, _) in &e.actores {
                 assert!(script::actor(a).is_some() && a != HERO, "{}: actor {a} no existe (o es el héroe)", e.id);
             }
-            if let Disparador::Hablar(a) = &e.disparador {
-                assert!(script::actor(a).and_then(|x| x.letra).is_some(), "{}: no se puede hablar con {a}", e.id);
+            match &e.disparador {
+                Disparador::Hablar(a) => assert!(script::actor(a).and_then(|x| x.letra).is_some(), "{}: no se puede hablar con {a}", e.id),
+                Disparador::EntrarZona(z) => assert!(crate::rpg::zone::ZONAS.iter().any(|x| x.0 == z), "{}: zona {z}", e.id),
+                Disparador::Pisar(z, n) => {
+                    let zone = crate::rpg::zone::load(z).unwrap_or_else(|err| panic!("{}: {err}", e.id));
+                    assert!(!zone.tiles_of(crate::rpg::zone::Cell::Disparador(b'0' + n)).is_empty(), "{}: {z} no tiene el disparador {n}", e.id);
+                }
+                Disparador::Superar(n) => assert!((1..=9).contains(n)),
+                _ => {}
             }
             for c in &e.comandos {
                 match c {
@@ -357,12 +398,19 @@ mod tests {
                     Cmd::Sonido(s) => assert!(SOUNDS.contains(&s.as_str()), "{}: sonido {s} no existe", e.id),
                     Cmd::Esperar(s) | Cmd::Camara(_, s) | Cmd::CamaraHeroe(s) => assert!(*s >= 0.0),
                     Cmd::Efectos(_) => {}
+                    Cmd::Dialogo(d) => {
+                        assert!(script::script().dialogos.iter().any(|x| &x.id == d), "{}: el diálogo {d} no existe", e.id);
+                        assert!(!e.repite, "{}: una escena con diálogo no se puede repetir", e.id);
+                    }
                 }
             }
             // una escena no deja la pantalla a oscuras
             let mut r = run_of(&e.id);
             r.skip(tile_px((20, 20)));
             assert!(r.fade < 0.01, "{}: termina a oscuras", e.id);
+            for (a, (x, y)) in &e.actores {
+                assert!(*x >= 0 && *y >= 0, "{}: {a} fuera del mapa", e.id);
+            }
         }
     }
 
@@ -421,6 +469,11 @@ mod tests {
             let mut watched = run_of(&e.id);
             let mut frames = 0;
             while !watched.done && frames < 60 * 600 {
+                // los diálogos se cierran en cuanto se abren (sus efectos son del guion, no de la escena)
+                if watched.pending_dialog().is_some() {
+                    watched.dialog_opened();
+                    watched.dialog_closed();
+                }
                 // avanza en cuanto se puede (cada cuadro)
                 watched.step(1.0 / 60.0, Ctl { advance: true, ..Default::default() }, hero_cam);
                 frames += 1;

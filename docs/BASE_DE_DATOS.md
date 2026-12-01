@@ -75,7 +75,8 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 
 **Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos por
 parte de la historia (`tamoanchan.ron`). Lo que el jugador decide queda en `banderas`, por ejemplo `trato_mictlan`
-(1 = pedir los huesos con respeto, 2 = arrebatarlos). `codices_hallados` la suma el juego al encontrar un Códice.
+(1 = pedir los huesos con respeto, 2 = arrebatarlos), y las del acto 1: `espejo_destino` (1 roto, 2 guardado),
+`cihua_camino` (1 baja con el grupo, 2 vuelve), `cihua_fuera` (está en Tlalocan) y `acto`. `codices_hallados` la suma el juego al encontrar un Códice.
 
 **Datos de los compañeros** (`assets/datos/companeros.ron`, ticket 047): por compañero, vida y daño base con su
 crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de lejos y sus habilidades (id,
