@@ -4,6 +4,7 @@
 //! 027–058). Mientras tanto se entra con `QZ_SCENE=cenital cargo run`.
 
 pub mod ground;
+pub mod hero_art;
 pub mod motion;
 pub mod world;
 pub mod zone;
@@ -15,6 +16,14 @@ use crate::art::{RH, RW, VH, VW};
 /// Bucle propio del modo cenital (escena de depuración). Respeta `QZ_SHOT`, `QZ_FRAMES` y `QZ_AUTO` como el
 /// bucle principal.
 pub async fn run() {
+    // QZ_EQUIP=quetzal|viento|fuego|jade: viste las 3 ranuras con un set; QZ_EQUIP=viento,fuego,jade: cabeza, capa, arma
+    let equip = std::env::var("QZ_EQUIP").map(|e| parse_equip(&e)).unwrap_or_default();
+    let art = hero_art::HeroSprites::new(&equip);
+    // QZ_HOJA=frente|espaldas|lado: hoja con todas las animaciones de una dirección (revisión de arte)
+    if let Ok(h) = std::env::var("QZ_HOJA") {
+        sheet(&art, &h, &equip).await;
+        return;
+    }
     let mut w = world::World::new();
     // QZ_ZONA=<zona>[:x,y]: empieza en esa zona (en su `@`, o en el tile x,y). Para capturas y pruebas a mano.
     if let Ok(v) = std::env::var("QZ_ZONA") {
@@ -41,7 +50,7 @@ pub async fn run() {
         w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
         w.update(dt, input);
         frames += 1;
-        w.draw_world(&rt);
+        w.draw_world(&rt, &art);
         light.lights = w.lights();
         light.render(w.world_cam(), w.ground.look.ambient);
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
@@ -69,6 +78,65 @@ pub async fn run() {
                     eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms horneado_peor={:.1}ms", perf_n as f32 / perf_sum, perf_max * 1000.0, w.ground.worst_ms);
                 }
                 eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen);
+                break;
+            }
+        }
+        if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
+            break;
+        }
+        next_frame().await;
+    }
+}
+
+fn parse_equip(e: &str) -> crate::items::Equip {
+    use crate::items::Set;
+    let set = |s: &str| match s {
+        "viento" => Set::Viento,
+        "fuego" => Set::Fuego,
+        "jade" => Set::Jade,
+        _ => Set::Quetzal,
+    };
+    let parts: Vec<&str> = e.split(',').collect();
+    match parts.as_slice() {
+        [h, c, w] => crate::items::Equip { head: set(h), cape: set(c), weapon: set(w) },
+        _ => crate::items::Equip { head: set(e), cape: set(e), weapon: set(e) },
+    }
+}
+
+/// Hoja de animaciones de una dirección: una fila por animación, con su nombre.
+async fn sheet(art: &hero_art::HeroSprites, which: &str, eq: &crate::items::Equip) {
+    let rt = render_target(RW, RH);
+    rt.texture.set_filter(FilterMode::Nearest);
+    let (dir, title) = match which {
+        "espaldas" => (&art.espaldas, "De espaldas (arriba)"),
+        "lado" => (&art.lado, "De lado (derecha; la izquierda es espejo)"),
+        _ => (&art.frente, "De frente (abajo)"),
+    };
+    let shot = std::env::var("QZ_SHOT").ok();
+    let mut frames = 0;
+    loop {
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(rt.clone());
+        set_camera(&cam);
+        clear_background(crate::art::hex(0x2a2630));
+        crate::font::draw(&format!("{title} · {:?}/{:?}/{:?}", eq.head, eq.cape, eq.weapon), 6.0, 4.0, 1.0, crate::art::hex(0xf2e6c9));
+        for (r, (name, sprs)) in hero_art::sheet_rows(dir).iter().enumerate() {
+            let y = 50.0 + r as f32 * 33.0;
+            draw_rectangle(0.0, y - 1.0, VW, 1.0, Color::new(1.0, 1.0, 1.0, 0.06));
+            crate::font::draw(name, 4.0, y - 14.0, 1.0, crate::art::hex(0xb8aa90));
+            for (i, s) in sprs.iter().enumerate() {
+                s.draw(92.0 + i as f32 * 48.0, y, false, 0.5, WHITE, false);
+            }
+        }
+        set_default_camera();
+        clear_background(BLACK);
+        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
+        draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        frames += 1;
+        if let Some(p) = &shot {
+            if frames >= 3 {
+                get_screen_data().export_png(p);
                 break;
             }
         }

@@ -54,15 +54,6 @@ impl Facing {
             vertical()
         }
     }
-
-    pub fn vec(self) -> Vec2 {
-        match self {
-            Facing::Abajo => vec2(0.0, 1.0),
-            Facing::Arriba => vec2(0.0, -1.0),
-            Facing::Izquierda => vec2(-1.0, 0.0),
-            Facing::Derecha => vec2(1.0, 0.0),
-        }
-    }
 }
 
 /// Dirección de entrada normalizada a partir de las 4 teclas.

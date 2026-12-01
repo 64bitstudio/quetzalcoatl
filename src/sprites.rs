@@ -43,14 +43,14 @@ pub fn pal() -> Pal {
 }
 
 #[derive(Clone)]
-struct HeadPal {
-    hood: Ramp,
-    plume: Ramp,
-    tip: Ramp,
-    eye: Color,
+pub(crate) struct HeadPal {
+    pub(crate) hood: Ramp,
+    pub(crate) plume: Ramp,
+    pub(crate) tip: Ramp,
+    pub(crate) eye: Color,
 }
 
-fn head_pal(s: Set) -> HeadPal {
+pub(crate) fn head_pal(s: Set) -> HeadPal {
     match s {
         Set::Quetzal => HeadPal {
             hood: Ramp::hex4(0x0b3a1e, 0x1a6a32, 0x2e9a44, 0x86e06a),
@@ -79,7 +79,7 @@ fn head_pal(s: Set) -> HeadPal {
     }
 }
 
-fn suit_ramp(s: Set) -> Ramp {
+pub(crate) fn suit_ramp(s: Set) -> Ramp {
     match s {
         Set::Quetzal => Ramp::of(0x3a9a4a),
         Set::Viento => Ramp::of(0xa8bcd4),
@@ -93,7 +93,7 @@ fn mul(c: Color, k: f32) -> Color {
 }
 
 /// Escamas en relieve sobre lo que ya está pintado en el lienzo.
-fn scales(cv: &mut Canvas, top: i32, cw: i32, ch: i32) {
+pub(crate) fn scales(cv: &mut Canvas, top: i32, cw: i32, ch: i32) {
     cv.recolor(|x, y, c| {
         let row = (y - top).div_euclid(ch);
         let ly = (y - top).rem_euclid(ch);
@@ -110,7 +110,7 @@ fn scales(cv: &mut Canvas, top: i32, cw: i32, ch: i32) {
 }
 
 /// Sombrea una forma ya rellena como si fuera un volumen elipsoidal centrado en (cx, cy).
-fn volume(cv: &mut Canvas, cx: f32, cy: f32, rx: f32, ry: f32, r: &Ramp) {
+pub(crate) fn volume(cv: &mut Canvas, cx: f32, cy: f32, rx: f32, ry: f32, r: &Ramp) {
     cv.recolor(|x, y, _| {
         let dx = ((x as f32 + 0.5 - cx) / rx).clamp(-0.98, 0.98);
         let dy = ((y as f32 + 0.5 - cy) / ry).clamp(-0.98, 0.98);
@@ -121,7 +121,7 @@ fn volume(cv: &mut Canvas, cx: f32, cy: f32, rx: f32, ry: f32, r: &Ramp) {
 
 /// Pluma: raquis + vexilo afinado, con punta de otro color.
 #[allow(clippy::too_many_arguments)]
-fn feather(cv: &mut Canvas, base: Vec2, theta: f32, len: f32, droop: f32, w: f32, body: &Ramp, tip: &Ramp, tip_frac: f32) {
+pub(crate) fn feather(cv: &mut Canvas, base: Vec2, theta: f32, len: f32, droop: f32, w: f32, body: &Ramp, tip: &Ramp, tip_frac: f32) {
     let steps = (len * 1.5).max(4.0) as i32;
     let mut prev = base;
     let mut pw = 0.5;
@@ -406,7 +406,7 @@ fn serpent_helm(cv: &mut Canvas, pl: &Pal, hc: Vec2, hp: &HeadPal, fire: bool) {
 }
 
 /// Piel de escamas de Quetzalcóatl (brazos y piernas del guerrero serpiente, ticket 022).
-fn serpent_skin() -> Ramp {
+pub(crate) fn serpent_skin() -> Ramp {
     Ramp::hex4(0x081e1e, 0x103e36, 0x1b6450, 0x3ea482)
 }
 
@@ -610,7 +610,7 @@ fn cape(cv: &mut Canvas, pl: &Pal, set: Set, sh: Vec2, hip: Vec2, f: f32, t: f32
 }
 
 /// Dibuja un arma a lo largo de su eje: u = distancia desde la mano, v = desplazamiento lateral.
-fn weapon(cv: &mut Canvas, pl: &Pal, set: Set, hand: Vec2, theta: f32, t: f32) {
+pub(crate) fn weapon(cv: &mut Canvas, pl: &Pal, set: Set, hand: Vec2, theta: f32, t: f32) {
     let d = polar(theta);
     let n = vec2(-d.y, d.x);
     let cyl = |r: &Ramp, v: f32, rad: f32, x: i32, y: i32| {

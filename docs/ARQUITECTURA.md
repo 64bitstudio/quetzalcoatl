@@ -237,6 +237,11 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **`Ground::step(budget_ms)`:** hornea trozos pendientes, primero los visibles. El bucle le da 8 ms por cuadro y el fundido de entrada espera a que los trozos visibles estén listos (`World::ground_ready`).
   - **Luz:** el bucle usa el `LightMap` del rediseño con el ambiente del bioma. `World::lights()` da el aura del héroe y el brillo de las salidas.
   - **Fondo:** fuera del mapa se ve el fondo del bioma, con neblina en paralaje.
+- **`rpg/hero_art.rs` (ticket 030), guerrero serpiente en 4 direcciones:**
+  - **De lado:** reutiliza `sprites::player_canvas` y sus poses (la izquierda es el espejo).
+  - **De frente y de espaldas:** vistas nuevas (`hero_canvas`) armadas con las mismas piezas: piernas con sandalias, torso de escamas, collar y pectoral, braguero, brazos, cabeza de serpiente de frente o de nuca, penacho en abanico, capa y `sprites::weapon`. Su pose `FP` lleva las manos relativas a los hombros, el ángulo del arma, el agacharse y los pies levantados.
+  - **Animaciones:** quieto, caminar, 3 golpes, esquivar, daño y caer. `HeroSprites::new(&equip)` arma las texturas.
+  - **Revisión de arte:** `QZ_HOJA=frente|espaldas|lado` muestra la hoja de animaciones de una dirección.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
 ## Hacia dónde va
