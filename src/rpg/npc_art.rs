@@ -147,6 +147,18 @@ fn macehual(i: usize) -> Canvas {
     cv
 }
 
+/// Tinte de cada habitante: el eco de Ehécatl y el viejo tolteca son fantasmas translúcidos; el tlaloque es azul
+/// como la lluvia; el sacerdote del fuego, cobrizo.
+pub fn tint_of(kind: u8) -> Color {
+    match kind {
+        b'e' => Color::new(0.75, 0.92, 1.0, 0.62),
+        b'q' => Color::new(0.85, 0.82, 0.7, 0.6),
+        b'l' => Color::new(0.45, 0.8, 0.95, 1.0),
+        b'y' => Color::new(1.0, 0.72, 0.5, 1.0),
+        _ => WHITE,
+    }
+}
+
 /// Sprites de un habitante: (cuadros, ancla en el lienzo, tinte al dibujar).
 pub struct NpcSprites {
     pub frames: Vec<Spr>,
@@ -158,7 +170,8 @@ pub struct NpcSprites {
 pub fn canvases(kind: u8) -> (Vec<Canvas>, Vec2) {
     match kind {
         b'c' => ((0..2).map(cihuacoatl).collect(), vec2(AX, AY)),
-        b'm' => ((0..2).map(macehual).collect(), vec2(AX, AY)),
+        // el viejo tolteca, el tlaloque y el sacerdote del fuego (ticket 054) usan la figura del macehual con su tinte
+        b'm' | b'q' | b'l' | b'y' => ((0..2).map(macehual).collect(), vec2(AX, AY)),
         b'x' => (vec![crate::sprites::xolotl_canvas(6), crate::sprites::xolotl_canvas(0)], vec2(15.0, 22.0)),
         // el guerrero águila (ticket 052), con su arte de compañero de frente
         b'g' => ((0..2).map(|i| super::ally_art::canvas(super::party::AllyKind::Aguila, super::ally_art::View::Frente, super::ally_art::idle(i))).collect(), vec2(super::ally_art::AX, super::ally_art::AY)),
@@ -174,14 +187,14 @@ impl NpcSprites {
         let (cvs, a) = canvases(kind);
         NpcSprites {
             frames: cvs.iter().map(|c| Spr::new(c, a.x, a.y)).collect(),
-            tint: if kind == b'e' { Color::new(0.75, 0.92, 1.0, 0.62) } else { WHITE },
-            floats: kind == b'e',
+            tint: tint_of(kind),
+            floats: matches!(kind, b'e' | b'q'),
         }
     }
 }
 
 /// Los cuatro habitantes, en el orden de `KINDS`.
-pub const KINDS: [u8; 5] = *b"cxemg";
+pub const KINDS: [u8; 8] = *b"cxemgqly";
 
 #[cfg(test)]
 mod tests {

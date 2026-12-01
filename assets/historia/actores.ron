@@ -11,5 +11,9 @@
         (id: "mictlantecuhtli", nombre: "Mictlantecuhtli", color: 0xe8e0d0),
         (id: "tezcatlipoca", nombre: "Tezcatlipoca", color: 0x9aa4b8),
         (id: "itzpapalotl", nombre: "Itzpapálotl", color: 0xc080ff),
+        // quienes dan misiones secundarias (ticket 054)
+        (id: "tolteca", nombre: "Viejo tolteca", color: 0xd8ccb0, letra: Some('q')),
+        (id: "tlaloque", nombre: "Tlaloque", color: 0x70c8f0, letra: Some('l')),
+        (id: "sacerdote", nombre: "Sacerdote del fuego", color: 0xf0a060, letra: Some('y')),
     ],
 )
