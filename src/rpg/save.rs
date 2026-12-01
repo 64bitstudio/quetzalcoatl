@@ -108,6 +108,8 @@ pub struct Partida {
     pub posicion: Option<(f32, f32)>,
     /// Minutos de juego del reloj del mundo (069).
     pub minutos: f64,
+    /// Altares del viento despiertos (070).
+    pub altares: Vec<(i32, i32)>,
 }
 
 impl Default for Partida {
@@ -145,6 +147,7 @@ impl Default for Partida {
             cambios: Vec::new(),
             posicion: None,
             minutos: 0.0,
+            altares: Vec::new(),
         }
     }
 }

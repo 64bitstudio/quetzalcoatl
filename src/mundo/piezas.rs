@@ -435,6 +435,21 @@ pub fn cholula(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     lz.fill(cx + 62, cy + 12, z0 + 30, cx + 78, cy + 26, z0 + 33, RED);
 }
 
+/// Altar del viento (Ehécatl): pedestal redondo de piedra con franja de pluma verde y un caracol encima (070).
+pub fn altar_viento(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    for y in -3..=3 {
+        for x in -3..=3 {
+            if x * x + y * y <= 10 {
+                lz.fill(cx + x, cy + y, z0 - 1, cx + x + 1, cy + y + 1, z0 + 4, STONE);
+                if x * x + y * y >= 6 {
+                    lz.set(cx + x, cy + y, z0 + 2, FEATHER_GREEN);
+                }
+            }
+        }
+    }
+    lz.fill(cx - 1, cy - 1, z0 + 4, cx + 1, cy + 1, z0 + 6, SHELL);
+}
+
 /// Templo de 1325: plataforma baja de tierra con escalera y un adoratorio de tule y paja encima.
 pub fn templo_tule(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     lz.fill(cx - 10, cy - 10, z0 - 1, cx + 10, cy + 10, z0 + 5, ADOBE);

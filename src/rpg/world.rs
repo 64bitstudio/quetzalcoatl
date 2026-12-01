@@ -52,6 +52,9 @@ pub struct Input {
     pub dodge: bool,
     pub special: bool,
     pub frenzy: bool,
+    /// El viento (070): ráfaga (V) y planeo (B).
+    pub rafaga: bool,
+    pub planeo: bool,
 }
 
 impl Input {
@@ -79,6 +82,8 @@ impl Input {
             attack_down: is_key_down(KeyCode::Z) || is_key_down(KeyCode::J),
             dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)),
             special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
+            rafaga: is_key_pressed(KeyCode::V),
+            planeo: is_key_pressed(KeyCode::B),
             frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O),
             use_item: is_key_pressed(KeyCode::R),
             order: is_key_pressed(KeyCode::G),
@@ -219,6 +224,58 @@ impl Hero {
     }
 }
 
+/// El viento de Ehécatl (070): una ráfaga corta y rápida, o un planeo que cruza agua y baja riscos.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Soplo {
+    #[default]
+    Nada,
+    /// Segundos que quedan y dirección.
+    Rafaga(f32, Vec2),
+    /// Segundos que quedan, dirección y altura de donde salió (no sube por encima).
+    Planeo(f32, Vec2, i32),
+}
+
+pub const RAFAGA_DUR: f32 = 0.22;
+pub const RAFAGA_VEL: f32 = 290.0;
+pub const RAFAGA_COOL: f32 = 1.0;
+pub const RAFAGA_TONALLI: f32 = 8.0;
+pub const PLANEO_DUR: f32 = 0.8;
+pub const PLANEO_VEL: f32 = 115.0;
+pub const PLANEO_COOL: f32 = 2.0;
+pub const PLANEO_TONALLI: f32 = 15.0;
+
+/// El mundo visto por quien planea: el agua y los bordes de riscos no más altos que el punto de salida no estorban.
+struct Planeo<'a> {
+    zone: &'a Zone,
+    alt0: i32,
+}
+
+impl motion::Grid for Planeo<'_> {
+    fn solid(&self, tx: i32, ty: i32) -> bool {
+        match self.zone.at(tx, ty) {
+            Cell::Agua => false,
+            Cell::Muro => match &self.zone.abierto {
+                Some(m) => m.casilla(tx, ty).alt as i32 > self.alt0 + crate::mundo::SUBIDA,
+                None => true,
+            },
+            _ => self.zone.solid(tx, ty),
+        }
+    }
+    fn pit(&self, _: i32, _: i32) -> bool {
+        false
+    }
+}
+
+/// La dirección en que mira el héroe, como vector (cenital: abajo es +y).
+fn mirada(f: Facing) -> Vec2 {
+    match f {
+        Facing::Abajo => vec2(0.0, 1.0),
+        Facing::Arriba => vec2(0.0, -1.0),
+        Facing::Izquierda => vec2(-1.0, 0.0),
+        Facing::Derecha => vec2(1.0, 0.0),
+    }
+}
+
 /// Datos del reloj del mundo (`assets/datos/reloj.ron`, ticket 069).
 #[derive(serde::Deserialize)]
 pub struct Reloj {
@@ -272,6 +329,13 @@ pub struct World {
     pub anio: i32,
     /// Minutos de juego transcurridos en el mundo abierto (reloj del mundo, 069).
     pub minutos: f64,
+    /// El viento (070): soplo en curso y enfriamientos de la ráfaga y el planeo.
+    pub soplo: Soplo,
+    pub rafaga_cool: f32,
+    pub planeo_cool: f32,
+    /// Altares del viento despiertos (casillas, 070) y el menú de viaje abierto (cursor).
+    pub altares: std::collections::BTreeSet<(i32, i32)>,
+    pub viaje: Option<usize>,
     /// Terreno horneado de la zona actual (lo hornea el bucle con `Ground::step`).
     pub ground: Ground,
     /// Lo pone el bucle: ¿ya están horneados los trozos visibles? El fundido de entrada los espera.
@@ -478,6 +542,10 @@ impl World {
         let tenoch = cerca_pisable(&zone, (tx - 2, ty + 5), Some(start));
         zone.start = Some(zone::tile_center(start.0 as usize, start.1 as usize));
         zone.extra.insert(tenoch, Cell::Npc(b't'));
+        // los altares del viento del mundo (070)
+        for (a, _) in m.altares() {
+            zone.extra.insert(a, Cell::Altar);
+        }
         let mut w = World::con_zona(zone);
         w.flags.insert("semilla".into(), semilla as i32);
         w.respawn = (zone::MUNDO.into(), None);
@@ -503,6 +571,11 @@ impl World {
             era: 1,
             anio: 1325,
             minutos: 0.0,
+            soplo: Soplo::Nada,
+            rafaga_cool: 0.0,
+            planeo_cool: 0.0,
+            altares: Default::default(),
+            viaje: None,
             ground,
             ground_ready: true,
             hero,
@@ -666,7 +739,44 @@ impl World {
         self.hero.tonalli = self.hero.tonalli_max();
         self.respawn = (self.zone.id.clone(), Some(a));
         self.want_save = true;
-        self.notice = Some(("El altar de Quetzalcóatl guarda tu camino.".into(), NOTICE_TIME));
+        if self.zone.abierto.is_some() {
+            // los altares del viento (070): despertar uno lo vuelve destino; con dos o más, se puede viajar
+            let nuevo = self.altares.insert((a.0 as i32, a.1 as i32));
+            let nombre = self.nombre_altar((a.0 as i32, a.1 as i32));
+            self.notice = Some((if nuevo { format!("Despierta el altar del viento de {nombre}.") } else { format!("El viento te espera en {nombre}.") }, NOTICE_TIME));
+            if !nuevo && self.altares.len() >= 2 {
+                self.viaje = Some(0);
+            }
+        } else {
+            self.notice = Some(("El altar de Quetzalcóatl guarda tu camino.".into(), NOTICE_TIME));
+        }
+    }
+
+    /// El nombre del lugar de un altar del viento.
+    pub fn nombre_altar(&self, a: (i32, i32)) -> String {
+        self.zone.abierto.as_ref().and_then(|m| m.altares().into_iter().find(|(p, _)| *p == a).map(|(_, n)| n)).unwrap_or_default()
+    }
+
+    /// Destinos del viaje: los altares despiertos menos aquel en que se está, por nombre.
+    pub fn destinos(&self) -> Vec<((i32, i32), String)> {
+        let aqui = self.altar_in_reach().map(|(x, y)| (x as i32, y as i32));
+        let mut d: Vec<((i32, i32), String)> = self.altares.iter().filter(|a| Some(**a) != aqui).map(|a| (*a, self.nombre_altar(*a))).collect();
+        d.sort_by(|a, b| a.1.cmp(&b.1));
+        d
+    }
+
+    /// Viaja con el viento a un altar despierto: aparece a su lado, con el grupo (070).
+    pub fn viajar(&mut self, a: (i32, i32)) {
+        if let Some(p) = World::beside(&self.zone, (a.0 as usize, a.1 as usize)) {
+            self.hero.pos = p;
+            self.hero.last_safe = p;
+            self.soplo = Soplo::Nada;
+            self.party.gather(self.hero_center(), &self.zone);
+            self.snap_camera();
+            self.fade = super::zone::Fade::Entra(0.0);
+            self.notice = Some((format!("El viento te lleva a {}.", self.nombre_altar(a)), NOTICE_TIME));
+        }
+        self.viaje = None;
     }
 
     /// Dónde reaparecer junto a un altar: el primer tile pisable de alrededor (abajo primero).
@@ -755,6 +865,7 @@ impl World {
             era: self.era,
             anio: self.anio,
             minutos: self.minutos,
+            altares: self.altares.iter().copied().collect(),
             explorado: self.explorado.a_hex(),
             cambios: mundo.as_ref().map(|m| m.cambios.iter().map(|(&(x, y), c)| (x, y, c.alt, format!("{:?}", c.suelo))).collect()).unwrap_or_default(),
             posicion: posicion.map(|p| (p.x, p.y)),
@@ -784,6 +895,7 @@ impl World {
         w.explorado = crate::iso::hud::Explorado::de_hex(&p.explorado).unwrap_or_default();
         w.era = p.era.max(1);
         w.minutos = p.minutos;
+        w.altares = p.altares.iter().copied().collect();
         w.anio = if p.anio != 0 { p.anio } else { 1325 };
         let h = &mut w.hero;
         h.level = Level { level: p.nivel.max(1), xp: p.xp };
@@ -1136,6 +1248,18 @@ impl World {
 
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
+        // el menú de viaje del altar detiene el mundo (070)
+        if let Some(cur) = self.viaje {
+            let d = self.destinos();
+            if d.is_empty() || input.special || input.dodge {
+                self.viaje = None;
+            } else if input.nav_up || input.nav_down {
+                self.viaje = Some(if input.nav_up { (cur + d.len() - 1) % d.len() } else { (cur + 1) % d.len() });
+            } else if input.talk {
+                self.viajar(d[cur.min(d.len() - 1)].0);
+            }
+            return;
+        }
         if self.zone.abierto.is_some() {
             let c = self.hero_center();
             self.explorado.marcar((c.x / TS) as i32, (c.y / TS) as i32, 14);
@@ -1365,6 +1489,24 @@ impl World {
             }
         } else {
             let dir = motion::input_dir(input.left, input.right, input.up, input.down);
+            // el viento (070): la ráfaga y el planeo gastan tonalli y tienen enfriamiento
+            self.rafaga_cool = (self.rafaga_cool - dt).max(0.0);
+            self.planeo_cool = (self.planeo_cool - dt).max(0.0);
+            let libre = h.action == fight::Action::Libre && self.soplo == Soplo::Nada;
+            let rumbo = if dir != Vec2::ZERO { dir.normalize() } else { mirada(h.facing) };
+            if libre && input.rafaga && self.rafaga_cool <= 0.0 && h.tonalli >= RAFAGA_TONALLI {
+                h.tonalli -= RAFAGA_TONALLI;
+                self.rafaga_cool = RAFAGA_COOL;
+                self.soplo = Soplo::Rafaga(RAFAGA_DUR, rumbo);
+                self.sfx.push(super::music::Sfx::Viento);
+            } else if libre && input.planeo && self.planeo_cool <= 0.0 && h.tonalli >= PLANEO_TONALLI {
+                h.tonalli -= PLANEO_TONALLI;
+                self.planeo_cool = PLANEO_COOL;
+                let c = h.pos + FEET / 2.0;
+                let alt0 = self.zone.abierto.as_ref().map_or(0, |m| m.casilla((c.x / TS) as i32, (c.y / TS) as i32).alt as i32);
+                self.soplo = Soplo::Planeo(PLANEO_DUR, rumbo, alt0);
+                self.sfx.push(super::music::Sfx::Viento);
+            }
             let (vel, turn) = fight_motion(h, dir);
             if turn {
                 h.facing = Facing::from_dir(dir, h.facing);
@@ -1373,11 +1515,33 @@ impl World {
             if h.moving {
                 h.walk_t += dt;
             }
-            h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, vel * dt).0;
+            let mut planeando = false;
+            match self.soplo {
+                Soplo::Rafaga(t, d) => {
+                    h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, d * RAFAGA_VEL * dt).0;
+                    self.soplo = if t - dt > 0.0 { Soplo::Rafaga(t - dt, d) } else { Soplo::Nada };
+                }
+                Soplo::Planeo(t, d, alt0) => {
+                    planeando = true;
+                    h.pos = motion::move_and_slide(&Planeo { zone: &self.zone, alt0 }, h.pos, FEET, d * PLANEO_VEL * dt).0;
+                    if t - dt > 0.0 {
+                        self.soplo = Soplo::Planeo(t - dt, d, alt0);
+                    } else {
+                        self.soplo = Soplo::Nada;
+                        // si el viento no alcanzó tierra, vuelve al último suelo firme
+                        if motion::overlaps_solid(&self.zone, Rect::new(h.pos.x, h.pos.y, FEET.x, FEET.y)) {
+                            h.pos = h.last_safe;
+                            h.hp = (h.hp - 1).max(1);
+                            self.notice = Some(("El viento no alcanzó la orilla.".into(), NOTICE_TIME));
+                        }
+                    }
+                }
+                Soplo::Nada => h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, vel * dt).0,
+            }
             // el suelo quebradizo y las salidas no sirven de punto de reaparición (en una sala sellada, la puerta
             // regresa al héroe a su último punto seguro: si ese fuera la puerta misma, quedaría atrapado en ella)
             let unsafe_cell = matches!(self.zone.cell_under(h.pos), Cell::Trampa(b'%') | Cell::Salida(_));
-            if motion::firm_ground(&self.zone, h.pos, FEET) && !unsafe_cell {
+            if !planeando && motion::firm_ground(&self.zone, h.pos, FEET) && !unsafe_cell && !motion::overlaps_solid(&self.zone, Rect::new(h.pos.x, h.pos.y, FEET.x, FEET.y)) {
                 h.last_safe = h.pos;
             } else if motion::over_pit(&self.zone, h.pos, FEET) {
                 h.fall_t = Some(0.0);
@@ -1760,6 +1924,18 @@ impl World {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
         } else if self.altar_in_reach().is_some() && !self.fade.busy() {
             font::draw_centered("E: orar en el altar (guardar)", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
+        }
+        if let Some(cur) = self.viaje {
+            let d = self.destinos();
+            let alto = 26.0 + d.len() as f32 * 12.0;
+            let (x0, y0) = (VW / 2.0 - 90.0, VH / 2.0 - alto / 2.0);
+            draw_rectangle(x0, y0, 180.0, alto, Color::new(0.06, 0.05, 0.07, 0.92));
+            draw_rectangle_lines(x0, y0, 180.0, alto, 1.0, hex(0xe8c05c));
+            font::draw("Viajar con el viento", x0 + 8.0, y0 + 6.0, 1.0, hex(0xe8c05c));
+            for (i, (_, n)) in d.iter().enumerate() {
+                let c = if i == cur { hex(0xf2e6c9) } else { hex(0x9c8f78) };
+                font::draw(&format!("{} {n}", if i == cur { ">" } else { " " }), x0 + 10.0, y0 + 20.0 + i as f32 * 12.0, 1.0, c);
+            }
         }
         if let Some(t) = self.dead {
             let a = (t / 0.4).min(1.0);
@@ -2468,6 +2644,81 @@ mod tests {
         w.apply_effects(&[super::script::Efecto::Anio(1351)]);
         assert_eq!(w.anio, 1351);
         assert!(crate::calendar::fuego_nuevo(1351), "1351 es año 2 Ácatl");
+    }
+
+    /// Un canal de agua de `ancho` tiles entre dos orillas, y un muro al final; el héroe en la orilla izquierda.
+    fn canal(ancho: usize) -> World {
+        let agua = "~".repeat(ancho);
+        let fila = format!("#....{agua}.......#");
+        let w = fila.len();
+        let borde = "#".repeat(w);
+        let mapa = format!("---\n{borde}\n{fila}\n{fila}\n{fila}\n{borde}\n");
+        let mut w = World::con_zona(zone::parse("canal", &mapa).unwrap());
+        w.hero.pos = zone::tile_center(3, 2);
+        w.hero.last_safe = w.hero.pos;
+        w.hero.facing = Facing::Derecha;
+        w
+    }
+
+    fn soplar(w: &mut World, i: Input) {
+        w.update(1.0 / 60.0, i);
+        for _ in 0..90 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+    }
+
+    #[test]
+    fn the_glide_crosses_a_narrow_channel_but_not_a_wide_one() {
+        let mut w = canal(3);
+        let t0 = w.hero.tonalli;
+        soplar(&mut w, Input { planeo: true, ..Default::default() });
+        assert!(w.hero_center().x > (4 + 3) as f32 * TS, "cruzó el canal de 3: {}", w.hero_center().x / TS);
+        assert!(w.hero.tonalli < t0, "el planeo gasta tonalli");
+        assert!(w.planeo_cool > 0.0 || w.soplo == Soplo::Nada);
+        // uno de 9 no se alcanza: vuelve a la orilla de salida, sin quedar en el agua
+        let mut w = canal(9);
+        soplar(&mut w, Input { planeo: true, ..Default::default() });
+        assert!(w.hero_center().x < 5.0 * TS, "volvió a la orilla: {}", w.hero_center().x / TS);
+        assert!(!motion::overlaps_solid(&w.zone, Rect::new(w.hero.pos.x, w.hero.pos.y, FEET.x, FEET.y)));
+    }
+
+    #[test]
+    fn the_gust_dashes_but_stops_at_the_water() {
+        let mut w = canal(3);
+        let x0 = w.hero_center().x;
+        soplar(&mut w, Input { rafaga: true, ..Default::default() });
+        let x1 = w.hero_center().x;
+        assert!(x1 > x0 + TS * 0.5, "la ráfaga avanza");
+        assert!(x1 < 5.0 * TS, "se detiene en la orilla: {}", x1 / TS);
+        // tras el enfriamiento se puede otra vez; sin tonalli, no
+        w.hero.tonalli = 0.0;
+        let x2 = w.hero_center().x;
+        soplar(&mut w, Input { rafaga: true, ..Default::default() });
+        assert_eq!(w.hero_center().x, x2, "sin tonalli no sopla");
+    }
+
+    #[test]
+    fn wind_altars_wake_up_become_destinations_and_are_saved() {
+        let mut w = World::new();
+        let m = w.zone.abierto.clone().unwrap();
+        let altares = m.altares();
+        assert!(altares.len() >= 15, "un altar por ciudad, isla, santuario y ancla: {}", altares.len());
+        assert!(altares.iter().any(|(_, n)| n == "Tenochtitlan") && altares.iter().any(|(_, n)| n == "Teotihuacan"));
+        let (a, b) = (altares[0].0, altares[1].0);
+        w.use_altar((a.0 as usize, a.1 as usize));
+        w.use_altar((b.0 as usize, b.1 as usize));
+        assert_eq!(w.altares.len(), 2);
+        assert!(w.viaje.is_none(), "despertar no abre el viaje");
+        // orar otra vez en uno despierto abre el viaje; confirmar lleva al otro
+        w.hero.pos = World::beside(&w.zone, (b.0 as usize, b.1 as usize)).unwrap();
+        w.use_altar((b.0 as usize, b.1 as usize));
+        assert_eq!(w.viaje, Some(0));
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        assert!(w.viaje.is_none());
+        let c = w.hero_center();
+        assert!((c - vec2(a.0 as f32 * TS + 8.0, a.1 as f32 * TS + 8.0)).length() < 3.0 * TS, "junto al altar de destino");
+        // se guardan
+        assert_eq!(World::from_partida(&w.to_partida()).altares, w.altares);
     }
 
     #[test]

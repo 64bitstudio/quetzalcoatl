@@ -31,6 +31,6 @@
   - **xiuhpohualli:** 18×20 + 5 nemontemi, ida y vuelta juliana, y el 13 de agosto de 1521 juliano es el 23 gregoriano;
   - **reloj:** una hora por minuto real, un día por cada 24 minutos y la luz de noche menor que la de día, y el reloj se guarda;
   - **Fuego Nuevo:** guarda, era 2, su escena y el efecto `Anio`.
-- **Medición:** de noche, con las luces, el juego sigue a 60 fps.
+- **Medición:** de noche, con las luces, el juego corre a 59.5 fps de media con el peor cuadro en 31 ms (el cálculo de luz por píxel cuesta). *Corregido en el 070: el registro original decía "sigue a 60 fps".*
 - **Captura:** `docs/capturas/069-noche.png`, con el atardecer (19 h) y la noche (23 h).
 - **Pendiente del PO:** la convención del calendario solar (Sahagún) y el texto de la escena del Fuego Nuevo.

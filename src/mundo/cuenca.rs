@@ -347,6 +347,8 @@ pub enum Dibujo {
     Tula { cx: i32, cy: i32, z0: i32 },
     Xochicalco { cx: i32, cy: i32, z0: i32 },
     Cholula { cx: i32, cy: i32, z0: i32 },
+    /// Altar del viento en la casilla `(tx, ty)` (070).
+    Altar { tx: i32, ty: i32, z0: i32 },
 }
 
 impl Dibujo {
@@ -361,6 +363,7 @@ impl Dibujo {
             Dibujo::Tula { cx, cy, .. } => (cx - 32, cy - 32, cx + 32, cy + 50),
             Dibujo::Xochicalco { cx, cy, .. } => (cx - 46, cy - 46, cx + 46, cy + 46),
             Dibujo::Cholula { cx, cy, .. } => (cx + 40, cy - 10, cx + 100, cy + 60),
+            Dibujo::Altar { tx, ty, .. } => (tx * VOX - 4, ty * VOX - 4, tx * VOX + 12, ty * VOX + 12),
         }
     }
 
@@ -374,6 +377,7 @@ impl Dibujo {
             Dibujo::Tula { cx, cy, z0 } => piezas::tula(lz, cx, cy, z0),
             Dibujo::Xochicalco { cx, cy, z0 } => piezas::xochicalco(lz, cx, cy, z0),
             Dibujo::Cholula { cx, cy, z0 } => piezas::cholula(lz, cx, cy, z0),
+            Dibujo::Altar { tx, ty, z0 } => piezas::altar_viento(lz, tx * VOX + VOX / 2, ty * VOX + VOX / 2, z0),
         }
     }
 }
@@ -548,8 +552,51 @@ impl Obras {
                 }
             }
         }
+        // los altares del viento (070): junto a cada ciudad, isla y santuario, en tierra libre cercana
+        for l in &c.lugares {
+            if !matches!(l.tipo, TipoLugar::Ciudad | TipoLugar::Isla | TipoLugar::Santuario | TipoLugar::Ruinas) {
+                continue;
+            }
+            let (lx, ly) = Cuenca::en_mundo(l);
+            if let Some(p) = libre_cerca(&o, &base, (lx + 3, ly + 3)) {
+                o.poner_altar(p, base(p.0, p.1).alt as i32);
+            }
+        }
         o
     }
+
+    /// Pone un altar del viento en la casilla (sólido; sin plantas alrededor).
+    pub fn poner_altar(&mut self, p: (i32, i32), z0: i32) {
+        self.dibujos.push(Dibujo::Altar { tx: p.0, ty: p.1, z0 });
+        self.ocupadas.insert(p);
+        for y in p.1 - 1..=p.1 + 1 {
+            for x in p.0 - 1..=p.0 + 1 {
+                self.sin_plantas.insert((x, y));
+            }
+        }
+    }
+}
+
+/// La casilla de tierra libre más cercana a `t` (con su vecina de abajo libre, para orar), en espiral.
+pub fn libre_cerca(o: &Obras, base: &dyn Fn(i32, i32) -> Casilla, t: (i32, i32)) -> Option<(i32, i32)> {
+    let libre = |x: i32, y: i32| {
+        let b = o.terreno.get(&(x, y)).copied().unwrap_or_else(|| base(x, y));
+        !b.agua() && !o.ocupadas.contains(&(x, y)) && b.alt as i32 > NIVEL_AGUA
+    };
+    for r in 0i32..10 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs() != r && dy.abs() != r {
+                    continue;
+                }
+                let (x, y) = (t.0 + dx, t.1 + dy);
+                if libre(x, y) && libre(x, y + 1) && (base(x, y).alt as i32 - base(x, y + 1).alt as i32).abs() <= 2 {
+                    return Some((x, y));
+                }
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

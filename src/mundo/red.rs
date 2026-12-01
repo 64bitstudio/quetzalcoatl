@@ -259,6 +259,21 @@ impl Red {
                 red.sin_plantas.extend(o.sin_plantas);
             }
         }
+        // altares del viento en las anclas (070)
+        for a in red.anclas.clone() {
+            let terr = red.terreno.clone();
+            let base = |x: i32, y: i32| terr.get(&(x, y)).copied().unwrap_or_else(|| pura(x, y));
+            let mut o = cuenca::Obras::default();
+            o.ocupadas.extend(red.ocupadas.iter().copied());
+            o.ocupadas.extend(camino.iter().copied());
+            if let Some(p) = cuenca::libre_cerca(&o, &base, (a.tx + 4, a.ty + 6)) {
+                let mut nuevo = cuenca::Obras::default();
+                nuevo.poner_altar(p, base(p.0, p.1).alt as i32);
+                red.dibujos.extend(nuevo.dibujos);
+                red.ocupadas.extend(nuevo.ocupadas);
+                red.sin_plantas.extend(nuevo.sin_plantas);
+            }
+        }
         for (ci, r) in red.caminos.clone().iter().enumerate() {
             let mut i = 30;
             while i + 30 < r.len() {

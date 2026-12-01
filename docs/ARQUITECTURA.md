@@ -618,6 +618,17 @@ flowchart LR
   (disparador `FuegoNuevo`).
 - `QZ_HORA=h` pone el reloj a una hora (capturas).
 
+## El viento de Ehécatl (ticket 070)
+
+- **Ráfaga** (V): 0.22 s a 290 px/s con la colisión normal (no cruza agua); 8 de tonalli; 1 s de enfriamiento.
+- **Planeo** (B): 0.8 s a 115 px/s (unas 6 casillas) con una vista propia de la colisión (`Planeo`): el agua y los
+  bordes de riscos no más altos que el punto de salida no estorban; árboles, casas y lo más alto sí. Si termina sobre
+  algo no pisable, vuelve al último suelo firme (−1 de vida). 15 de tonalli; 2 s de enfriamiento.
+- **Altares del viento:** pieza `altar_viento`; el mundo los pone junto a cada ciudad, isla, santuario y ruina de la
+  cuenca (`Obras`) y junto a cada ancla (`Red`); `Mundo::altares()` da casilla y nombre. Orar despierta el altar
+  (guarda, cura, punto de reaparición); en uno ya despierto, con dos o más despiertos, se abre el menú de viaje
+  (`World::viaje`): el viento lleva al otro altar con un fundido. Se guardan en `altares` (v3).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
