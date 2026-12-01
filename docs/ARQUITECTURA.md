@@ -210,6 +210,20 @@ Quetzalcóatl ya no tiene cara humana: `serpent_face` dibuja una cabeza de serpi
 | `terrain.rs` / `light.rs` | Terreno horneado sin cuadrícula (018) y mapa de luz (017) |
 | `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel: Jersey 10 (OFL, `assets/fonts/`), incrustada y rasterizada con `fontdue` a su rejilla (ticket 016) |
 
+## Modo cenital (`src/rpg/`, pivote a RPG)
+
+Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. Por ahora se entra con `QZ_SCENE=cenital`:
+`main.rs` llama a `rpg::run()`, que tiene su propio bucle, el mismo render target de 768×432 y la escala de `render::fit_scale`.
+
+- **`rpg/motion.rs` (ticket 027), lógica pura:**
+  - **Movimiento:** dirección de 8 vías normalizada y colisión por ejes de una caja de pies (10×6) contra un `trait Grid` (`solid`, `pit`).
+  - **Esquinas:** *corner nudge* de hasta 4 px; en diagonal, deslizamiento por la colisión por ejes.
+  - **Abismos:** se cae cuando el centro de los pies está sobre uno, y se reaparece en el último suelo firme (`firm_ground`).
+  - **Cámara:** con zona muerta, acotada al mapa (o centrada si el mapa es chico).
+  - **Profundidad:** orden de dibujo por la `y` de los pies (`draw_order`).
+  - **Dirección del sprite:** `Facing` de 4 direcciones; en diagonal conserva el eje anterior para no parpadear.
+- **`rpg/world.rs`:** sala de prueba en texto (`#` muro, `~` agua, `o` abismo, `J` vasija, `P` pilar, `@` inicio), héroe provisional y dibujo con y-sort. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

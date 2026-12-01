@@ -25,6 +25,7 @@ mod refuge;
 mod render;
 mod rng;
 mod rooms;
+mod rpg;
 mod run;
 mod scenery;
 mod sprites;
@@ -223,6 +224,11 @@ async fn main() {
     let fixed = std::env::var("QZ_SEED").ok().and_then(|v| v.parse::<u64>().ok());
     rand::srand(fixed.unwrap_or(miniquad::date::now() as u64));
     prevent_quit();
+    // modo cenital del pivote a RPG (tickets 027+): por ahora solo como escena de depuración
+    if std::env::var("QZ_SCENE").is_ok_and(|s| s == "cenital") {
+        rpg::run().await;
+        return;
+    }
     let mut g = Game::new().await;
 
     let shot = std::env::var("QZ_SHOT").ok();

@@ -151,9 +151,22 @@ mod tests {
 
     /// Todas las cadenas literales del código fuente (para comprobar que la fuente las cubre).
     fn game_strings() -> Vec<String> {
+        // recorre src/ y sus subcarpetas (src/rpg/ desde el ticket 027)
+        let mut files = Vec::new();
+        let mut dirs = vec![std::path::PathBuf::from("src")];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files.push(p);
+                }
+            }
+        }
         let mut out = Vec::new();
-        for e in std::fs::read_dir("src").unwrap() {
-            let src = std::fs::read_to_string(e.unwrap().path()).unwrap();
+        for f in files {
+            let src = std::fs::read_to_string(f).unwrap();
             for line in src.lines().filter(|l| !l.trim_start().starts_with("//")) {
                 let parts: Vec<&str> = line.split('"').collect();
                 for (i, p) in parts.iter().enumerate() {
