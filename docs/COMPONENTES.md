@@ -39,9 +39,13 @@ Con el pivote a roguelite se agregan Tamoanchan, elección de puertas/bendicione
 - **Diálogo** (ticket 031): marco ornamental del color del habitante al pie de la pantalla, con su nombre y la línea actual. Una "E" parpadea para avanzar. Si hay alguien al alcance sin diálogo abierto, abajo se lee "E: hablar". Un "!" amarillo flota sobre quien tiene algo nuevo que decir.
 - **Fundido negro** de 0.25 s al cambiar de zona.
 - **HUD de combate y progreso:** barras de vida, tonalli y frenesí; nivel con barra de experiencia; el consumible del atajo R con cuántos quedan.
-- **Menú** (Esc / I / Tab): panel con marco ornamental y pestañas Equipo · Bolsa · Estado · Opciones. Se navega con flechas o WASD, Enter acepta y Esc vuelve o cierra.
+- **Menú** (Esc / I / Tab): panel con marco ornamental y pestañas Equipo · Bolsa · Estado · Grupo · Opciones. Se navega con flechas o WASD, Enter acepta y Esc vuelve o cierra.
   - **Equipo:** al elegir una pieza, la comparación sale a la derecha (verde lo que mejora, rojo lo que empeora).
   - **Bolsa:** lugares usados abajo.
   - **Estado:** tabla de atributos por origen.
+  - **Grupo (ticket 047):** los compañeros reclutados, cada uno en el grupo o en la aldea. Enter lleva o deja (a lo más 2; si ya hay 2, sale el primero). A la derecha: nivel, vida, daño, si ataca de cerca o de lejos, y sus habilidades.
+- **Retratos de diálogo (ticket 047):** 64×64 procedurales (la cabeza de la vista de frente, ampliada sobre el color del personaje, con marco dorado), a la izquierda de la caja de diálogo. Hay retrato de Cihuacóatl, el guerrero águila, Mictecacíhuatl, Xólotl, el eco de Ehécatl y los primeros humanos.
+- **HUD de grupo (ticket 046):** abajo a la izquierda; se oculta durante los diálogos.
+- Capturas de compañeros: `docs/capturas/047-*.png`.
   - Capturas: `docs/capturas/038-menu-*.png`.
 

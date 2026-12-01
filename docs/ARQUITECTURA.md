@@ -434,6 +434,24 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **HUD de grupo:** abajo a la izquierda, con nombre, vida o "caído" y una marca `>` en quien lleva el mando. Hay además un triángulo dorado sobre el compañero al mando.
   - **Variables de depuración:** `QZ_LIDER=1` y `QZ_CAIDO=1`.
 
+- **Compañeros (ticket 047):**
+  - **Datos:** `assets/datos/companeros.ron` (`party::datos`) guarda vida, daño, crecimiento, alcance, velocidad y habilidades de los cuatro compañeros. `Ally::recompute` y `Ally::damage` los aplican según el nivel.
+  - **Habilidades (`party::Skill`):** las usa la IA sola. Las de ataque, solo mientras pelea; la curación, siempre.
+    - Xólotl: aullido que aturde.
+    - Cihuacóatl: curación del más herido y molienda de huesos en área.
+    - Guerrero águila: dardo de átlatl de lejos, lluvia de tres dardos y grito de guerra.
+    - Mictecacíhuatl: maldición (recibe +50% de daño) y abrazo de la muerte, que daña y la cura.
+  - **Efectos en el mundo:** la IA devuelve `AllyEvent` y `World::apply_ally_event` los aplica:
+    - los dardos son proyectiles del grupo;
+    - la maldición queda en el enemigo (`Foe::curse`, anillo morado);
+    - el grito suma daño al héroe y a los compañeros (`war_cry_mult`).
+  - **Progresión:** los compañeros activos ganan toda la experiencia; los que esperan, `xp_inactivos` (40%).
+  - **Orden "seguir":** el compañero sigue al líder y se defiende de lo que tenga a menos de 36 px.
+  - **Arte (`rpg/ally_art.rs`):** una figura procedural con frente, espaldas y lado, vestida según el personaje. Tiene 2 cuadros de reposo, 4 de paso y el golpe. Xólotl conserva su arte de lado.
+  - **Retratos 64×64:** `ally_art::portraits`, en la caja de diálogo.
+  - **Depuración:** `QZ_GRUPO=cihuacoatl,aguila` recluta y lleva; `QZ_HOJA=companeros` muestra la hoja de arte; `QZ_MENU=grupo` abre la pestaña Grupo.
+- **Puertas selladas:** la puerta de una sala sellada empuja al héroe una casilla hacia dentro. Las salidas nunca cuentan como punto seguro (hallazgo del 047: el héroe podía quedar atrapado en la puerta).
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

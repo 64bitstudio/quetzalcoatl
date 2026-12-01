@@ -1,0 +1,37 @@
+// Compañeros del grupo (ticket 047, HU-5 y P3 de docs/definiciones/rpg-cenital.md).
+//
+// Al nivel N, la vida es vida + floor(vida_nivel × (N − 1)) y el daño, dano + floor(dano_nivel × (N − 1)).
+// Los compañeros inactivos (en la aldea) ganan xp_inactivos × la experiencia de cada derrota (redondeada hacia
+// abajo).
+//
+// Habilidades: la IA las usa sola cuando se cumplen sus condiciones y su enfriamiento (segundos) terminó.
+//   aullido    aturde `duracion` s a los enemigos a menos de `radio` (con 2 o más cerca).
+//   curar      cura `potencia` % de la vida máxima al miembro más herido (bajo 50 %) a menos de `radio`.
+//   molienda   onda que muele huesos: `potencia` de daño a los enemigos a menos de `radio` (con 2 o más cerca).
+//   lluvia     tres dardos en abanico de `potencia` de daño cada uno, a un enemigo a menos de `radio`.
+//   grito      grito de guerra: el grupo hace `potencia` % más de daño durante `duracion` s.
+//   maldicion  el enemigo con más vida a menos de `radio` recibe `potencia` % más de daño durante `duracion` s.
+//   abrazo     abrazo de la muerte (con menos de 60 % de vida): `potencia` de daño a un enemigo a menos de
+//              `radio` y se cura lo mismo.
+(
+    xp_inactivos: 0.4,
+    companeros: [
+        (id: "xolotl", vida: 10, vida_nivel: 2.0, dano: 2, dano_nivel: 0.34, alcance: 14.0, enfriamiento: 0.55, velocidad: 92.0, distancia: false,
+         habilidades: [(id: aullido, enfriamiento: 10.0, potencia: 0, radio: 40.0, duracion: 1.2)]),
+        (id: "cihuacoatl", vida: 12, vida_nivel: 2.5, dano: 2, dano_nivel: 0.3, alcance: 16.0, enfriamiento: 0.9, velocidad: 78.0, distancia: false,
+         habilidades: [
+            (id: curar, enfriamiento: 9.0, potencia: 35, radio: 120.0, duracion: 0.0),
+            (id: molienda, enfriamiento: 7.0, potencia: 3, radio: 30.0, duracion: 0.0),
+         ]),
+        (id: "aguila", vida: 11, vida_nivel: 2.0, dano: 2, dano_nivel: 0.34, alcance: 90.0, enfriamiento: 1.1, velocidad: 82.0, distancia: true,
+         habilidades: [
+            (id: lluvia, enfriamiento: 7.0, potencia: 2, radio: 90.0, duracion: 0.0),
+            (id: grito, enfriamiento: 16.0, potencia: 25, radio: 0.0, duracion: 5.0),
+         ]),
+        (id: "mictecacihuatl", vida: 14, vida_nivel: 2.5, dano: 3, dano_nivel: 0.4, alcance: 18.0, enfriamiento: 1.0, velocidad: 76.0, distancia: false,
+         habilidades: [
+            (id: maldicion, enfriamiento: 8.0, potencia: 50, radio: 100.0, duracion: 5.0),
+            (id: abrazo, enfriamiento: 6.0, potencia: 3, radio: 22.0, duracion: 0.0),
+         ]),
+    ],
+)

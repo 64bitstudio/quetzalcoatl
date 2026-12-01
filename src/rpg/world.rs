@@ -275,6 +275,9 @@ pub struct World {
     pub leader: Option<usize>,
     /// Quetzalcóatl cayó pero el grupo sigue en pie: se levanta al terminar el combate.
     pub hero_down: bool,
+    /// Grito de guerra del águila (ticket 047): segundos que quedan y % de daño extra del grupo.
+    pub war_cry: f32,
+    pub war_cry_pct: i32,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -405,6 +408,8 @@ impl World {
             ally_swing: 0,
             leader: None,
             hero_down: false,
+            war_cry: 0.0,
+            war_cry_pct: 0,
         };
         // Xólotl, el gemelo de Quetzalcóatl, acompaña desde el principio
         w.party.recruit(super::party::AllyKind::Xolotl, w.hero.pos + vec2(16.0, 8.0));
@@ -614,9 +619,7 @@ impl World {
                 if let Some(k) = super::party::AllyKind::from_id(&m.tipo) {
                     let mut a = super::party::Ally::new(k, pos);
                     a.level = Level { level: m.nivel.max(1), xp: m.xp };
-                    let (hp, ..) = k.base();
-                    a.max_hp = hp + (a.level.level as i32 - 1) * 2;
-                    a.hp = a.max_hp;
+                    a.recompute();
                     if let Some(o) = super::party::ORDERS.iter().find(|o| o.name() == m.orden) {
                         a.set_order(*o);
                     }
@@ -847,9 +850,10 @@ impl World {
                 h.walk_t += dt;
             }
             h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, vel * dt).0;
-            // el suelo quebradizo no sirve de punto de reaparición
-            let crumbly = matches!(self.zone.cell_under(h.pos), Cell::Trampa(b'%'));
-            if motion::firm_ground(&self.zone, h.pos, FEET) && !crumbly {
+            // el suelo quebradizo y las salidas no sirven de punto de reaparición (en una sala sellada, la puerta
+            // regresa al héroe a su último punto seguro: si ese fuera la puerta misma, quedaría atrapado en ella)
+            let unsafe_cell = matches!(self.zone.cell_under(h.pos), Cell::Trampa(b'%') | Cell::Salida(_));
+            if motion::firm_ground(&self.zone, h.pos, FEET) && !unsafe_cell {
                 h.last_safe = h.pos;
             } else if motion::over_pit(&self.zone, h.pos, FEET) {
                 h.fall_t = Some(0.0);
@@ -965,8 +969,21 @@ impl World {
                     self.lock_hint = 3.0;
                     self.notice = Some(("La sala está sellada mientras viva el guardián.".into(), NOTICE_TIME));
                 }
-                // se le regresa un paso para que no quede sobre la puerta
-                self.hero.pos = self.hero.last_safe;
+                // se le empuja una casilla hacia dentro de la sala (no a su último punto seguro: podría ser la puerta)
+                let c = self.hero_center();
+                let t = ((c.x / TS).floor() as i32, (c.y / TS).floor() as i32);
+                let mid = vec2(self.zone.w as f32, self.zone.h as f32) * TS / 2.0;
+                let inside = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .iter()
+                    .map(|(dx, dy)| (t.0 + dx, t.1 + dy))
+                    .filter(|n| super::path::walkable(&self.zone, *n) && !matches!(self.zone.at(n.0, n.1), Cell::Salida(_)))
+                    .min_by(|a, b| (zone::tile_center(a.0 as usize, a.1 as usize) - mid).length().total_cmp(&(zone::tile_center(b.0 as usize, b.1 as usize) - mid).length()));
+                if let Some(n) = inside {
+                    self.hero.pos = zone::tile_center(n.0 as usize, n.1 as usize) - FEET / 2.0;
+                    self.hero.last_safe = self.hero.pos;
+                } else {
+                    self.hero.pos = self.hero.last_safe;
+                }
             }
             Cell::Salida(l) => {
                 // solo se sale caminando a propósito (un empujón no saca de la sala)
@@ -1155,7 +1172,7 @@ impl World {
     }
 
     /// HUD (cámara de pantalla activa): nombre de la zona, vida, avisos y fundido.
-    pub fn draw_hud(&self) {
+    pub fn draw_hud(&self, art: &Art) {
         draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
         font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
         self.draw_fight_hud();
@@ -1170,9 +1187,17 @@ impl World {
             let (x, y, w, h) = (12.0, VH - 62.0, VW - 24.0, 52.0);
             draw_rectangle(x, y, w, h, Color::new(0.03, 0.02, 0.05, 0.94));
             crate::codice::ornate_frame(x, y, w, h, hex(npc.color()));
-            font::draw_s(npc.name(), x + 10.0, y + 7.0, 1.0, hex(npc.color()));
-            for (i, l) in font::wrap(d.lines[line], 66).iter().enumerate() {
-                font::draw(l, x + 10.0, y + 19.0 + i as f32 * 9.0, 1.0, WHITE);
+            // retrato a la izquierda (64×64 del lienzo = 32 unidades, a resolución completa)
+            let tx = match art.portraits.iter().find(|p| p.0 == npc.name()) {
+                Some((_, p)) => {
+                    p.draw(x + 8.0, y + 10.0, false, 0.5, WHITE, false);
+                    x + 46.0
+                }
+                None => x + 10.0,
+            };
+            font::draw_s(npc.name(), tx, y + 7.0, 1.0, hex(npc.color()));
+            for (i, l) in font::wrap(d.lines[line], 60).iter().enumerate() {
+                font::draw(l, tx, y + 19.0 + i as f32 * 9.0, 1.0, WHITE);
             }
             if ((self.time * 2.0) as i32) % 2 == 0 {
                 font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
@@ -1251,8 +1276,15 @@ impl World {
     fn draw_ally(&self, a: &super::party::Ally, art: &Art) {
         let base = a.pos + vec2(super::party::SIZE.x / 2.0, super::party::SIZE.y);
         let flip = a.facing == Facing::Izquierda;
-        let Some(frames) = art.allies.iter().find(|x| x.0 == a.kind).map(|x| &x.1) else { return };
+        let Some(sprites) = art.allies.iter().find(|x| x.0 == a.kind).map(|x| &x.1) else { return };
+        let frames = match a.facing {
+            _ if sprites.side_only => &sprites.lado,
+            Facing::Abajo => &sprites.frente,
+            Facing::Arriba => &sprites.espaldas,
+            _ => &sprites.lado,
+        };
         if a.down() {
+            let frames = sprites;
             // caído: echado y gris
             draw_ellipse(base.x, base.y - 1.0, 7.0, 2.4, 0.0, Color::new(0.0, 0.0, 0.0, 0.3));
             frames.down.draw_rot(base.x, base.y - 2.0, if flip { -1.4 } else { 1.4 }, 0.5, Color::new(0.6, 0.6, 0.7, 0.8));
@@ -1261,13 +1293,20 @@ impl World {
         draw_ellipse(base.x, base.y - 1.0, 6.0, 2.4, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
         let spr = if a.strike_t < 0.18 {
             &frames.strike
-        } else if a.walk > 0.0 {
+        } else if a.moving {
             &frames.walk[((a.walk / 5.0) as usize) % frames.walk.len()]
         } else {
-            &frames.idle
+            &frames.idle[(self.time * 2.0) as usize % frames.idle.len()]
         };
         let tint = if a.hurt_t > 0.0 { Color::new(1.0, 0.6, 0.6, 1.0) } else { WHITE };
         spr.draw(base.x, base.y - 0.5, flip, 0.5, tint, a.hurt_t > 0.2);
+        // nombre de la habilidad que acaba de usar
+        if let Some((sk, t)) = a.last_skill {
+            if t < 1.2 {
+                let alpha = (1.2 - t).min(0.4) / 0.4;
+                font::draw_centered(sk.name(), base.x, base.y - 36.0 - t * 6.0, 1.0, Color::new(0.75, 0.95, 1.0, alpha));
+            }
+        }
         // marca del que lleva el mando
         if self.leader.map(|l| self.party.members[l].kind) == Some(a.kind) {
             let y = base.y - 26.0 + (self.time * 4.0).sin();
@@ -1287,6 +1326,11 @@ impl World {
         let fly_bob = if hover > 0.0 { (f.t * 5.0).sin() * 1.5 } else { 0.0 };
         if !f.hidden {
             draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, if hover > 0.0 { 0.22 } else { 0.35 }));
+            // maldición de Mictecacíhuatl: anillo morado bajo los pies
+            if f.curse > 0.0 {
+                let pulse = (self.time * 6.0).sin() * 0.15 + 0.6;
+                draw_ellipse_lines(base.x, base.y - 1.0, 9.0, 3.4, 0.0, 1.0, Color::new(0.7, 0.3, 0.95, pulse));
+            }
         }
         match f.kind {
             FoeKind::Muneco => {

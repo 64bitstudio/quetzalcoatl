@@ -339,6 +339,9 @@ pub struct Foe {
     pub reported: bool,
     /// Guardián: su patrón y fase (ticket 043).
     pub boss: Option<super::guardian::Boss>,
+    /// Maldición de Mictecacíhuatl (ticket 047): segundos que le quedan y % de daño extra que recibe.
+    pub curse: f32,
+    pub curse_pct: i32,
 }
 
 /// La cuadrícula vista por un volador: solo los muros y objetos altos lo detienen.
@@ -383,6 +386,8 @@ impl Foe {
             burn_tick: 0.0,
             wet: 0.0,
             reported: false,
+            curse: 0.0,
+            curse_pct: 0,
             boss: kind.is_guardian().then(super::guardian::Boss::default),
         }
     }
@@ -431,8 +436,26 @@ impl Foe {
     }
 
     /// Recibe un golpe ya calculado. `heavy`: tercer golpe, giro o especial. `from`: centro del héroe.
+    /// Daño tras la maldición (si la tiene).
+    pub fn cursed(&self, dmg: i32) -> i32 {
+        if self.curse > 0.0 {
+            dmg + (dmg * self.curse_pct + 99) / 100
+        } else {
+            dmg
+        }
+    }
+
+    /// Maldice: recibe `pct` % más de daño durante `secs`.
+    pub fn curse_for(&mut self, pct: i32, secs: f32) {
+        if self.alive() {
+            self.curse = self.curse.max(secs);
+            self.curse_pct = pct;
+        }
+    }
+
     pub fn receive(&mut self, dmg: i32, push: Vec2, swing: u32, heavy: bool, from: Vec2) -> Received {
         self.last_swing = swing;
+        let dmg = self.cursed(dmg);
         if self.hidden {
             return Received::Bloqueo;
         }
@@ -483,7 +506,7 @@ impl Foe {
         if !self.alive() || self.hidden {
             return;
         }
-        self.hp -= dmg;
+        self.hp -= self.cursed(dmg);
         self.flash = self.flash.max(0.06);
         self.check_death();
     }
@@ -504,6 +527,7 @@ impl Foe {
     /// Avance de un cuadro. `hero`: centro de los pies del héroe. Devuelve lo que pide al mundo.
     pub fn update(&mut self, z: &Zone, hero: Vec2, dt: f32) -> Option<Event> {
         self.t += dt;
+        self.curse = (self.curse - dt).max(0.0);
         self.flash = (self.flash - dt).max(0.0);
         self.since_hit += dt;
         let mut st = self.kind.stats();

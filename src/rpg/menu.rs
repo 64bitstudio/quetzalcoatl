@@ -16,10 +16,11 @@ pub enum Tab {
     Equipo,
     Bolsa,
     Estado,
+    Grupo,
     Opciones,
 }
 
-pub const TABS: [Tab; 4] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Opciones];
+pub const TABS: [Tab; 5] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Grupo, Tab::Opciones];
 
 impl Tab {
     pub fn name(self) -> &'static str {
@@ -27,6 +28,7 @@ impl Tab {
             Tab::Equipo => "Equipo",
             Tab::Bolsa => "Bolsa",
             Tab::Estado => "Estado",
+            Tab::Grupo => "Grupo",
             Tab::Opciones => "Opciones",
         }
     }
@@ -47,6 +49,8 @@ pub enum MenuAction {
     Equip(String),
     Unequip(Ranura),
     Use(String),
+    /// Activar o dejar en la aldea al miembro del grupo (ticket 047).
+    ToggleMember(usize),
     ToggleFullscreen,
     Quit,
     Close,
@@ -63,6 +67,8 @@ pub struct Menu {
     /// En Equipo: eligiendo pieza para esta ranura (cursor dentro de la lista de candidatas).
     pub picking: Option<usize>,
     pub pick_cursor: usize,
+    /// Miembros del grupo (lo pone el mundo antes de navegar; la pestaña Grupo los lista).
+    pub party_n: usize,
 }
 
 /// Piezas de la bolsa que caben en una ranura.
@@ -74,7 +80,7 @@ pub fn candidates(inv: &Inventory, r: Ranura) -> Vec<String> {
 
 impl Menu {
     pub fn open_at(&mut self, tab: Tab) {
-        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), ..Default::default() };
+        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), party_n: self.party_n, ..Default::default() };
     }
 
     pub fn tab(&self) -> Tab {
@@ -86,6 +92,7 @@ impl Menu {
             Tab::Equipo => RANURAS.len(),
             Tab::Bolsa => inv.bag.len(),
             Tab::Estado => 0,
+            Tab::Grupo => self.party_n,
             Tab::Opciones => OPTIONS.len(),
         }
     }
@@ -141,6 +148,8 @@ impl Menu {
                     return Some(act);
                 }
                 Tab::Estado => {}
+                Tab::Grupo if self.cursor < self.party_n => return Some(MenuAction::ToggleMember(self.cursor)),
+                Tab::Grupo => {}
                 Tab::Opciones => {
                     return Some(match self.cursor {
                         0 => MenuAction::ToggleFullscreen,
@@ -335,6 +344,33 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, time: f32) {
             for c in hero.gifts.codices.owned.iter().take(10 - k.min(10)) {
                 font::draw(c.name(), dx, row(k), 1.0, hex(TEXT));
                 k += 1;
+            }
+        }
+        Tab::Grupo => {
+            // compañeros: activos (a lo más 2) o esperando en la aldea, con sus habilidades
+            if party.members.is_empty() {
+                font::draw("Aún viajas solo.", lx, row(0), 1.0, hex(DIM));
+            }
+            for (i, mbr) in party.members.iter().enumerate() {
+                sel(i, i == m.cursor, w * 0.47);
+                let on = party.active.contains(&i);
+                font::draw(mbr.kind.name(), lx, row(i), 1.0, hex(if on { GOLD } else { TEXT }));
+                font::draw(&format!("nv {}", mbr.level.level), lx + 92.0, row(i), 1.0, hex(DIM));
+                font::draw(if on { "en el grupo" } else { "en la aldea" }, lx + 122.0, row(i), 1.0, hex(if on { UP } else { DIM }));
+            }
+            if let Some(mbr) = party.members.get(m.cursor) {
+                let d = mbr.kind.def();
+                font::draw_s(mbr.kind.name(), detail_x, ly, 1.0, hex(GOLD));
+                let next = stats::xp_to_next(mbr.level.level);
+                font::draw(&format!("Nivel {}  ({}/{} xp)", mbr.level.level, mbr.level.xp, next), detail_x, ly + 12.0, 1.0, hex(DIM));
+                font::draw(&format!("Vida {}/{}   Daño {}", mbr.hp, mbr.max_hp, mbr.damage()), detail_x, ly + 24.0, 1.0, hex(TEXT));
+                font::draw(if d.distancia { "Ataca de lejos" } else { "Ataca de cerca" }, detail_x, ly + 36.0, 1.0, hex(TEXT));
+                font::draw("Habilidades:", detail_x, ly + 52.0, 1.0, hex(DIM));
+                for (k, s) in d.habilidades.iter().enumerate() {
+                    font::draw(&format!("· {}", s.id.name()), detail_x, ly + 64.0 + k as f32 * 10.0, 1.0, hex(TEXT));
+                }
+                font::draw("Enter: llevar o dejar en la aldea", detail_x, ly + 96.0, 1.0, hex(DIM));
+                font::draw(&format!("Los que esperan ganan {:.0}% de la experiencia.", super::party::datos().xp_inactivos * 100.0), detail_x, ly + 106.0, 1.0, hex(DIM));
             }
         }
         Tab::Opciones => {

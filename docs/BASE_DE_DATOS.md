@@ -69,6 +69,12 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 | `dialogos_vistos`, `avisos_vistos` | Qué diálogos y avisos de zona ya salieron. |
 | `tiempo`, `muertes`, `bajas`, `esquivas_perfectas` | Estadísticas (el tiempo sale en la pantalla de ranuras). |
 | `mazmorras` | Por nivel del Mictlán: `superada` y `visitas`. |
+| `grupo` | Compañeros reclutados (tickets 045–047): `tipo` (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`), `nivel`, `xp`, `activo` (a lo más 2) y `orden`. Si falta (guardados anteriores), empieza solo Xólotl. |
+
+**Datos de los compañeros** (`assets/datos/companeros.ron`, ticket 047): por compañero, vida y daño base con su
+crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de lejos y sus habilidades (id,
+enfriamiento, potencia, radio y duración). `xp_inactivos` es la fracción de experiencia que reciben los que esperan
+en la aldea (hoy 0.4).
 
 `opciones.json` guarda `pantalla_completa` y `ultima_ranura`. El `save.json` del juego de plataformas (v1) se copia a
 `save.v1.bak` y no se migra.
