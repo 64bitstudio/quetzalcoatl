@@ -3,6 +3,9 @@ use super::bake::{march, unit_rect, Baked, SUN};
 use super::model::Sprite;
 use super::{project, Voxels, ZMAX};
 
+/// Identificador del héroe en el compositor (su silueta se ve a través de lo que lo tape).
+pub const HERO_ID: u32 = 1;
+
 pub struct Frame {
     pub w: i32,
     pub h: i32,
@@ -92,6 +95,10 @@ impl Frame {
                     let c = s.color[si];
                     self.color[d] = [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8];
                     self.id[d] = id;
+                } else if id == HERO_ID && self.id[d] != HERO_ID {
+                    // el héroe tapado por un árbol o un edificio: su silueta dorada se trasluce (D7)
+                    let c = &mut self.color[d];
+                    *c = [((c[0] as u32 * 5 + 255 * 3) / 8) as u8, ((c[1] as u32 * 5 + 214 * 3) / 8) as u8, ((c[2] as u32 * 5 + 90 * 3) / 8) as u8];
                 }
             }
         }
@@ -246,6 +253,11 @@ mod tests {
         f.blit_unit(&u, cam);
         f.blit_sprite(&marker(), behind, cam, 1, &Muro);
         assert!(!magenta_at(&f, behind, cam), "el muro tapa al de atrás");
+        // el héroe tapado deja ver su silueta (el muro se tiñe), sin dibujarse encima
+        let antes = f.color.clone();
+        f.blit_sprite(&marker(), behind, cam, HERO_ID, &Muro);
+        assert!(!magenta_at(&f, behind, cam));
+        assert_ne!(antes, f.color, "la silueta del héroe tiñe lo que lo tapa");
         f.clear([0.0, 0.0, 0.0]);
         f.blit_unit(&u, cam);
         f.blit_sprite(&marker(), front, cam, 1, &Muro);

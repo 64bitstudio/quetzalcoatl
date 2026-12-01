@@ -3,6 +3,7 @@
 #![allow(clippy::too_many_arguments)]
 use super::mat::*;
 use super::{fbm, hash3, noise, Voxels, ZMAX};
+use crate::mundo::piezas::{self, Lienzo, Planta};
 
 pub const N: i32 = 360;
 const ZM: i32 = ZMAX;
@@ -30,6 +31,15 @@ impl Voxels for World {
     }
 }
 
+impl Lienzo for World {
+    fn set(&mut self, x: i32, y: i32, z: i32, v: u8) {
+        if x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= ZM {
+            return;
+        }
+        self.m[Self::i(x, y, z)] = v;
+    }
+}
+
 impl World {
     fn i(x: i32, y: i32, z: i32) -> usize {
         ((z * N + y) * N + x) as usize
@@ -41,21 +51,6 @@ impl World {
             z -= 1;
         }
         z + 1
-    }
-    fn set(&mut self, x: i32, y: i32, z: i32, v: u8) {
-        if x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= ZM {
-            return;
-        }
-        self.m[Self::i(x, y, z)] = v;
-    }
-    fn fill(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, v: u8) {
-        for z in z0..z1 {
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    self.set(x, y, z, v);
-                }
-            }
-        }
     }
     fn mark(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         for y in y0.max(0)..y1.min(N) {
@@ -177,50 +172,7 @@ pub fn build() -> World {
         }
     }
     w.mark(cx - 46, cy - 50, cx + 46, cy + 66);
-    let base = 30;
-    for k in 0..4 {
-        let h = base - 6 * k;
-        let z0 = 8 + 7 * k;
-        w.fill(cx - h, cy - h, z0, cx + h, cy + h, z0 + 7, STONE);
-        // cornisa roja arriba de cada cuerpo
-        for x in cx - h..cx + h {
-            for y in cy - h..cy + h {
-                if x == cx - h || y == cy - h || x == cx + h - 1 || y == cy + h - 1 {
-                    w.set(x, y, z0 + 6, RED);
-                }
-            }
-        }
-    }
-    let ztop = 8 + 28;
-    let htop = base - 18;
-    // escalinatas dobles hacia +y (cara izquierda en pantalla)
-    for (sx0, sx1) in [(cx - 11, cx - 2), (cx + 2, cx + 11)] {
-        for y in (cy + htop)..(cy + htop + 30) {
-            let hz = ztop - (y - (cy + htop));
-            if hz <= 8 {
-                break;
-            }
-            w.fill(sx0, y, 7, sx1, y + 1, hz, STAIR);
-            // alfardas
-            w.fill(sx0 - 2, y, 7, sx0, y + 1, hz + 1, STUCCO);
-            w.fill(sx1, y, 7, sx1 + 2, y + 1, hz + 1, STUCCO);
-        }
-    }
-    // adoratorios: Huitzilopochtli (rojo) y Tláloc (azul)
-    for (x0, col) in [(cx - 11, RED), (cx + 1, BLUE)] {
-        let (y0, y1) = (cy - 10, cy + 4);
-        w.fill(x0, y0, ztop, x0 + 10, y1, ztop + 9, STUCCO);
-        w.fill(x0 + 3, y1 - 1, ztop, x0 + 7, y1, ztop + 6, DOOR);
-        w.fill(x0, y0, ztop + 7, x0 + 10, y1, ztop + 9, col);
-        // techo escalonado en franjas
-        for s in 0..5 {
-            let m = if s % 2 == 0 { col } else { WHITE };
-            w.fill(x0 + 1 + s / 2, y0 + 1 + s / 2, ztop + 9 + s * 2, x0 + 9 - s / 2, y1 - 1 - s / 2, ztop + 11 + s * 2, m);
-        }
-        // brasero
-        w.fill(x0 + 4, y1 + 3, ztop, x0 + 6, y1 + 5, ztop + 2, STONE);
-        w.fill(x0 + 4, y1 + 3, ztop + 2, x0 + 6, y1 + 5, ztop + 4, FIRE);
-    }
+    piezas::templo(&mut w, cx, cy, 8);
 
     // ---- calzada que cruza el lago hacia abajo a la derecha ----
     for x in 150..N {
@@ -284,28 +236,8 @@ pub fn build() -> World {
                 }
             }
         }
-        w.fill(x0, y0, 8, x0 + sw, y0 + sd, 8 + sh, wall);
-        // zócalo de piedra
-        w.fill(x0, y0, 8, x0 + sw, y0 + sd, 10, STONE);
-        // franja roja bajo el pretil
-        for x in x0..x0 + sw {
-            for y in y0..y0 + sd {
-                if x == x0 || y == y0 || x == x0 + sw - 1 || y == y0 + sd - 1 {
-                    w.set(x, y, 8 + sh - 2, RED);
-                    w.set(x, y, 8 + sh, wall);
-                }
-            }
-        }
-        // puerta en +y y ventana en +x
-        let dx = x0 + sw / 2 - 2;
-        w.fill(dx, y0 + sd - 1, 10, dx + 4, y0 + sd, 19, DOOR);
-        w.fill(x0 + sw - 1, y0 + 5, 15, x0 + sw, y0 + 8, 18, DOOR);
-        if i % 3 == 1 {
-            // jacal: techo de paja a dos aguas encima
-            for s in 0..7 {
-                w.fill(x0 - 1 + s, y0 - 1, 8 + sh + 1 + s, x0 + sw + 1 - s, y0 + sd + 1, 8 + sh + 2 + s, THATCH);
-            }
-        } else {
+        piezas::casa(&mut w, x0, y0, 8, sw, sd, sh, wall, i % 3 == 1);
+        if i % 3 != 1 {
             // macetas y ollas en la azotea / patio
             w.set(x0 + 2, y0 + sd + 2, 8, POT);
             w.set(x0 + 5, y0 + sd + 2, 8, POT);
@@ -411,46 +343,13 @@ pub fn build() -> World {
 }
 
 fn tree(w: &mut World, x: i32, y: i32, seed: i32) {
-    let th = 9 + (hash3(seed, 4, 1) * 5.0) as i32;
-    w.fill(x, y, 8, x + 2, y + 2, 8 + th, TRUNK);
-    let r = 6.0 + hash3(seed, 5, 1) * 3.5;
-    let (cz, ri) = (8.0 + th as f32 + r * 0.6, r.ceil() as i32 + 1);
-    for dz in -ri..=ri {
-        for dy in -ri..=ri {
-            for dx in -ri..=ri {
-                let (fx, fy, fz) = (dx as f32 - 0.5, dy as f32 - 0.5, dz as f32 * 1.25);
-                let d = (fx * fx + fy * fy + fz * fz).sqrt() + (hash3(x + dx, y + dy, dz + 50) - 0.5) * 1.6;
-                if d < r {
-                    let m = if dz > 0 && hash3(x + dx, y + dy, dz) > 0.5 { LEAF2 } else { LEAF };
-                    w.set(x + 1 + dx, y + 1 + dy, cz as i32 + dz, m);
-                }
-            }
-        }
-    }
+    Planta::Ahuehuete.dibujar(w, x, y, 8, seed);
 }
 fn ahuejote(w: &mut World, x: i32, y: i32) {
-    w.fill(x, y, 8, x + 1, y + 1, 12, TRUNK);
-    for z in 10..26 {
-        let r: i32 = if !(13..=23).contains(&z) { 1 } else { 2 };
-        for dy in -r..=r {
-            for dx in -r..=r {
-                if dx * dx + dy * dy <= r * r + 1 && hash3(x + dx, y + dy, z) > 0.12 {
-                    w.set(x + dx, y + dy, z, if hash3(x + dx, y + dy, z + 3) > 0.6 { LEAF2 } else { LEAF });
-                }
-            }
-        }
-    }
+    Planta::Ahuejote.dibujar(w, x, y, 8, 0);
 }
 fn maguey(w: &mut World, x: i32, y: i32) {
-    w.fill(x, y, 8, x + 1, y + 1, 11, MAGUEY);
-    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        w.set(x + dx, y + dy, 8, MAGUEY);
-        w.set(x + dx, y + dy, 9, MAGUEY);
-        w.set(x + 2 * dx, y + 2 * dy, 9, MAGUEY);
-    }
-    for (dx, dy) in [(1, 1), (-1, -1), (1, -1), (-1, 1)] {
-        w.set(x + dx, y + dy, 8, MAGUEY);
-    }
+    Planta::Maguey.dibujar(w, x, y, 8, 0);
 }
 fn person(w: &mut World, x: i32, y: i32, _z: i32, kind: i32) {
     let rot = hash3(x, y, 5) > 0.5 && kind != 0;
@@ -462,12 +361,7 @@ fn hero(w: &mut World, x: i32, y: i32, _z: i32) {
     w.mark(x - 3, y - 3, x + 5, y + 5);
 }
 fn canoe(w: &mut World, x: i32, y: i32) {
-    for i in 0..14 {
-        let half = if i == 0 || i == 13 { 0 } else { 1 };
-        w.fill(x + i, y - half, 6, x + i + 1, y + half + 1, 7, WOOD);
-        w.set(x + i, y - half, 7, WOOD);
-        w.set(x + i, y + half, 7, WOOD);
-    }
+    piezas::canoa(w, x, y, 6);
     person(w, x + 4, y, 7, 2);
     person(w, x + 9, y, 7, 7);
 }
