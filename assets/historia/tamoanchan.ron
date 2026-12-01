@@ -22,6 +22,25 @@
             ]),
             (id: "fuerza", lineas: ["Entonces corre, y no mires atrás. Los muertos no perdonan a los ladrones."]),
         ]),
+        // Nuevos en el 050 (borrador): la misión de ejemplo "La ofrenda del metate", con dos ramas.
+        (id: "c09", actor: "cihuacoatl", si: [Visto("c08"), SinMision("ofrenda")], nodos: [(
+            lineas: [
+                "Mi metate tiene hambre, hermano. Antes de moler huesos, quiero moler una ofrenda.",
+                "Vence al guardián de Apanohuaya y vuelve. Entonces hablaremos de qué me traes.",
+            ],
+            efectos: [Mision("ofrenda")],
+        )]),
+        (id: "c10", actor: "cihuacoatl", si: [Mision("ofrenda", "volver")], nodos: [
+            (
+                lineas: ["Volviste del primer río. ¿Qué ofreces al metate?"],
+                opciones: [
+                    (texto: "Un tamal de maíz.", si: [Tiene("tamal", 1)], efectos: [Quita("tamal", 1), Pon("ofrenda_rama", 1)], va: Some("maiz"), recuerda: true),
+                    (texto: "Veinte granos de cacao.", si: [Cacao(20)], efectos: [Cacao(-20), Pon("ofrenda_rama", 2)], va: Some("cacao"), recuerda: true),
+                ],
+            ),
+            (id: "maiz", lineas: ["Maíz para el maíz que seremos. Toma este atole: el metate devuelve lo que recibe."]),
+            (id: "cacao", lineas: ["Cacao... el metate prefiere el maíz, pero el cacao compra lo que el maíz no alcanza."]),
+        ]),
         (id: "c02", actor: "cihuacoatl", si: [Visitas(1)], nodos: [(lineas: [
             "Caíste, y aun así traes huesos en las manos. Ninguna bajada es en vano.",
             "Con cada hueso que salvas, Tamoanchan respira un poco más.",

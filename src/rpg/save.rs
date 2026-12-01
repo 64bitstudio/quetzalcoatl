@@ -68,6 +68,8 @@ pub struct Partida {
     pub mazmorras: BTreeMap<u8, Mazmorra>,
     /// Compañeros reclutados (ticket 045).
     pub grupo: Vec<Miembro>,
+    /// Misiones abiertas y cumplidas (ticket 050): paso, rama y si terminó.
+    pub misiones: BTreeMap<String, super::quests::QuestState>,
 }
 
 impl Default for Partida {
@@ -94,6 +96,7 @@ impl Default for Partida {
             esquivas_perfectas: 0,
             mazmorras: BTreeMap::new(),
             grupo: Vec::new(),
+            misiones: BTreeMap::new(),
         }
     }
 }

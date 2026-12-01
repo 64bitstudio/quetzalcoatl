@@ -70,6 +70,7 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 | `tiempo`, `muertes`, `bajas`, `esquivas_perfectas` | Estadísticas (el tiempo sale en la pantalla de ranuras). |
 | `mazmorras` | Por nivel del Mictlán: `superada` y `visitas`. |
 | `escenas_vistas` | Ids de las escenas ya vistas (ticket 049): no se repiten y las que se repiten se pueden saltar. |
+| `misiones` | Por misión (ticket 050): `paso` actual, `rama` elegida (si la hubo) y `terminada`. |
 | `grupo` | Compañeros reclutados (tickets 045–047): `tipo` (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`), `nivel`, `xp`, `activo` (a lo más 2) y `orden`. Si falta (guardados anteriores), empieza solo Xólotl. |
 
 **Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos por

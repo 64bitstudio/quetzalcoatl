@@ -197,6 +197,11 @@ impl Inventory {
         self.bag.iter().filter(|s| s.id == id).map(|s| s.count).sum()
     }
 
+    /// Quita hasta `n` piezas del objeto; devuelve cuántas quitó (misiones de entrega, ticket 050).
+    pub fn remove(&mut self, id: &str, n: u32) -> u32 {
+        (0..n).take_while(|_| self.take(id)).count() as u32
+    }
+
     fn take(&mut self, id: &str) -> bool {
         if let Some(i) = self.bag.iter().position(|s| s.id == id) {
             self.bag[i].count -= 1;

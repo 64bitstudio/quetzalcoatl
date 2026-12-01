@@ -12,6 +12,7 @@ pub mod foe;
 pub mod foe_art;
 pub mod party;
 pub mod path;
+pub mod quests;
 pub mod dungeon;
 pub mod gift_fx;
 pub mod gifts;
@@ -148,6 +149,11 @@ pub async fn run() {
         }
         w.start_scene(i);
     }
+    // QZ_MISIONES=ofrenda,...: abre esas misiones (capturas del diario, ticket 050)
+    if let Ok(v) = std::env::var("QZ_MISIONES") {
+        let fx: Vec<script::Efecto> = v.split(',').map(|q| script::Efecto::Mision(q.to_string())).collect();
+        w.apply_effects(&fx);
+    }
     // QZ_VISTOS=c01,x01: diálogos ya vistos (capturas de diálogos con opciones, ticket 048)
     if let Ok(v) = std::env::var("QZ_VISTOS") {
         w.seen_dialogs.extend(v.split(',').map(String::from));
@@ -185,6 +191,7 @@ pub async fn run() {
             "bolsa" => menu::Tab::Bolsa,
             "estado" => menu::Tab::Estado,
             "grupo" => menu::Tab::Grupo,
+            "diario" => menu::Tab::Diario,
             "opciones" => menu::Tab::Opciones,
             _ => menu::Tab::Equipo,
         };
@@ -255,6 +262,7 @@ pub async fn run() {
             // el mundo se detiene mientras el menú está abierto
             if let Some(i) = menu::read_input() {
                 menu.party_n = w.party.members.len();
+                menu.journal_n = quests::journal(&w.quests).len();
                 match menu.navigate(i, &w.hero.inv) {
                     Some(menu::MenuAction::Equip(id)) => {
                         w.hero.inv.equip(&id);
@@ -314,7 +322,7 @@ pub async fn run() {
         light.composite();
         w.draw_hud(&art);
         if menu.open {
-            menu::draw(&menu, &w.hero, &w.party, w.time + frames as f32 / 60.0);
+            menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), w.time + frames as f32 / 60.0);
         }
         if let Some(o) = &w.offer {
             gifts::draw_offer(o, w.time + frames as f32 / 60.0);

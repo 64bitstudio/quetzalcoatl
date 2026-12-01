@@ -233,6 +233,8 @@ pub struct World {
     pub seen_scenes: BTreeSet<String>,
     pub queued_scene: Option<usize>,
     pub scene_sounds: Vec<String>,
+    /// Misiones (ticket 050).
+    pub quests: BTreeMap<String, super::quests::QuestState>,
     /// Enemigos y muñecos de la zona.
     pub foes: Vec<Foe>,
     pub ftexts: Vec<fight::FText>,
@@ -381,6 +383,7 @@ impl World {
             seen_scenes: BTreeSet::new(),
             queued_scene: None,
             scene_sounds: Vec::new(),
+            quests: BTreeMap::new(),
             foes: Vec::new(),
             ftexts: Vec::new(),
             hitstop: 0.0,
@@ -584,6 +587,7 @@ impl World {
             banderas: self.flags.clone(),
             dialogos_vistos: self.seen_dialogs.clone(),
             escenas_vistas: self.seen_scenes.clone(),
+            misiones: self.quests.clone(),
             avisos_vistos: self.seen.clone(),
             tiempo: self.play_time,
             muertes: self.deaths,
@@ -619,6 +623,7 @@ impl World {
         w.flags = p.banderas.clone();
         w.seen_dialogs = p.dialogos_vistos.clone();
         w.seen_scenes = p.escenas_vistas.clone();
+        w.quests = p.misiones.clone();
         w.seen = p.avisos_vistos.clone();
         w.play_time = p.tiempo;
         w.deaths = p.muertes;
@@ -649,6 +654,28 @@ impl World {
             w.snap_camera();
         }
         w
+    }
+
+    /// Avanza las misiones abiertas que ya cumplen una salida y aplica sus efectos y recompensas (ticket 050).
+    pub fn update_quests(&mut self) {
+        if self.quests.values().all(|q| q.terminada) {
+            return;
+        }
+        let (changes, effects, events) = self.with_facts(super::quests::advance);
+        for (id, st) in changes {
+            self.quests.insert(id, st);
+        }
+        self.apply_effects(&effects);
+        for e in events {
+            self.notice = Some((
+                match e {
+                    super::quests::QuestEvent::Paso(_, obj) => format!("Misión: {obj}"),
+                    super::quests::QuestEvent::Cumplida(_, name, _) => format!("Misión cumplida: {name}"),
+                },
+                NOTICE_TIME + 1.0,
+            ));
+            self.want_save = true;
+        }
     }
 
     /// Centro de la cámara que sigue al héroe (a donde regresa `CamaraHeroe`).
@@ -722,6 +749,7 @@ impl World {
     /// Lo que el guion consulta del juego (banderas, diálogos vistos, progreso y grupo).
     pub fn with_facts<R>(&self, f: impl FnOnce(&Facts) -> R) -> R {
         let seen = |id: &str| self.seen_dialogs.contains(id);
+        let items = |id: &str| self.hero.inv.count(id);
         let depth = self.dungeons.iter().filter(|(_, m)| m.superada).map(|(l, _)| *l).max().unwrap_or(0);
         let facts = Facts {
             flags: &self.flags,
@@ -731,6 +759,11 @@ impl World {
             depth,
             victories: self.dungeons.get(&9).is_some_and(|m| m.superada) as u32,
             active: self.party.active.iter().map(|&i| self.party.members[i].kind.id()).collect(),
+            cleared: self.dungeons.iter().filter(|(_, m)| m.superada).map(|(l, _)| *l).collect(),
+            zone: &self.zone.id,
+            items: &items,
+            quests: &self.quests,
+            cacao: self.hero.cacao,
         };
         f(&facts)
     }
@@ -751,6 +784,19 @@ impl World {
                 }
                 Efecto::Cacao(n) => self.hero.cacao = (self.hero.cacao as i64 + *n as i64).max(0) as u32,
                 Efecto::Escena(id) => self.queued_scene = super::scene::find(id),
+                Efecto::Mision(id) => {
+                    if !self.quests.contains_key(id) {
+                        if let Some(st) = super::quests::open(id) {
+                            self.quests.insert(id.clone(), st);
+                            let name = super::quests::find(id).map(|m| m.nombre.as_str()).unwrap_or("");
+                            self.notice = Some((format!("Nueva misión: {name}"), NOTICE_TIME + 1.0));
+                        }
+                    }
+                }
+                Efecto::Xp(n) => self.gain_xp(*n),
+                Efecto::Quita(id, n) => {
+                    self.hero.inv.remove(id, *n);
+                }
                 Efecto::Recluta(id) => {
                     if let Some(k) = super::party::AllyKind::from_id(id) {
                         let p = self.hero.pos;
@@ -885,6 +931,7 @@ impl World {
         if self.update_scene(dt, &input) {
             return;
         }
+        self.update_quests();
         if let Some(mut conv) = self.talk {
             // arriba/abajo eligen opción; hablar o atacar avanza o elige
             if input.nav_up || input.nav_down {
@@ -1804,6 +1851,47 @@ mod tests {
         w.start_scene(super::super::scene::find("inicio").unwrap());
         w.update(1.0 / 60.0, Input { special: true, ..Default::default() });
         assert!(w.scene.is_some());
+    }
+
+    #[test]
+    fn a_quest_opens_from_a_dialog_advances_by_itself_and_resolves_by_the_chosen_branch() {
+        let mut w = World::new();
+        w.party = super::super::party::Party::default();
+        w.seen_dialogs.extend(["c01".to_string(), "c08".to_string()]);
+        w.hero.pos = zone::tile_center(9, 10);
+        w.hero.facing = Facing::Arriba;
+        let talk = Input { talk: true, ..Default::default() };
+        // c09 abre la misión
+        w.update(1.0 / 60.0, talk);
+        assert_eq!(w.talk.unwrap().dialogo().id, "c09");
+        while w.talk.is_some() {
+            w.update(1.0 / 60.0, talk);
+        }
+        assert_eq!(w.quests["ofrenda"].paso, "bajar");
+        assert_eq!(w.notice.as_ref().map(|n| n.0.as_str()), Some("Nueva misión: La ofrenda del metate"));
+        let j = super::super::quests::journal(&w.quests);
+        assert!(j[0].objetivo.as_deref().unwrap().contains("Apanohuaya"));
+        // superar el nivel 1 la avanza sola
+        w.dungeons.entry(1).or_default().superada = true;
+        w.update(1.0 / 60.0, Input::default());
+        assert_eq!(w.quests["ofrenda"].paso, "volver");
+        // volver con Cihuacóatl y ofrecer el tamal (primera opción)
+        let xp0 = (w.hero.level.level, w.hero.level.xp);
+        let tamales = w.hero.inv.count("tamal");
+        w.update(1.0 / 60.0, talk);
+        assert_eq!(w.talk.unwrap().dialogo().id, "c10");
+        while w.talk.is_some() {
+            w.update(1.0 / 60.0, talk);
+        }
+        w.update(1.0 / 60.0, Input::default());
+        let q = &w.quests["ofrenda"];
+        assert!(q.terminada);
+        assert_eq!(q.rama.as_deref(), Some("maíz"));
+        assert_eq!(w.hero.inv.count("tamal"), tamales - 1, "entregó el tamal");
+        assert!(w.hero.inv.count("atole") >= 2, "recompensa de la rama");
+        assert_ne!((w.hero.level.level, w.hero.level.xp), xp0, "experiencia de la misión");
+        // y se guarda
+        assert_eq!(World::from_partida(&w.to_partida()).quests, w.quests);
     }
 
     #[test]
