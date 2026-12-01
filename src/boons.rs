@@ -9,18 +9,6 @@
 
 use crate::rng::Rng;
 
-/// Habilidades que conceden ciertas bendiciones (antes eran el árbol de habilidades).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Ability {
-    Rafaga,
-    Torbellino,
-    SerpienteFuego,
-    Combustion,
-    NuevoFuego,
-    SangrePreciosa,
-    Renacer,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub enum God {
     Ehecatl,
@@ -51,16 +39,6 @@ impl God {
             God::Tezcatlipoca => 0xb05ae0,
         }
     }
-    /// Qué acción del moveset gobierna.
-    pub fn domain(self) -> &'static str {
-        match self {
-            God::Ehecatl => "esquiva",
-            God::Tlaloc => "ataque",
-            God::Xiuhtecuhtli => "especial y fuego",
-            God::Coatlicue => "lanzador, clavado y defensa",
-            God::Tezcatlipoca => "pactos",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
@@ -72,13 +50,6 @@ pub enum Rarity {
 }
 
 impl Rarity {
-    pub fn up(self) -> Rarity {
-        match self {
-            Rarity::Comun => Rarity::Rara,
-            Rarity::Rara => Rarity::Epica,
-            _ => Rarity::Legendaria,
-        }
-    }
     pub fn mult(self) -> f32 {
         match self {
             Rarity::Comun => 1.0,
@@ -118,14 +89,6 @@ pub enum Curse {
 }
 
 impl Curse {
-    pub fn text(self) -> &'static str {
-        match self {
-            Curse::DanoExtra => "Recibes +1 de daño",
-            Curse::SinCuracion => "Sin curación en este nivel",
-            Curse::MenosVida => "-1 vida máxima",
-            Curse::ComboFragil => "El combo se pierde entero al recibir daño",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -175,8 +138,6 @@ pub struct BoonDef {
     /// Segundo dios requerido (bendiciones duales).
     pub partner: Option<God>,
     pub name: &'static str,
-    /// `{n}` se reemplaza por el valor según la rareza.
-    pub desc: &'static str,
     pub stack: bool,
     pub curse: Option<Curse>,
     /// Bendición que hay que tener antes (p. ej. Serpiente doble requiere Serpiente de fuego).
@@ -184,52 +145,51 @@ pub struct BoonDef {
 }
 
 macro_rules! b {
-    ($id:ident, $god:ident, $name:expr, $desc:expr, $stack:expr) => {
-        BoonDef { id: BoonId::$id, god: God::$god, partner: None, name: $name, desc: $desc, stack: $stack, curse: None, requires: None }
+    ($id:ident, $god:ident, $name:expr, $stack:expr) => {
+        BoonDef { id: BoonId::$id, god: God::$god, partner: None, name: $name, stack: $stack, curse: None, requires: None }
     };
 }
 
 pub const CATALOG: [BoonDef; 31] = [
-    b!(PasoDelViento, Ehecatl, "Paso del viento", "Cada esquiva suelta un vendaval que hace {n} de daño.", true),
-    b!(RafagaCortante, Ehecatl, "Ráfaga cortante", "Tu esquiva corta a quien atraviesas: {n} de daño.", true),
-    b!(DobleSalto, Ehecatl, "Doble salto", "Las plumas de Quetzalcóatl te dejan saltar otra vez en el aire.", false),
-    b!(PiesLigeros, Ehecatl, "Pies ligeros", "+{n}% de velocidad y la esquiva se recarga más rápido.", true),
-    b!(Torbellino, Ehecatl, "Torbellino", "V / U: un remolino te rodea 3 s y destroza a quien se acerque.", false),
-    b!(EsquivaDivina, Ehecatl, "Esquiva divina", "La esquiva perfecta da {n} de energía y el contraataque pega x3.", true),
-    b!(RayoDeTlaloc, Tlaloc, "Rayo de Tláloc", "El tercer golpe de cada combo llama un rayo: {n} de daño.", true),
-    b!(TormentaEncadenada, Tlaloc, "Tormenta encadenada", "Tus golpes tienen {n}% de saltar como rayo a 2 enemigos cercanos.", true),
-    b!(LluviaFertil, Tlaloc, "Lluvia fértil", "Cada enemigo derrotado tiene {n}% de curarte 1 vida.", true),
-    b!(Granizo, Tlaloc, "Granizo", "+{n} de daño a tus golpes.", true),
-    b!(Diluvio, Tlaloc, "Diluvio", "Tus golpes mojan; los rayos hacen {n}% más daño a los mojados.", true),
-    b!(SerpienteDeFuego, Xiuhtecuhtli, "Serpiente de fuego", "X / K: lanzas una Xiuhcóatl que quema. +{n} de daño.", true),
-    b!(FiloArdiente, Xiuhtecuhtli, "Filo ardiente", "Tus golpes queman y hacen +1 de daño.", false),
-    b!(Combustion, Xiuhtecuhtli, "Combustión", "Los enemigos que mueren quemándose explotan.", false),
-    b!(FuegoNuevo, Xiuhtecuhtli, "Fuego Nuevo", "B / I: una lluvia de fuego cae del cielo frente a ti.", false),
-    b!(BrasaEterna, Xiuhtecuhtli, "Brasa eterna", "Las quemaduras hacen x{n} de daño.", true),
+    b!(PasoDelViento, Ehecatl, "Paso del viento", true),
+    b!(RafagaCortante, Ehecatl, "Ráfaga cortante", true),
+    b!(DobleSalto, Ehecatl, "Doble salto", false),
+    b!(PiesLigeros, Ehecatl, "Pies ligeros", true),
+    b!(Torbellino, Ehecatl, "Torbellino", false),
+    b!(EsquivaDivina, Ehecatl, "Esquiva divina", true),
+    b!(RayoDeTlaloc, Tlaloc, "Rayo de Tláloc", true),
+    b!(TormentaEncadenada, Tlaloc, "Tormenta encadenada", true),
+    b!(LluviaFertil, Tlaloc, "Lluvia fértil", true),
+    b!(Granizo, Tlaloc, "Granizo", true),
+    b!(Diluvio, Tlaloc, "Diluvio", true),
+    b!(SerpienteDeFuego, Xiuhtecuhtli, "Serpiente de fuego", true),
+    b!(FiloArdiente, Xiuhtecuhtli, "Filo ardiente", false),
+    b!(Combustion, Xiuhtecuhtli, "Combustión", false),
+    b!(FuegoNuevo, Xiuhtecuhtli, "Fuego Nuevo", false),
+    b!(BrasaEterna, Xiuhtecuhtli, "Brasa eterna", true),
     BoonDef {
         id: BoonId::SerpienteDoble,
         god: God::Xiuhtecuhtli,
         partner: None,
         name: "Serpiente doble",
-        desc: "Tu Xiuhcóatl sale de dos en dos.",
         stack: false,
         curse: None,
         requires: Some(BoonId::SerpienteDeFuego),
     },
-    b!(FaldaDeSerpientes, Coatlicue, "Falda de serpientes", "Tu lanzador suelta serpientes que muerden: {n} de daño.", true),
-    b!(ClavadoSismico, Coatlicue, "Clavado sísmico", "El clavado abarca más y hace +{n} de daño.", true),
-    b!(PielDeJade, Coatlicue, "Piel de jade", "+{n} de vida máxima.", true),
-    b!(EscudoDeJade, Coatlicue, "Escudo de jade", "Un escudo absorbe un golpe; se recarga en 8 s.", false),
-    b!(Renacer, Coatlicue, "Renacer", "Al caer, renaces una vez con la mitad de vida.", false),
-    b!(SangrePreciosa, Coatlicue, "Sangre preciosa", "Cada enemigo derrotado da 10 de energía y puede curarte.", false),
-    BoonDef { id: BoonId::EspejoHumeante, god: God::Tezcatlipoca, partner: None, name: "Espejo humeante", desc: "+60% de daño.", stack: false, curse: Some(Curse::DanoExtra), requires: None },
-    BoonDef { id: BoonId::NocheSinLuna, god: God::Tezcatlipoca, partner: None, name: "Noche sin luna", desc: "El frenesí se llena el doble de rápido.", stack: false, curse: Some(Curse::SinCuracion), requires: None },
-    BoonDef { id: BoonId::CorazonDeJaguar, god: God::Tezcatlipoca, partner: None, name: "Corazón de jaguar", desc: "20% de golpes críticos (x2).", stack: false, curse: Some(Curse::MenosVida), requires: None },
-    BoonDef { id: BoonId::HumoNegro, god: God::Tezcatlipoca, partner: None, name: "Humo negro", desc: "El frenesí dura 12 s y te cura mientras dura.", stack: false, curse: Some(Curse::ComboFragil), requires: None },
-    BoonDef { id: BoonId::Huracan, god: God::Ehecatl, partner: Some(God::Tlaloc), name: "Huracán", desc: "Al esquivar, rayos caen sobre los enemigos cercanos: {n} de daño.", stack: false, curse: None, requires: None },
-    BoonDef { id: BoonId::LluviaDeFuego, god: God::Xiuhtecuhtli, partner: Some(God::Tlaloc), name: "Lluvia de fuego", desc: "Tus rayos queman.", stack: false, curse: None, requires: None },
-    BoonDef { id: BoonId::SerpienteDeLava, god: God::Coatlicue, partner: Some(God::Xiuhtecuhtli), name: "Serpiente de lava", desc: "El clavado deja a los enemigos ardiendo.", stack: false, curse: None, requires: None },
-    BoonDef { id: BoonId::VendavalDeTierra, god: God::Ehecatl, partner: Some(God::Coatlicue), name: "Vendaval de tierra", desc: "El lanzador levanta también a los enemigos cercanos.", stack: false, curse: None, requires: None },
+    b!(FaldaDeSerpientes, Coatlicue, "Falda de serpientes", true),
+    b!(ClavadoSismico, Coatlicue, "Clavado sísmico", true),
+    b!(PielDeJade, Coatlicue, "Piel de jade", true),
+    b!(EscudoDeJade, Coatlicue, "Escudo de jade", false),
+    b!(Renacer, Coatlicue, "Renacer", false),
+    b!(SangrePreciosa, Coatlicue, "Sangre preciosa", false),
+    BoonDef { id: BoonId::EspejoHumeante, god: God::Tezcatlipoca, partner: None, name: "Espejo humeante", stack: false, curse: Some(Curse::DanoExtra), requires: None },
+    BoonDef { id: BoonId::NocheSinLuna, god: God::Tezcatlipoca, partner: None, name: "Noche sin luna", stack: false, curse: Some(Curse::SinCuracion), requires: None },
+    BoonDef { id: BoonId::CorazonDeJaguar, god: God::Tezcatlipoca, partner: None, name: "Corazón de jaguar", stack: false, curse: Some(Curse::MenosVida), requires: None },
+    BoonDef { id: BoonId::HumoNegro, god: God::Tezcatlipoca, partner: None, name: "Humo negro", stack: false, curse: Some(Curse::ComboFragil), requires: None },
+    BoonDef { id: BoonId::Huracan, god: God::Ehecatl, partner: Some(God::Tlaloc), name: "Huracán", stack: false, curse: None, requires: None },
+    BoonDef { id: BoonId::LluviaDeFuego, god: God::Xiuhtecuhtli, partner: Some(God::Tlaloc), name: "Lluvia de fuego", stack: false, curse: None, requires: None },
+    BoonDef { id: BoonId::SerpienteDeLava, god: God::Coatlicue, partner: Some(God::Xiuhtecuhtli), name: "Serpiente de lava", stack: false, curse: None, requires: None },
+    BoonDef { id: BoonId::VendavalDeTierra, god: God::Ehecatl, partner: Some(God::Coatlicue), name: "Vendaval de tierra", stack: false, curse: None, requires: None },
 ];
 
 pub fn def(id: BoonId) -> &'static BoonDef {
@@ -264,10 +224,6 @@ pub fn value(id: BoonId, r: Rarity) -> i32 {
         _ => 0.0,
     };
     v.round() as i32
-}
-
-pub fn describe(o: &Owned) -> String {
-    def(o.id).desc.replace("{n}", &value(o.id, o.rarity).to_string())
 }
 
 /// Golpe del jugador según el combo (para `on_hit`).
@@ -396,34 +352,6 @@ impl Build {
         self.owned.iter().any(|o| def(o.id).god == g || def(o.id).partner == Some(g))
     }
 
-    /// Dios con más bendiciones (para el color del penacho).
-    pub fn dominant_god(&self) -> Option<God> {
-        let mut best = None;
-        let mut n_best = 0;
-        for g in GODS {
-            let n = self.owned.iter().filter(|o| def(o.id).god == g).count();
-            if n > n_best {
-                n_best = n;
-                best = Some(g);
-            }
-        }
-        best
-    }
-
-    /// Habilidad que concede una bendición.
-    pub fn grants(&self, s: Ability) -> bool {
-        let id = match s {
-            Ability::Rafaga => BoonId::RafagaCortante,
-            Ability::Torbellino => BoonId::Torbellino,
-            Ability::SerpienteFuego => BoonId::SerpienteDeFuego,
-            Ability::Combustion => BoonId::Combustion,
-            Ability::NuevoFuego => BoonId::FuegoNuevo,
-            Ability::SangrePreciosa => BoonId::SangrePreciosa,
-            Ability::Renacer => BoonId::Renacer,
-        };
-        self.has(id)
-    }
-
     pub fn stat_mods(&self, depth: u8) -> StatMods {
         let curses = self.active_curses(depth);
         StatMods {
@@ -513,51 +441,6 @@ impl Build {
         !self.active_curses(depth).contains(&Curse::SinCuracion)
     }
 
-    /// Pluma de quetzal: sube un nivel la rareza de una bendición al azar (que no sea legendaria ni pacto).
-    pub fn upgrade_random(&mut self, r: &mut Rng) -> Option<Owned> {
-        let idx: Vec<usize> = self
-            .owned
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| o.rarity < Rarity::Legendaria && def(o.id).curse.is_none())
-            .map(|(i, _)| i)
-            .collect();
-        if idx.is_empty() {
-            return None;
-        }
-        let i = idx[(r.next_u32() as usize) % idx.len()];
-        let o = &mut self.owned[i];
-        o.rarity = match o.rarity {
-            Rarity::Comun => Rarity::Rara,
-            Rarity::Rara => Rarity::Epica,
-            _ => Rarity::Legendaria,
-        };
-        Some(*o)
-    }
-
-    pub fn frenzy_gain(&self) -> f32 {
-        if self.has(BoonId::NocheSinLuna) {
-            2.0
-        } else {
-            1.0
-        }
-    }
-
-    pub fn frenzy_time(&self) -> f32 {
-        if self.has(BoonId::HumoNegro) {
-            12.0
-        } else {
-            8.0
-        }
-    }
-
-    pub fn frenzy_heals(&self) -> bool {
-        self.has(BoonId::HumoNegro)
-    }
-
-    pub fn double_serpent(&self) -> bool {
-        self.has(BoonId::SerpienteDoble)
-    }
 }
 
 fn eligible(d: &BoonDef, b: &Build) -> bool {
@@ -630,9 +513,6 @@ mod tests {
         for (i, d) in CATALOG.iter().enumerate() {
             assert!(CATALOG[i + 1..].iter().all(|o| o.id != d.id), "id repetido: {:?}", d.id);
             assert_eq!(d.curse.is_some(), d.god == God::Tezcatlipoca, "{:?}: solo los pactos traen maldición", d.id);
-            if d.desc.contains("{n}") {
-                assert!(value(d.id, Rarity::Comun) > 0, "{:?} muestra un valor pero no lo define", d.id);
-            }
         }
         // cada dios principal ofrece al menos 5 bendiciones propias
         for g in GODS {
@@ -641,13 +521,6 @@ mod tests {
         assert_eq!(CATALOG.iter().filter(|d| d.partner.is_some()).count(), 4);
     }
 
-    #[test]
-    fn each_god_governs_a_distinct_action() {
-        let domains: Vec<&str> = GODS.iter().map(|g| g.domain()).collect();
-        for (i, d) in domains.iter().enumerate() {
-            assert!(!domains[i + 1..].contains(d));
-        }
-    }
 
     #[test]
     fn offer_gives_three_options_from_that_god() {
@@ -747,14 +620,6 @@ mod tests {
         assert!(s.radius_mult > 1.0 && s.extra_dmg == 2 && !s.burn);
     }
 
-    #[test]
-    fn hook_on_hurt_combo_fragile() {
-        let mut b = Build::default();
-        assert!(!b.on_hurt(1, 1).lose_whole_combo);
-        b.add(Owned { id: BoonId::HumoNegro, rarity: Rarity::Epica }, 1);
-        assert!(b.on_hurt(1, 1).lose_whole_combo);
-        assert_eq!(b.frenzy_time(), 12.0);
-    }
 
     #[test]
     fn stacking_and_stats() {
@@ -767,24 +632,7 @@ mod tests {
         assert!((b.stat_mods(1).crit - 0.2).abs() < 1e-6);
     }
 
-    #[test]
-    fn old_skills_are_granted_by_boons() {
-        let b = with(&[(BoonId::SerpienteDeFuego, Rarity::Comun), (BoonId::Renacer, Rarity::Comun)]);
-        assert!(b.grants(Ability::SerpienteFuego));
-        assert!(b.grants(Ability::Renacer));
-        assert!(!b.grants(Ability::Torbellino));
-    }
 
-    #[test]
-    fn feather_upgrades_a_blessing_rarity() {
-        let mut b = with(&[(BoonId::Granizo, Rarity::Comun), (BoonId::EspejoHumeante, Rarity::Epica)]);
-        let mut r = Rng::new(1);
-        let up = b.upgrade_random(&mut r).expect("hay algo que mejorar");
-        assert_eq!(up.id, BoonId::Granizo, "los pactos no se mejoran");
-        assert_eq!(up.rarity, Rarity::Rara);
-        assert_eq!(b.val(BoonId::Granizo), 2);
-        assert!(Build::default().upgrade_random(&mut r).is_none());
-    }
 
     #[test]
     fn deeper_levels_roll_rarer() {
@@ -795,10 +643,4 @@ mod tests {
         assert!(count(9) > count(1));
     }
 
-    #[test]
-    fn dominant_god() {
-        let b = with(&[(BoonId::Granizo, Rarity::Comun), (BoonId::Diluvio, Rarity::Comun), (BoonId::PielDeJade, Rarity::Comun)]);
-        assert_eq!(b.dominant_god(), Some(God::Tlaloc));
-        assert_eq!(Build::default().dominant_god(), None);
-    }
 }

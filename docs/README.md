@@ -87,7 +87,5 @@ QZ_SEED=7 cargo run                              # semilla de las mazmorras de l
 
 ## El juego de plataformas anterior
 
-- Está congelado en la etiqueta git `v-plataformas` y sigue en el código para consulta.
-- `QZ_JUEGO=plataformas cargo run` lo abre, igual que sus escenas de depuración (`QZ_SCENE=nivel1`, `jefe9`, `refugio`…).
-- Sus variables (`QZ_GOD`, `QZ_SPEED`, `QZ_RUNLOG`, `QZ_SAVE`) solo aplican ahí.
-- Retirar ese código es una decisión pendiente (`docs/PENDIENTES.md`).
+Se retiró del código en el ticket 059. Su versión completa, con sus escenas de depuración y su documentación, está en
+la etiqueta git `v-plataformas` (`git checkout v-plataformas`).

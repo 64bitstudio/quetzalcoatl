@@ -20,10 +20,11 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
      - (d) una combinación.
 
      No se infló la vida de los enemigos para llegar al número: sería alargar, no equilibrar.
+   - **Decisión del PO (2026-12-01): playtest primero.** Nada cambia hasta tener los tiempos reales del registro de partida.
 2. **Playtest del PO con el registro de partida (058).**
    - La pestaña Estado muestra el tiempo por acto; el JSON de la ranura guarda `registro`: tiempo por acto, en mazmorra, en superficie y en historia, y muertes por nivel.
    - Con eso se calibra el factor humano de arriba y se cierra el 058.
-3. **Retirar el código del plataformas.**
+3. ~~**Retirar el código del plataformas.**~~ **Hecho en el ticket 059** (decisión del PO, 2026-12-01). Lo que sigue es el texto original.
    - El RPG ya es el juego por omisión (058); el plataformas solo se abre con `QZ_JUEGO=plataformas` y está completo en la etiqueta `v-plataformas`.
    - **Propuesta:** un ticket aparte para borrar sus módulos (`game`, `player`, `combat`, `level`, `rooms`, `descent`, `hazards`, `boss`, `run`, `village`, `refuge`, `xolotl`, `flow`, `ui`, `render`, `meta`, `dialogue`…) y sus pruebas. Se conservan los que usa el RPG.
    - No se hizo sin VoBo.

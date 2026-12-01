@@ -53,23 +53,6 @@ impl CodexId {
             CodexId::Ehecatl => "Códice de Ehécatl",
         }
     }
-    pub fn rule(self) -> &'static str {
-        match self {
-            CodexId::Espejo => "Tras una esquiva perfecta, la siguiente bendición que tomes se duplica.",
-            CodexId::Serpiente => "El tercer golpe del combo en el suelo es un lanzador.",
-            CodexId::Jaguar => "Recibir daño ya no corta el combo, pero curas la mitad.",
-            CodexId::Lluvia => "Cada enemigo que muere suelta un rayo sobre el más cercano.",
-            CodexId::Viento => "Puedes esquivar en el aire sin límite, pero cada esquiva cuesta 10 de energía.",
-            CodexId::FuegoNuevo => "Durante el frenesí, cada enemigo derrotado lo alarga 1 s.",
-            CodexId::Obsidiana => "Cada quinto golpe del combo es crítico.",
-            CodexId::Colibri => "Cada salto en el aire suelta una ráfaga hacia abajo.",
-            CodexId::Luna => "Los enemigos aturdidos en el aire reciben el doble de daño.",
-            CodexId::Maiz => "Despejar una sala sin recibir daño da +1 vida máxima (hasta +3).",
-            CodexId::Huesos => "El cacao ya no cura: se convierte en huesos, y los huesos valen el doble.",
-            CodexId::Sol => "Si despejas una sala en menos de 30 s, su recompensa se duplica.",
-            CodexId::Ehecatl => "Cualquier arma lanza cuchillas de viento al atacar.",
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -126,11 +109,6 @@ impl Codices {
         self.has(CodexId::Lluvia)
     }
 
-    /// Viento: esquivas aéreas ilimitadas.
-    pub fn unlimited_air_dash(&self) -> bool {
-        self.has(CodexId::Viento)
-    }
-
     /// Energía que cuesta esquivar.
     pub fn dash_cost(&self) -> f32 {
         if self.has(CodexId::Viento) {
@@ -140,65 +118,6 @@ impl Codices {
         }
     }
 
-    /// Fuego Nuevo: segundos que alarga el frenesí cada baja.
-    pub fn frenzy_extend_on_kill(&self) -> f32 {
-        if self.has(CodexId::FuegoNuevo) {
-            1.0
-        } else {
-            0.0
-        }
-    }
-
-    /// Obsidiana: ¿este golpe (número `combo_count` del combo) es crítico forzado?
-    pub fn forced_crit(&self, combo_count: u32) -> bool {
-        self.has(CodexId::Obsidiana) && combo_count > 0 && combo_count.is_multiple_of(5)
-    }
-
-    /// Colibrí: los saltos aéreos sueltan una ráfaga hacia abajo.
-    pub fn air_jump_gust(&self) -> bool {
-        self.has(CodexId::Colibri)
-    }
-
-    /// Luna: multiplicador de daño contra un enemigo aturdido en el aire.
-    pub fn juggle_mult(&self, airborne_stunned: bool) -> i32 {
-        if self.has(CodexId::Luna) && airborne_stunned {
-            2
-        } else {
-            1
-        }
-    }
-
-    /// Maíz: nuevo bono de vida máxima al despejar una sala.
-    pub fn maize_bonus(&self, current: i32, took_damage: bool) -> i32 {
-        if self.has(CodexId::Maiz) && !took_damage {
-            (current + 1).min(3)
-        } else {
-            current
-        }
-    }
-
-    /// Huesos: el cacao se vuelve huesos.
-    pub fn cacao_becomes_bones(&self) -> bool {
-        self.has(CodexId::Huesos)
-    }
-
-    pub fn bones_mult(&self) -> u32 {
-        if self.has(CodexId::Huesos) {
-            2
-        } else {
-            1
-        }
-    }
-
-    /// Sol: ¿se duplica la recompensa de una sala despejada en `secs` segundos?
-    pub fn doubles_reward(&self, secs: f32) -> bool {
-        self.has(CodexId::Sol) && secs < 30.0
-    }
-
-    /// Ehécatl: cuchillas de viento con cualquier arma.
-    pub fn wind_blades_any_weapon(&self) -> bool {
-        self.has(CodexId::Ehecatl)
-    }
 }
 
 #[cfg(test)]
@@ -211,19 +130,6 @@ mod tests {
         x
     }
 
-    #[test]
-    fn at_least_12_codices_with_rule_text() {
-        assert!(ALL.len() >= 12);
-        for c in ALL {
-            assert!(c.rule().len() > 20 && c.name().starts_with("Códice"));
-        }
-        assert_eq!(Codices::default().missing().len(), ALL.len());
-        let mut x = Codices::default();
-        x.add(CodexId::Sol);
-        x.add(CodexId::Sol);
-        assert_eq!(x.owned.len(), 1, "no se duplican");
-        assert_eq!(x.missing().len(), ALL.len() - 1);
-    }
 
     #[test]
     fn espejo_doubles_next_boon_after_perfect_dodge() {
@@ -255,70 +161,12 @@ mod tests {
         assert!(!Codices::default().bolt_on_kill());
     }
 
-    #[test]
-    fn viento_unlimited_air_dash_costs_energy() {
-        let v = with(CodexId::Viento);
-        assert!(v.unlimited_air_dash());
-        assert_eq!(v.dash_cost(), 10.0);
-        assert_eq!(Codices::default().dash_cost(), 0.0);
-    }
 
-    #[test]
-    fn fuego_nuevo_extends_frenzy() {
-        assert_eq!(with(CodexId::FuegoNuevo).frenzy_extend_on_kill(), 1.0);
-        assert_eq!(Codices::default().frenzy_extend_on_kill(), 0.0);
-    }
 
-    #[test]
-    fn obsidiana_every_fifth_hit_crits() {
-        let o = with(CodexId::Obsidiana);
-        assert!(o.forced_crit(5) && o.forced_crit(10));
-        assert!(!o.forced_crit(4) && !o.forced_crit(0));
-        assert!(!Codices::default().forced_crit(5));
-    }
 
-    #[test]
-    fn colibri_air_jump_gust() {
-        assert!(with(CodexId::Colibri).air_jump_gust());
-        assert!(!Codices::default().air_jump_gust());
-    }
 
-    #[test]
-    fn luna_doubles_damage_on_juggled() {
-        let l = with(CodexId::Luna);
-        assert_eq!(l.juggle_mult(true), 2);
-        assert_eq!(l.juggle_mult(false), 1);
-        assert_eq!(Codices::default().juggle_mult(true), 1);
-    }
 
-    #[test]
-    fn maiz_grows_max_hp_on_clean_rooms_up_to_3() {
-        let m = with(CodexId::Maiz);
-        assert_eq!(m.maize_bonus(0, false), 1);
-        assert_eq!(m.maize_bonus(1, true), 1, "si te golpearon no crece");
-        assert_eq!(m.maize_bonus(3, false), 3, "tope de +3");
-        assert_eq!(Codices::default().maize_bonus(0, false), 0);
-    }
 
-    #[test]
-    fn huesos_turns_cacao_into_bones() {
-        let h = with(CodexId::Huesos);
-        assert!(h.cacao_becomes_bones());
-        assert_eq!(h.bones_mult(), 2);
-        assert_eq!(Codices::default().bones_mult(), 1);
-    }
 
-    #[test]
-    fn sol_doubles_fast_rewards() {
-        let s = with(CodexId::Sol);
-        assert!(s.doubles_reward(12.0));
-        assert!(!s.doubles_reward(31.0));
-        assert!(!Codices::default().doubles_reward(5.0));
-    }
 
-    #[test]
-    fn ehecatl_wind_blades_with_any_weapon() {
-        assert!(with(CodexId::Ehecatl).wind_blades_any_weapon());
-        assert!(!Codices::default().wind_blades_any_weapon());
-    }
 }

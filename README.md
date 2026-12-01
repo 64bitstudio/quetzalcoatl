@@ -9,8 +9,8 @@ Todo el arte (sprites en 4 direcciones, terreno, retratos, fuente) y el audio (t
 generan en código al arrancar: no hay assets externos de imagen ni de sonido. El guion, las misiones, los mapas a mano y
 los datos de equilibrio son archivos de texto en `assets/`, validados por pruebas.
 
-> El juego anterior (plataformas roguelite) está congelado en la etiqueta git `v-plataformas` y sigue en el código para
-> consulta: `QZ_JUEGO=plataformas cargo run`.
+> El juego anterior (plataformas roguelite) se retiró del código en el ticket 059; su versión completa está en la
+> etiqueta git `v-plataformas` (`git checkout v-plataformas`).
 
 ## Correr
 

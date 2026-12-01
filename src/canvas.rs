@@ -97,9 +97,6 @@ impl Canvas {
     pub fn new(w: i32, h: i32) -> Canvas {
         Canvas { w, h, data: vec![CLEAR; (w * h) as usize], wrap_x: false }
     }
-    pub fn wrapped(w: i32, h: i32) -> Canvas {
-        Canvas { wrap_x: true, ..Canvas::new(w, h) }
-    }
     #[inline]
     fn idx(&self, x: i32, y: i32) -> Option<usize> {
         let x = if self.wrap_x { x.rem_euclid(self.w) } else { x };
@@ -291,24 +288,6 @@ impl Canvas {
             }
         }
     }
-    /// Contorno selectivo de 1 px: cada borde toma una versión oscura del color vecino.
-    pub fn outline(&mut self) {
-        let src = self.clone();
-        for y in 0..self.h {
-            for x in 0..self.w {
-                if src.opaque(x, y) {
-                    continue;
-                }
-                for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
-                    if src.opaque(x + dx, y + dy) {
-                        let c = darken(src.get(x + dx, y + dy));
-                        self.data[(y * self.w + x) as usize] = c;
-                        break;
-                    }
-                }
-            }
-        }
-    }
     /// Copia otra capa encima. Con `contour`, oscurece lo que queda justo fuera de la capa
     /// (separa visualmente partes superpuestas, p. ej. un brazo sobre el torso).
     pub fn blit(&mut self, o: &Canvas, ox: i32, oy: i32, contour: bool) {
@@ -395,18 +374,6 @@ impl Spr {
             snap(dy),
             tint,
             DrawTextureParams { dest_size: Some(vec2(self.w * scale, self.h * scale)), flip_x: flip, ..Default::default() },
-        );
-    }
-    /// Como `draw_rot`, pero puede voltear en horizontal (caída del jugador, ticket 022).
-    pub fn draw_rot_flip(&self, x: f32, y: f32, rot: f32, scale: f32, tint: Color, flip: bool) {
-        let (w, h) = (self.w * scale, self.h * scale);
-        let ax = if flip { self.w - self.ax } else { self.ax };
-        draw_texture_ex(
-            &self.tex,
-            x - ax * scale,
-            y - self.ay * scale,
-            tint,
-            DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: rot, pivot: Some(vec2(x, y)), flip_x: flip, ..Default::default() },
         );
     }
     pub fn draw_rot(&self, x: f32, y: f32, rot: f32, scale: f32, tint: Color) {
