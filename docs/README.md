@@ -36,7 +36,12 @@ progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 ```sh
 QZ_SCENE=cenital cargo run                      # sala de prueba cenital: caminar en 8 direcciones (flechas/WASD), Esc sale
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
+QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 ```
+
+Las zonas a mano viven en `assets/mapas/*.txt`. El formato (cabecera `nombre:` / `salida A: zona/B` / `aviso 1: texto`,
+luego `---` y la cuadrícula) está documentado al inicio de `src/rpg/zone.rs`; una prueba rechaza caracteres o claves
+desconocidas y verifica que cada salida llegue a una zona y letra existentes.
 
 Es el RPG del pivote (`docs/definiciones/rpg-cenital.md`), que se construye junto al juego de plataformas hasta reemplazarlo.
 

@@ -222,7 +222,12 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Cámara:** con zona muerta, acotada al mapa (o centrada si el mapa es chico).
   - **Profundidad:** orden de dibujo por la `y` de los pies (`draw_order`).
   - **Dirección del sprite:** `Facing` de 4 direcciones; en diagonal conserva el eje anterior para no parpadear.
-- **`rpg/world.rs`:** sala de prueba en texto (`#` muro, `~` agua, `o` abismo, `J` vasija, `P` pilar, `@` inicio), héroe provisional y dibujo con y-sort. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
+- **`rpg/zone.rs` (ticket 028), zonas a mano:**
+  - **Formato:** archivos `assets/mapas/*.txt`, incluidos con `include_str!` (el juego sigue siendo un solo binario). Tienen una cabecera (`nombre`, `salida A: zona/B`, `aviso 1: texto`), luego `---` y la cuadrícula. Leyenda: `#` muro, `.` suelo, `~` agua, `o` abismo, `J` vasija, `P` pilar, `@` inicio, `A`–`H` salidas, `1`–`9` disparadores.
+  - **Validación:** el *parser* rechaza caracteres y claves desconocidas. Una prueba verifica el grafo: cada salida va a una zona existente y llega a suelo.
+  - **Llegada:** el héroe aparece en el tile de en medio de la letra, corrido al suelo vecino. Las salidas se "arman" solo después de pisar suelo normal, para que no rebote.
+  - **`Fade`:** oscurece 0.25 s, cambia de zona con la pantalla negra y aclara 0.25 s. El héroe no se mueve mientras dura.
+- **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
 ## Hacia dónde va
 
