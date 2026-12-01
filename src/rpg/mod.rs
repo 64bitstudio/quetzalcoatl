@@ -25,6 +25,7 @@ pub mod npc_art;
 pub mod props;
 pub mod rooms;
 pub mod save;
+pub mod script;
 pub mod stats;
 pub mod traps;
 pub mod world;
@@ -137,6 +138,10 @@ pub async fn run() {
         w.hero.hp = v;
     }
     // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
+    // QZ_VISTOS=c01,x01: diálogos ya vistos (capturas de diálogos con opciones, ticket 048)
+    if let Ok(v) = std::env::var("QZ_VISTOS") {
+        w.seen_dialogs.extend(v.split(',').map(String::from));
+    }
     // QZ_GRUPO=cihuacoatl,aguila: recluta y lleva a esos compañeros (los demás quedan en la aldea)
     if let Ok(g) = std::env::var("QZ_GRUPO") {
         let kinds: Vec<party::AllyKind> = g.split(',').filter_map(party::AllyKind::from_id).collect();
@@ -272,7 +277,6 @@ pub async fn run() {
         // guardar cuando el mundo lo pide (altar, caída)
         if w.want_save {
             w.want_save = false;
-            w.refresh_ctx();
             if let Some(s) = slot {
                 if let Err(e) = save::save_slot(&save_dir, s, &w.to_partida()) {
                     eprintln!("[guardado] no se pudo guardar la ranura {}: {e}", s + 1);

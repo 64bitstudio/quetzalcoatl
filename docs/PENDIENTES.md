@@ -10,6 +10,13 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Visual del rediseño por revisar jugando** (sección "Rediseño visual"): sigue aplicando a la fuente, la luz y los marcos. Los biomas laterales se rehacen en cenital (029/041).
 - **Narrativa de Tamoanchan (007):** se migra al motor de guion (048) y se revisa junto con el acto 1 (051).
 
+- **Compañeros (047):** con la orden "seguir" (la de inicio) se defienden de lo que tengan a menos de 36 px; antes no peleaban nunca. Revisar si se prefiere otra orden de inicio.
+- **Guion (048):**
+  - Diálogos nuevos en borrador para revisar: la primera decisión con Cihuacóatl (`c08`: pedir los huesos con respeto o arrebatarlos, bandera `trato_mictlan`) y lo que dice Xólotl de cada rama (`x06`, `x07`).
+  - Se ajustó una línea migrada: `x01` decía "dime: Q" (controles del plataformas); ahora menciona G (órdenes) y Q (mando).
+  - Nadie escribe aún la bandera `habitantes` en el RPG, así que los primeros humanos y los diálogos `c03`, `x05`, `m01` y `m02` esperan a los actos (051–053).
+  - `Victorias` solo llega a 1 (vencer a Mictlantecuhtli), así que `e04` ("dos veces") no sale.
+
 - **Trampa de "lava que crece" (035):** no se hizo; la fumarola cubre el peligro de fuego. Decidir si se quiere aparte.
 
 ## Decisiones abiertas de la definición

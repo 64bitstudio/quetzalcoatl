@@ -87,7 +87,6 @@ impl World {
         self.delve = Some(Delve { d, prog: Progress::default(), room: entrance });
         self.enter(&rooms::room_id(level, entrance), b'E');
         self.notice = Some((format!("Mictlán, nivel {level}: {}", rooms::LEVEL_NAMES[(level - 1) as usize]), NOTICE_TIME));
-        self.refresh_ctx();
     }
 
     /// Zona por id: una sala de la mazmorra en curso, o una zona de archivo.
@@ -140,6 +139,7 @@ impl World {
                     if crate::rng::Rng::new(seed ^ 0xc0d1ce).chance(0.25) {
                         if let Some(c) = super::gifts::pick_codex(&self.hero.gifts.codices, seed) {
                             self.hero.gifts.codices.add(c);
+                            *self.flags.entry("codices_hallados".into()).or_default() += 1;
                             self.notice = Some((super::gift_fx::codex_notice(c), NOTICE_TIME + 2.0));
                             return;
                         }
@@ -209,6 +209,7 @@ impl World {
             if kind == RoomKind::Reto {
                 if let Some(c) = super::gifts::pick_codex(&self.hero.gifts.codices, seed) {
                     self.hero.gifts.codices.add(c);
+                    *self.flags.entry("codices_hallados".into()).or_default() += 1;
                     self.notice = Some((super::gift_fx::codex_notice(c), NOTICE_TIME + 2.0));
                 }
             }
@@ -224,7 +225,6 @@ impl World {
                 self.notice = Some((text, NOTICE_TIME + 1.0));
                 let p = self.hero.pos + vec2(5.0, -40.0);
                 self.ftexts.push(FText { pos: p, text: "¡Nivel superado!".into(), t: 0.0, big: true });
-                self.refresh_ctx();
             }
         }
     }

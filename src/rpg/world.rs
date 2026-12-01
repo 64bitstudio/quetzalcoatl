@@ -12,8 +12,8 @@ use super::stats::{self, Attrs, Level};
 use super::traps::{Trap, TrapKind};
 use super::foe::{Foe, FoeKind};
 use super::Art;
-use crate::dialogue::{self, Ctx, Dialog, Npc};
-use std::collections::BTreeSet;
+use super::script::{self, Conv, Efecto, Facts};
+use std::collections::{BTreeMap, BTreeSet};
 use crate::art::mix;
 use crate::light::Light;
 use crate::art::{hash, hex, VH, VW};
@@ -42,6 +42,9 @@ pub struct Input {
     pub use_item: bool,
     /// Cambiar la orden del grupo (G).
     pub order: bool,
+    /// Arriba y abajo recién pulsados (elegir opciones de diálogo, ticket 048).
+    pub nav_up: bool,
+    pub nav_down: bool,
     /// Cambiar de líder (Q, ticket 046).
     pub switch: bool,
     /// Atacar: pulsación y mantenida (carga).
@@ -67,6 +70,8 @@ impl Input {
             frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
             use_item: is_key_pressed(KeyCode::R),
             order: is_key_pressed(KeyCode::G),
+            nav_up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
+            nav_down: is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S),
             switch: is_key_pressed(KeyCode::Q),
         }
     }
@@ -218,11 +223,11 @@ pub struct World {
     pub seen: Vec<(String, u8)>,
     pub(super) notice: Option<(String, f32)>,
     /// Progreso que abre diálogos (por ahora se lee del guardado del juego de plataformas, sin escribirlo).
-    pub ctx: Ctx,
     /// Diálogos ya vistos (ids).
     pub seen_dialogs: BTreeSet<String>,
     /// Conversación abierta: (habitante, diálogo, línea).
-    pub talk: Option<(Npc, &'static Dialog, usize)>,
+    /// Conversación abierta (motor de guion, ticket 048).
+    pub talk: Option<Conv>,
     /// Enemigos y muñecos de la zona.
     pub foes: Vec<Foe>,
     pub ftexts: Vec<fight::FText>,
@@ -328,20 +333,15 @@ pub fn ally_npc(k: super::party::AllyKind) -> Option<u8> {
     }
 }
 
-/// Habitante que representa cada letra del mapa.
-pub fn npc_of(kind: u8) -> Npc {
-    match kind {
-        b'c' => Npc::Cihuacoatl,
-        b'x' => Npc::Xolotl,
-        b'e' => Npc::Ehecatl,
-        _ => Npc::Macehualtin,
-    }
+/// Id de actor del guion de cada letra del mapa.
+pub fn actor_id(kind: u8) -> &'static str {
+    script::actor_of_letter(kind).map(|a| a.id.as_str()).unwrap_or("macehualtin")
 }
 
 /// ¿Está presente este habitante? Los primeros humanos aparecen cuando la aldea ya tiene alguno (como en el
 /// refugio del juego anterior).
-pub fn npc_present(kind: u8, ctx: &Ctx) -> bool {
-    kind != b'm' || ctx.habitants >= 1
+pub fn npc_present(kind: u8, flags: &BTreeMap<String, i32>) -> bool {
+    kind != b'm' || *flags.get("habitantes").unwrap_or(&0) >= 1
 }
 
 /// Distancia máxima (de centro a centro) para hablar con alguien.
@@ -370,7 +370,6 @@ impl World {
             exits_armed: true,
             seen: Vec::new(),
             notice: None,
-            ctx: Ctx::default(),
             seen_dialogs: BTreeSet::new(),
             talk: None,
             foes: Vec::new(),
@@ -635,15 +634,49 @@ impl World {
             w.hero.last_safe = pos;
             w.snap_camera();
         }
-        w.refresh_ctx();
         w
     }
 
-    /// Progreso que abre diálogos, a partir de la partida (ya no del guardado del juego anterior).
-    pub fn refresh_ctx(&mut self) {
+    /// Lo que el guion consulta del juego (banderas, diálogos vistos, progreso y grupo).
+    pub fn with_facts<R>(&self, f: impl FnOnce(&Facts) -> R) -> R {
+        let seen = |id: &str| self.seen_dialogs.contains(id);
         let depth = self.dungeons.iter().filter(|(_, m)| m.superada).map(|(l, _)| *l).max().unwrap_or(0);
-        let visits: u32 = self.dungeons.values().map(|m| m.visitas).sum();
-        self.ctx = Ctx { runs: visits, deaths: self.deaths, victories: 0, depth, habitants: *self.flags.get("habitantes").unwrap_or(&0) as usize, codices: 0 };
+        let facts = Facts {
+            flags: &self.flags,
+            seen: &seen,
+            visits: self.dungeons.values().map(|m| m.visitas).sum(),
+            deaths: self.deaths,
+            depth,
+            victories: self.dungeons.get(&9).is_some_and(|m| m.superada) as u32,
+            active: self.party.active.iter().map(|&i| self.party.members[i].kind.id()).collect(),
+        };
+        f(&facts)
+    }
+
+    /// Aplica los efectos del guion.
+    pub fn apply_effects(&mut self, es: &[Efecto]) {
+        for e in es {
+            match e {
+                Efecto::Pon(k, v) => {
+                    self.flags.insert(k.clone(), *v);
+                }
+                Efecto::Suma(k, v) => *self.flags.entry(k.clone()).or_default() += v,
+                Efecto::Da(id, n) => {
+                    if self.hero.inv.add(id, *n) {
+                        let name = super::inventory::equip_def(id).map(|d| d.nombre.clone()).or_else(|| super::inventory::consum_def(id).map(|d| d.nombre.clone())).unwrap_or_default();
+                        self.notice = Some((format!("Recibes: {name}"), NOTICE_TIME));
+                    }
+                }
+                Efecto::Cacao(n) => self.hero.cacao = (self.hero.cacao as i64 + *n as i64).max(0) as u32,
+                Efecto::Recluta(id) => {
+                    if let Some(k) = super::party::AllyKind::from_id(id) {
+                        let p = self.hero.pos;
+                        self.party.recruit(k, p);
+                        self.notice = Some((format!("{} se une al grupo", k.name()), NOTICE_TIME));
+                    }
+                }
+            }
+        }
     }
 
     /// Barra de vida del guardián arriba al centro y su presentación al entrar a la sala.
@@ -760,13 +793,24 @@ impl World {
             }
         }
         // conversación abierta: el héroe no se mueve y la tecla de hablar avanza las líneas
-        if let Some((npc, d, line)) = self.talk {
+        if let Some(mut conv) = self.talk {
+            // arriba/abajo eligen opción; hablar o atacar avanza o elige
+            if input.nav_up || input.nav_down {
+                self.with_facts(|f| conv.move_cursor(if input.nav_up { -1 } else { 1 }, f));
+            }
+            self.talk = Some(conv);
             if input.talk || input.attack {
-                if line + 1 < d.lines.len() {
-                    self.talk = Some((npc, d, line + 1));
-                } else {
-                    self.seen_dialogs.insert(d.id.to_string());
+                let step = self.with_facts(|f| conv.advance(f));
+                self.apply_effects(&step.effects);
+                if step.remember {
+                    let who = script::actor(&conv.dialogo().actor).map(|a| a.nombre.as_str()).unwrap_or("");
+                    self.notice = Some((format!("{who} recordará esto."), NOTICE_TIME));
+                }
+                if step.done {
+                    self.seen_dialogs.insert(conv.dialogo().id.clone());
                     self.talk = None;
+                } else {
+                    self.talk = Some(conv);
                 }
             }
             self.hero.moving = false;
@@ -783,9 +827,8 @@ impl World {
         }
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() {
             if let Some(npc) = self.npc_in_reach() {
-                let seen = |id: &str| self.seen_dialogs.contains(id);
-                if let Some((d, _)) = dialogue::pick(npc, &self.ctx, &seen) {
-                    self.talk = Some((npc, d, 0));
+                if let Some((d, _)) = self.with_facts(|f| script::pick(actor_id(npc), f)) {
+                    self.talk = Some(Conv::new(d));
                     self.hero.moving = false;
                     return;
                 }
@@ -928,7 +971,7 @@ impl World {
         (0..self.zone.h)
             .flat_map(|y| (0..self.zone.w).map(move |x| (x, y)))
             .filter_map(|(x, y)| match self.zone.at(x as i32, y as i32) {
-                Cell::Npc(k) if npc_present(k, &self.ctx) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
+                Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
                 _ => None,
             })
             // los compañeros del grupo también se pueden hablar
@@ -942,7 +985,7 @@ impl World {
     }
 
     /// El habitante más cercano al alcance, si hay; prefiere al que está hacia donde mira el héroe.
-    pub fn npc_in_reach(&self) -> Option<Npc> {
+    pub fn npc_in_reach(&self) -> Option<u8> {
         let c = self.hero_center();
         let f = match self.hero.facing {
             Facing::Abajo => vec2(0.0, 1.0),
@@ -957,7 +1000,7 @@ impl World {
                 let score = |p: Vec2| (p - c).length() - (p - c).normalize_or_zero().dot(f) * 8.0;
                 score(a.1).total_cmp(&score(b.1))
             })
-            .map(|(k, _)| npc_of(k))
+            .map(|(k, _)| k)
     }
 
     /// Efecto de la celda bajo los pies: salidas y disparadores.
@@ -1115,7 +1158,7 @@ impl World {
                     Cell::Vasija => ents.push((py + TS, Ent::Vasija(px, py))),
                     Cell::Altar => ents.push((py + TS, Ent::Altar(px, py, self.respawn.0 == self.zone.id && self.respawn.1 == Some((tx as usize, ty as usize))))),
                     Cell::Arbol => ents.push((py + TS, Ent::Arbol(px, py, hash(tx as i64, ty as i64) % 3))),
-                    Cell::Npc(k) if npc_present(k, &self.ctx) && !self.in_party(k) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
+                    Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
                     _ => {}
                 }
             }
@@ -1156,8 +1199,7 @@ impl World {
                     let flip = k == b'x' && self.hero_center().x < px + 8.0;
                     f.draw(px + 8.0, py + 14.0 + fl, flip, 0.5, n.tint, false);
                     // aviso de diálogo nuevo
-                    let seen = |id: &str| self.seen_dialogs.contains(id);
-                    if dialogue::has_new(npc_of(k), &self.ctx, &seen) && self.talk.is_none() {
+                    if self.talk.is_none() && self.with_facts(|f| script::has_new(actor_id(k), f)) {
                         let bob = ((self.time * 4.0).sin() * 1.0).round();
                         font::draw_centered("!", px + 8.0, py - 26.0 + bob + fl, 1.0, hex(0xffd23f));
                     }
@@ -1183,23 +1225,37 @@ impl World {
             draw_rectangle((VW - w) / 2.0, VH - 34.0, w, 18.0, Color::new(0.05, 0.04, 0.06, 0.85 * a));
             font::draw_centered(t, VW / 2.0, VH - 29.0, 1.0, Color::new(0.95, 0.9, 0.79, a));
         }
-        if let Some((npc, d, line)) = self.talk {
-            let (x, y, w, h) = (12.0, VH - 62.0, VW - 24.0, 52.0);
+        if let Some(conv) = self.talk {
+            let actor = script::actor(conv.speaker());
+            let (name, color) = actor.map(|a| (a.nombre.as_str(), a.color)).unwrap_or(("", 0xf2e6c9));
+            let opts: Vec<&str> = if self.with_facts(|f| conv.choosing(f)) { self.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.as_str()).collect() } else { Vec::new() };
+            let lines = font::wrap(conv.text(), 60);
+            // la caja crece hacia arriba si hay opciones
+            let h = 52.0f32.max(22.0 + lines.len() as f32 * 9.0 + opts.len() as f32 * 10.0 + 6.0);
+            let (x, y, w) = (12.0, VH - 10.0 - h, VW - 24.0);
             draw_rectangle(x, y, w, h, Color::new(0.03, 0.02, 0.05, 0.94));
-            crate::codice::ornate_frame(x, y, w, h, hex(npc.color()));
+            crate::codice::ornate_frame(x, y, w, h, hex(color));
             // retrato a la izquierda (64×64 del lienzo = 32 unidades, a resolución completa)
-            let tx = match art.portraits.iter().find(|p| p.0 == npc.name()) {
+            let tx = match art.portraits.iter().find(|p| p.0 == name) {
                 Some((_, p)) => {
                     p.draw(x + 8.0, y + 10.0, false, 0.5, WHITE, false);
                     x + 46.0
                 }
                 None => x + 10.0,
             };
-            font::draw_s(npc.name(), tx, y + 7.0, 1.0, hex(npc.color()));
-            for (i, l) in font::wrap(d.lines[line], 60).iter().enumerate() {
+            font::draw_s(name, tx, y + 7.0, 1.0, hex(color));
+            for (i, l) in lines.iter().enumerate() {
                 font::draw(l, tx, y + 19.0 + i as f32 * 9.0, 1.0, WHITE);
             }
-            if ((self.time * 2.0) as i32) % 2 == 0 {
+            let oy = y + 22.0 + lines.len() as f32 * 9.0;
+            for (i, o) in opts.iter().enumerate() {
+                let on = i == conv.cursor;
+                if on {
+                    draw_rectangle(tx - 3.0, oy + i as f32 * 10.0 - 1.0, w - (tx - x) - 8.0, 10.0, Color::new(0.28, 0.16, 0.3, 0.95));
+                }
+                font::draw(&format!("{} {o}", if on { ">" } else { " " }), tx, oy + i as f32 * 10.0, 1.0, if on { hex(0xf2c14e) } else { hex(0xc8b8a0) });
+            }
+            if opts.is_empty() && ((self.time * 2.0) as i32) % 2 == 0 {
                 font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
             }
         } else if self.dead.is_some() {
@@ -1478,20 +1534,20 @@ mod tests {
         // junto a Cihuacóatl (tile 9,9), mirando hacia ella
         w.hero.pos = zone::tile_center(9, 10);
         w.hero.facing = Facing::Arriba;
-        assert_eq!(w.npc_in_reach(), Some(Npc::Cihuacoatl));
+        assert_eq!(w.npc_in_reach(), Some(b'c'));
         let talk = Input { talk: true, ..Default::default() };
         w.update(1.0 / 60.0, talk);
-        let (npc, d, line) = w.talk.expect("se abrió el diálogo");
-        assert_eq!((npc, d.id, line), (Npc::Cihuacoatl, "c01", 0));
+        let conv = w.talk.expect("se abrió el diálogo");
+        assert_eq!((conv.dialogo().id.as_str(), conv.line), ("c01", 0));
         // mientras habla, moverse no hace nada
         let before = w.hero.pos;
         w.update(1.0 / 60.0, Input { left: true, ..Default::default() });
         assert_eq!(w.hero.pos, before);
         // avanzar todas las líneas cierra el diálogo y lo marca visto
-        for _ in 0..d.lines.len() {
+        for _ in 0..conv.nodo().lineas.len() {
             w.update(1.0 / 60.0, talk);
         }
-        assert!(w.talk.is_none(), "sigue abierto: {:?}", w.talk.map(|t| (t.0, t.1.id, t.2)));
+        assert!(w.talk.is_none(), "sigue abierto: {:?}", w.talk);
         assert!(w.seen_dialogs.contains("c01"));
         // lejos de todos, hablar no abre nada
         w.hero.pos = zone::tile_center(20, 20);
@@ -1500,10 +1556,48 @@ mod tests {
     }
 
     #[test]
+    fn a_dialog_choice_sets_its_flag_and_is_remembered() {
+        let mut w = World::new();
+        w.party = super::super::party::Party::default();
+        w.seen_dialogs.insert("c01".into());
+        w.hero.pos = zone::tile_center(9, 10);
+        w.hero.facing = Facing::Arriba;
+        let talk = Input { talk: true, ..Default::default() };
+        w.update(1.0 / 60.0, talk);
+        assert_eq!(w.talk.unwrap().dialogo().id, "c08");
+        // en la pregunta salen dos opciones; abajo marca la segunda
+        assert!(w.with_facts(|f| w.talk.unwrap().choosing(f)));
+        w.update(1.0 / 60.0, Input { nav_down: true, ..Default::default() });
+        assert_eq!(w.talk.unwrap().cursor, 1);
+        w.update(1.0 / 60.0, talk);
+        assert_eq!(w.flags.get("trato_mictlan"), Some(&2));
+        assert_eq!(w.notice.as_ref().map(|n| n.0.as_str()), Some("Cihuacóatl recordará esto."));
+        // sigue en el nodo de la rama elegida y al terminar se marca visto
+        assert_eq!(w.talk.unwrap().nodo().id, "fuerza");
+        w.update(1.0 / 60.0, talk);
+        assert!(w.talk.is_none() && w.seen_dialogs.contains("c08"));
+        // la decisión se guarda con la partida
+        let back = World::from_partida(&w.to_partida());
+        assert_eq!(back.flags.get("trato_mictlan"), Some(&2));
+    }
+
+    #[test]
+    fn script_effects_give_items_cacao_and_companions() {
+        use super::script::Efecto as E;
+        let mut w = World::new();
+        let cacao = w.hero.cacao;
+        w.apply_effects(&[E::Cacao(5), E::Da("tamal".into(), 1), E::Recluta("aguila".into()), E::Suma("x".into(), 2), E::Suma("x".into(), 1)]);
+        assert_eq!(w.hero.cacao, cacao + 5);
+        assert!(w.hero.inv.count("tamal") >= 1);
+        assert!(w.party.members.iter().any(|m| m.kind == super::super::party::AllyKind::Aguila));
+        assert_eq!(w.flags.get("x"), Some(&3));
+    }
+
+    #[test]
     fn the_first_humans_appear_only_once_the_village_has_them() {
         let mut w = World::new();
         assert!(!w.npcs().iter().any(|n| n.0 == b'm'));
-        w.ctx.habitants = 1;
+        w.flags.insert("habitantes".into(), 1);
         assert!(w.npcs().iter().any(|n| n.0 == b'm'));
         assert_eq!(w.npcs().len(), 4);
     }
