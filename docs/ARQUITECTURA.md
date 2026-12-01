@@ -517,6 +517,16 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Prueba de punta a punta:** `story_tests::act_two_plays_from_start_to_end_and_each_decision_has_consequences`.
   - **Revisión:** resumen en `docs/historia/acto2.md`.
 
+- **Acto 3 y finales (ticket 053):**
+  - **Contenido:** `assets/historia/acto3.ron`, escenas del acto (Mictecacíhuatl, el caracol y los 3 finales) y misión `huesos`. Las escenas del acto las abren los pasos de la misión con el efecto `Escena`, así que corren aunque el nivel se hubiera superado antes.
+  - **Finales (`rpg/endings.rs`):** `ending(banderas)` suma las decisiones de los tres actos y elige uno de 3 finales.
+    - El efecto `Final` lo guarda en la bandera `final`.
+    - La escena final se elige por esa bandera al volver a Tamoanchan.
+    - El menú de Estado muestra el final alcanzado.
+  - **Prueba de punta a punta:** `story_tests::the_whole_story_reaches_each_of_the_three_endings` juega los tres actos tres veces, una por final.
+  - **Revisión:** resumen en `docs/historia/acto3.md`.
+  - **Depuración:** `QZ_BANDERAS=clave:valor,...`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

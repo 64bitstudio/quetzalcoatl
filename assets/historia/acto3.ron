@@ -1,0 +1,64 @@
+// Acto 3 — Los huesos preciosos (ticket 053). Borrador para revisión del PO (ver docs/historia/acto3.md).
+// Decisiones mayores del acto: Mictecacíhuatl aliada o enemiga (`micteca`) y la prueba del caracol
+// (`mictlan_prueba`). El final lo decide `endings.rs` con las decisiones de los tres actos.
+(
+    dialogos: [
+        // Mictecacíhuatl (la abre la escena `mictecacihuatl`); sus opciones dependen del trato del acto 1
+        (id: "k01", actor: "mictecacihuatl", nodos: [
+            (
+                lineas: [
+                    "Soy Mictecacíhuatl, señora del Mictlán. Mi esposo guarda los huesos como guarda su orgullo.",
+                    "Dime, Quetzalcóatl: ¿a qué vienes a mi casa?",
+                ],
+                opciones: [
+                    (texto: "Vine con respeto, señora. Te pido ayuda.", si: [Igual("trato_mictlan", 1)], efectos: [Recluta("mictecacihuatl"), Pon("micteca", 1)], va: Some("aliada"), recuerda: true),
+                    (texto: "Fui arrogante. Te ofrezco copal en desagravio.", si: [Igual("trato_mictlan", 2), Tiene("copal", 1)], efectos: [Quita("copal", 1), Recluta("mictecacihuatl"), Pon("micteca", 1)], va: Some("perdon"), recuerda: true),
+                    (texto: "Esto es entre tu esposo y yo. Sigo solo.", efectos: [Pon("micteca", 2)], va: Some("sola")),
+                    (texto: "Apártate. Nadie me detendrá.", si: [Igual("trato_mictlan", 2)], efectos: [Pon("micteca", 3)], va: Some("enemiga"), recuerda: true),
+                ],
+            ),
+            (id: "aliada", lineas: ["Entonces caminaré contigo hasta su trono. Mis maldiciones son para él, no para ti."]),
+            (id: "perdon", lineas: ["El copal huele a verdad. Te acompañaré... pero no lo olvido."]),
+            (id: "sola", lineas: ["Como quieras. Que los muertos te sean leves."]),
+            (id: "enemiga", lineas: ["¿Me apartas a mí, en mi propia casa? Mi esposo sabrá de esto. Y sus codornices también."]),
+        ]),
+        // la prueba del caracol (la abre la escena `caracol`)
+        (id: "mt1", actor: "mictlantecuhtli", nodos: [
+            (
+                lineas: [
+                    "Así que quieres los huesos preciosos. Tómalos... si haces sonar mi caracol.",
+                    "Solo un detalle: no tiene agujeros. Ja.",
+                ],
+                opciones: [
+                    (texto: "Llamar a los gusanos para que lo perforen y a las abejas para que lo hagan sonar.", efectos: [Pon("mictlan_prueba", 1)], va: Some("astucia"), recuerda: true),
+                    (texto: "Romper el caracol contra su trono y tomar los huesos.", efectos: [Pon("mictlan_prueba", 2)], va: Some("fuerza"), recuerda: true),
+                ],
+            ),
+            (id: "astucia", lineas: ["...Suena. Maldito seas, Quetzalcóatl. Tómalos, pues."]),
+            (id: "fuerza", lineas: ["¡Insolente! Tómalos, si es que puedes cargarlos."]),
+        ]),
+        // la caída de los huesos: lo que se puede hacer depende de lo que se decidió antes
+        (id: "caida", actor: "quetzalcoatl", nodos: [
+            (
+                lineas: [
+                    "Las codornices de Mictlantecuhtli brotan del suelo. Quetzalcóatl tropieza en un hoyo",
+                    "y los huesos preciosos ruedan y se quiebran.",
+                ],
+                opciones: [
+                    (texto: "Mirar el humo del espejo y saltar a tiempo.", si: [Igual("espejo_destino", 2)], efectos: [Pon("huesos_salvados", 1)], va: Some("espejo")),
+                    (texto: "Dejar que Mictecacíhuatl espante a las codornices.", si: [Igual("micteca", 1)], efectos: [Pon("huesos_salvados", 1)], va: Some("senora")),
+                    (texto: "Cubrir los huesos con el cuerpo.", va: Some("rotos")),
+                ],
+            ),
+            (id: "espejo", lineas: ["En el humo se ve el hoyo antes de pisarlo. Algunos huesos se salvan enteros."]),
+            (id: "senora", actor: Some("mictecacihuatl"), lineas: ["¡Fuera, codornices! Estos huesos ya no son de mi esposo."]),
+            (id: "rotos", lineas: ["Los huesos se rompen en pedazos de todos los tamaños. Así será la gente: de todos los tamaños."]),
+        ]),
+        // lo que dicen en el acto 3
+        (id: "x13", actor: "xolotl", si: [Bandera("acto", 3)], nodos: [(lineas: ["Teyollocualoyan, donde se comen los corazones. Mantén el tuyo dentro, hermano."])]),
+        (id: "x14", actor: "xolotl", si: [Igual("micteca", 1)], nodos: [(lineas: ["La señora del Mictlán camina con nosotros. Nunca pensé que diría esto: me cae bien."])]),
+        (id: "x15", actor: "xolotl", si: [Igual("micteca", 3)], nodos: [(lineas: ["Hiciste enemiga a la señora del Mictlán. Ahora hasta los huesos nos miran feo."])]),
+        (id: "k02", actor: "mictecacihuatl", si: [Igual("micteca", 1)], nodos: [(lineas: ["Mi esposo cuenta los huesos cada noche. Esta vez le van a faltar."])]),
+        (id: "c23", actor: "cihuacoatl", si: [Bandera("fin", 1)], nodos: [(lineas: ["La gente nueva ya camina por Tamoanchan. Mírala, hermano: son tuyos y son míos."])]),
+    ],
+)

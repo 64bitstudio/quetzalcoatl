@@ -14,6 +14,7 @@ pub mod party;
 pub mod path;
 pub mod quests;
 pub mod dungeon;
+pub mod endings;
 pub mod gift_fx;
 pub mod gifts;
 pub mod ground;
@@ -144,6 +145,14 @@ pub async fn run() {
         w.hero.hp = v;
     }
     // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
+    // QZ_BANDERAS=clave:valor,...: banderas del guion (capturas de decisiones, ticket 053)
+    if let Ok(v) = std::env::var("QZ_BANDERAS") {
+        for kv in v.split(',') {
+            if let Some((k, n)) = kv.split_once(':').and_then(|(k, n)| Some((k, n.parse::<i32>().ok()?))) {
+                w.flags.insert(k.to_string(), n);
+            }
+        }
+    }
     // QZ_MISIONES=ofrenda,...: abre esas misiones (capturas del diario, ticket 050)
     if let Ok(v) = std::env::var("QZ_MISIONES") {
         let fx: Vec<script::Efecto> = v.split(',').map(|q| script::Efecto::Mision(q.to_string())).collect();
@@ -324,7 +333,7 @@ pub async fn run() {
         light.composite();
         w.draw_hud(&art);
         if menu.open {
-            menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), w.time + frames as f32 / 60.0);
+            menu::draw(&menu, &w.hero, &w.party, &quests::journal(&w.quests), endings::reached(&w.flags).map(|f| f.name()), w.time + frames as f32 / 60.0);
         }
         if let Some(o) = &w.offer {
             gifts::draw_offer(o, w.time + frames as f32 / 60.0);

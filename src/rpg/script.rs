@@ -95,6 +95,8 @@ pub enum Efecto {
     Xp(u32),
     /// Quita `n` piezas del objeto (entregas).
     Quita(String, u32),
+    /// Decide el final con la regla de `endings.rs` y lo deja en la bandera `final` (1, 2 o 3; ticket 053).
+    Final,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -154,19 +156,21 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 3] = [
+pub const FILES: [(&str, &str); 4] = [
     ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
     ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
     ("acto2.ron", include_str!("../../assets/historia/acto2.ron")),
+    ("acto3.ron", include_str!("../../assets/historia/acto3.ron")),
 ];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
 /// escritas.
 #[cfg(test)]
-pub const ENGINE_FLAGS: [(&str, &str); 3] = [
+pub const ENGINE_FLAGS: [(&str, &str); 4] = [
+    ("final", "world.rs: el efecto `Final` aplica la regla de endings.rs"),
     ("semilla", "delve.rs: semilla de las mazmorras"),
     ("codices_hallados", "delve.rs: Códices encontrados en cofres y salas de reto"),
-    ("habitantes", "la aldea (actos 051–053): habitantes que vuelven a Tamoanchan"),
+    ("habitantes", "las escenas finales del acto 3 (053) y la aldea (055): habitantes de Tamoanchan"),
 ];
 
 pub fn script() -> &'static Script {
