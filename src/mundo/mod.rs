@@ -69,6 +69,28 @@ pub enum Suelo {
     Rio,
 }
 
+impl Suelo {
+    pub const TODOS: [Suelo; 13] = [
+        Suelo::Pasto,
+        Suelo::Seco,
+        Suelo::Hojarasca,
+        Suelo::Selva,
+        Suelo::Roca,
+        Suelo::Arena,
+        Suelo::Lodo,
+        Suelo::Nieve,
+        Suelo::Chinampa,
+        Suelo::Calzada,
+        Suelo::Camino,
+        Suelo::Puente,
+        Suelo::Rio,
+    ];
+    /// El suelo por su nombre (`Debug`), para el guardado.
+    pub fn de_nombre(n: &str) -> Option<Suelo> {
+        Self::TODOS.iter().copied().find(|s| format!("{s:?}") == n)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Casilla {
     /// Altura del suelo en vóxeles.

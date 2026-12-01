@@ -244,6 +244,11 @@ pub struct World {
     pub zone: Zone,
     /// Al salir del mundo abierto (a una mazmorra), su zona y dónde estaba el héroe, para volver ahí (067).
     pub mundo_vuelta: Option<(Zone, Vec2)>,
+    /// Lo explorado del mundo abierto, una casilla por bit (se guarda, 068).
+    pub explorado: crate::iso::hud::Explorado,
+    /// Era (1 = la fundación) y año de la historia (068; los mueve el reloj y la era, 069 y 074).
+    pub era: u32,
+    pub anio: i32,
     /// Terreno horneado de la zona actual (lo hornea el bucle con `Ground::step`).
     pub ground: Ground,
     /// Lo pone el bucle: ¿ya están horneados los trozos visibles? El fundido de entrada los espera.
@@ -451,6 +456,9 @@ impl World {
         let mut w = World {
             zone,
             mundo_vuelta: None,
+            explorado: Default::default(),
+            era: 1,
+            anio: 1325,
             ground,
             ground_ready: true,
             hero,
@@ -663,13 +671,11 @@ impl World {
     /// La partida para guardar.
     pub fn to_partida(&self) -> super::save::Partida {
         let h = &self.hero;
-        let (zona, mut altar) = self.respawn.clone();
-        let nombre_zona = if zona == zone::MUNDO { self.zone.name.clone() } else { zone::load(&zona).map(|z| z.name).unwrap_or_else(|_| zona.clone()) };
-        // en el mundo abierto se guarda la casilla donde está el héroe (hasta los altares del 070 y el v3 del 068)
-        if zona == zone::MUNDO && self.zone.abierto.is_some() {
-            let c = self.hero_center();
-            altar = Some(((c.x / TS) as usize, (c.y / TS) as usize));
-        }
+        let (zona, altar) = self.respawn.clone();
+        let nombre_zona = if zona == zone::MUNDO { "México-Tenochtitlan".to_string() } else { zone::load(&zona).map(|z| z.name).unwrap_or_else(|_| zona.clone()) };
+        // el mundo abierto (v3, 068): la semilla, los cambios y dónde está el héroe (o dónde estaba antes de bajar)
+        let mundo = self.zone.abierto.clone().or_else(|| self.mundo_vuelta.as_ref().and_then(|(z, _)| z.abierto.clone()));
+        let posicion = if self.zone.abierto.is_some() { Some(self.hero.pos) } else { self.mundo_vuelta.as_ref().map(|(_, p)| *p) };
         super::save::Partida {
             zona,
             nombre_zona,
@@ -701,6 +707,12 @@ impl World {
                 .enumerate()
                 .map(|(i, m)| super::save::Miembro { tipo: m.kind.id().into(), nivel: m.level.level, xp: m.level.xp, activo: self.party.active.contains(&i), orden: m.order.name().into() })
                 .collect(),
+            semilla: mundo.as_ref().map_or(0, |m| m.semilla),
+            era: self.era,
+            anio: self.anio,
+            explorado: self.explorado.a_hex(),
+            cambios: mundo.as_ref().map(|m| m.cambios.iter().map(|(&(x, y), c)| (x, y, c.alt, format!("{:?}", c.suelo))).collect()).unwrap_or_default(),
+            posicion: posicion.map(|p| (p.x, p.y)),
             ..Default::default()
         }
     }
@@ -710,7 +722,23 @@ impl World {
         // una partida del mundo abierto (o de una zona retirada en el 067) se abre en el mundo abierto
         let abierto = p.zona == zone::MUNDO || zone::load(&p.zona).is_err();
         let zona = if abierto { zone::MUNDO } else { p.zona.as_str() };
-        let mut w = if abierto { World::abierto(p.banderas.get("semilla").map(|&s| s as u64).unwrap_or(21)) } else { World::at(zona) };
+        let semilla = if p.semilla != 0 { p.semilla } else { p.banderas.get("semilla").map(|&s| s as u64).unwrap_or(21) };
+        let mut w = if abierto { World::abierto(semilla) } else { World::at(zona) };
+        // los cambios del jugador al mundo (v3)
+        if abierto && !p.cambios.is_empty() {
+            if let Some(m) = w.zone.abierto.clone() {
+                let mut m = (*m).clone();
+                for (x, y, alt, suelo) in &p.cambios {
+                    if let Some(s) = crate::mundo::Suelo::de_nombre(suelo) {
+                        m = m.con_cambio(*x, *y, crate::mundo::Casilla { alt: *alt, suelo: s });
+                    }
+                }
+                w.zone.abierto = Some(std::sync::Arc::new(m));
+            }
+        }
+        w.explorado = crate::iso::hud::Explorado::de_hex(&p.explorado).unwrap_or_default();
+        w.era = p.era.max(1);
+        w.anio = if p.anio != 0 { p.anio } else { 1325 };
         let h = &mut w.hero;
         h.level = Level { level: p.nivel.max(1), xp: p.xp };
         h.inv.bag = p.bolsa.iter().map(|(id, n)| super::inventory::Stack { id: id.clone(), count: *n }).collect();
@@ -761,8 +789,8 @@ impl World {
             w.zone = z;
         }
         if abierto {
-            if let Some((x, y)) = p.altar {
-                let pos = zone::tile_center(x, y);
+            if let Some((x, y)) = p.posicion {
+                let pos = vec2(x, y);
                 w.hero.pos = pos;
                 w.hero.last_safe = pos;
                 w.snap_camera();
@@ -1060,6 +1088,10 @@ impl World {
 
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
+        if self.zone.abierto.is_some() {
+            let c = self.hero_center();
+            self.explorado.marcar((c.x / TS) as i32, (c.y / TS) as i32, 14);
+        }
         let before = self.sound_snapshot();
         let was_dead = self.dead.is_some();
         self.step_world(dt, input);
@@ -2334,6 +2366,37 @@ mod tests {
     }
 
     #[test]
+    fn the_v3_save_keeps_the_seed_the_explored_map_the_changes_and_the_era() {
+        let mut w = World::abierto(31);
+        for i in 0..40 {
+            w.update(1.0 / 60.0, Input { right: i % 2 == 0, down: i % 3 == 0, ..Default::default() });
+        }
+        let explorado = w.explorado.clone();
+        assert!(explorado.cuantas() > 100, "caminar explora");
+        // un cambio del jugador al mundo y el año de la era
+        let m = w.zone.abierto.clone().unwrap();
+        w.zone.abierto = Some(std::sync::Arc::new(m.con_cambio(600, 600, crate::mundo::Casilla { alt: 33, suelo: crate::mundo::Suelo::Roca })));
+        w.anio = 1337;
+        let p = w.to_partida();
+        assert_eq!((p.version, p.semilla, p.era, p.anio), (super::super::save::VERSION, 31, 1, 1337));
+        let back = World::from_partida(&p);
+        assert_eq!(back.explorado, explorado);
+        assert_eq!(back.anio, 1337);
+        let mb = back.zone.abierto.as_ref().unwrap();
+        assert_eq!(mb.casilla(600, 600), crate::mundo::Casilla { alt: 33, suelo: crate::mundo::Suelo::Roca });
+        assert_eq!(back.to_partida(), p, "ida y vuelta");
+    }
+
+    #[test]
+    fn falling_in_the_open_world_keeps_its_residents() {
+        let mut w = World::new();
+        let t = *w.zone.extra.keys().next().expect("Tenoch");
+        w.enter(zone::MUNDO, b'A');
+        assert!(w.zone.extra.contains_key(&t), "reaparecer no pierde a Tenoch");
+        assert!(w.zone.abierto.is_some());
+    }
+
+    #[test]
     fn a_saved_game_comes_back_the_same() {
         // el mundo abierto (067): vuelve la misma semilla, la casilla del héroe y lo demás
         let mut w = World::abierto(77);
@@ -2351,7 +2414,7 @@ mod tests {
         assert_eq!(back.hero.level.level, 4);
         assert_eq!(back.zone.id, zone::MUNDO);
         assert_eq!(back.zone.abierto.as_ref().unwrap().semilla, 77);
-        assert!((back.hero_center() - w.hero_center()).length() < TS, "en la misma casilla");
+        assert_eq!(back.hero.pos, w.hero.pos, "en el mismo punto");
     }
 
     #[test]
