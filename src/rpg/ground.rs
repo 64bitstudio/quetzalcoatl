@@ -61,7 +61,8 @@ fn ramp(c: [u32; 4]) -> [Color; 4] {
 pub fn look(bioma: &str) -> Look {
     match bioma {
         // río de sangre del primer nivel del Mictlán (Apanohuaya): roca rojiza, tierra oscura, cráneos
-        "mictlan1" => Look {
+        // (los demás niveles tienen su paleta desde el ticket 041; mientras, usan esta)
+        b if b.starts_with("mictlan") => Look {
             floor: ramp([0x1a1012, 0x2a1a1a, 0x3a2622, 0x5a3c32]),
             floor_kind: FloorKind::Tierra,
             top: ramp([0x4a2630, 0x6a3a44, 0x8e5660, 0xb87e7e]),
@@ -101,7 +102,7 @@ pub enum Part {
 }
 
 fn is_wall(z: &Zone, tx: i32, ty: i32) -> bool {
-    matches!(z.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_))
+    matches!(z.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_) | Cell::Candado(_))
 }
 
 /// Material de los muros que no dependen del bioma.
@@ -208,7 +209,7 @@ fn special_face(k: WallKind, wx: i32, wy: i32, fy: i32, seed: i32) -> Color {
 
 pub fn part(z: &Zone, tx: i32, ty: i32) -> Part {
     match z.at(tx, ty) {
-        Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_) => {
+        Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_) | Cell::Candado(_) => {
             if ty + 1 >= z.h as i32 || is_wall(z, tx, ty + 1) {
                 Part::Tapa
             } else {

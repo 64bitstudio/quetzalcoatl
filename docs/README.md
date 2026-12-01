@@ -48,6 +48,7 @@ QZ_SCENE=cenital QZ_ZONA=bestias cargo run      # sala con las cinco bestias de 
 QZ_SCENE=cenital QZ_ZONA=trampas cargo run      # pasillo de trampas
 QZ_SCENE=cenital QZ_BOLSA=xiuhcoatl,atole QZ_MENU=elegir cargo run   # objetos a la bolsa y menú abierto (equipo|elegir|bolsa|estado|opciones)
 QZ_SCENE=cenital QZ_SAVE_DIR=/tmp/qz QZ_RANURA=1 cargo run   # guarda en otra carpeta, en la ranura 1 (sin QZ_RANURA ni QZ_ZONA sale la pantalla de ranuras)
+QZ_SCENE=cenital QZ_MAZMORRA=2:llave cargo run   # mazmorra del nivel 2, en la sala de la llave (entrada|combate|reto|don|cofre|llave|guardian)
 QZ_SCENE=cenital QZ_VIDA=0 QZ_FRAMES=40 QZ_SHOT=shots/c.png cargo run   # captura de "Caíste" (QZ_TITULO=1: de la pantalla de ranuras)
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
