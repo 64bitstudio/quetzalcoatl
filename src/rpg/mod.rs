@@ -28,8 +28,10 @@ pub mod npc_art;
 pub mod props;
 pub mod rooms;
 pub mod save;
+pub mod music;
 pub mod scene;
 pub mod shop;
+pub mod sound;
 pub mod script;
 pub mod stats;
 #[cfg(test)]
@@ -239,6 +241,8 @@ pub async fn run() {
     let rt = render_target(RW, RH);
     rt.texture.set_filter(FilterMode::Nearest);
     let shot = std::env::var("QZ_SHOT").ok();
+    // audio (ticket 056): las capturas no lo necesitan y arrancan más rápido sin sintetizarlo
+    let mut audio = if shot.is_none() { Some(sound::RpgAudio::new(options.silencio).await) } else { None };
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
     // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea
@@ -327,6 +331,20 @@ pub async fn run() {
                 menu.open_at(menu::Tab::Equipo);
             }
             w.update(dt, input);
+        }
+        // música de la zona con fundido cruzado y los efectos del cuadro (ticket 056); M silencia
+        if let Some(a) = audio.as_mut() {
+            if is_key_pressed(KeyCode::M) {
+                a.toggle_mute();
+                options.silencio = a.muted;
+                let _ = save::save_options(&save_dir, &options);
+            }
+            a.update(music::theme_for(&w.zone), dt);
+            for s in w.sfx.drain(..) {
+                a.play(s);
+            }
+        } else {
+            w.sfx.clear();
         }
         // guardar cuando el mundo lo pide (altar, caída)
         if w.want_save {
