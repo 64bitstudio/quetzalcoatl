@@ -1004,13 +1004,13 @@ impl PlayerCache {
 
 /// Guerrero esqueleto. variant: 0 lancero, 1 portaescudo, 2 arquero. action: 0 caminar, 1 preparar, 2 atacar.
 /// Acabado del kit de estilo (ticket 023): contorno con luz y brillo de borde arriba del color dado.
-fn finish(cv: &mut Canvas, rim: Color) {
+pub(crate) fn finish(cv: &mut Canvas, rim: Color) {
     cv.outline_lit();
     cv.rim(vec2(0.0, -1.0), rim, 0.3);
 }
 
 /// `action`: 0 caminar, 1 preparar, 2 golpear, 3 recibir daño (ticket 023).
-fn skeleton_canvas(i: usize, variant: u8, action: u8) -> Canvas {
+pub(crate) fn skeleton_canvas(i: usize, variant: u8, action: u8) -> Canvas {
     let pl = pal();
     let mut cv = Canvas::new(48, 44);
     let ph = i as f32 / 4.0 * TAU;
@@ -1181,7 +1181,7 @@ fn skeleton_canvas(i: usize, variant: u8, action: u8) -> Canvas {
     cv
 }
 
-fn bat_canvas(i: usize) -> Canvas {
+pub(crate) fn bat_canvas(i: usize) -> Canvas {
     let mut cv = Canvas::new(40, 28);
     let lift = [1.0, 0.3, -0.7, 0.3][i % 4];
     let fur = Ramp::of(0x4a2a5a);
@@ -1265,7 +1265,7 @@ pub(crate) fn xolotl_canvas(i: usize) -> Canvas {
     cv
 }
 
-fn tzitzi_canvas(i: usize) -> Canvas {
+pub(crate) fn tzitzi_canvas(i: usize) -> Canvas {
     let pl = pal();
     let mut cv = Canvas::new(48, 46);
     let t = i as f32 / 4.0 * TAU;

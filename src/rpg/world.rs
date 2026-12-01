@@ -164,6 +164,19 @@ pub struct World {
     pub hitstop: f32,
     pub slowmo: f32,
     pub shake: f32,
+    /// Flechas enemigas en vuelo.
+    pub projs: Vec<Proj>,
+    /// Enemigos derrotados en total.
+    pub kills: u32,
+}
+
+/// Proyectil enemigo (ticket 033).
+#[derive(Clone, Copy, Debug)]
+pub struct Proj {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub dmg: i32,
+    pub ttl: f32,
 }
 
 /// Un cuadro del giro (ticket 032).
@@ -235,6 +248,8 @@ impl World {
             hitstop: 0.0,
             slowmo: 0.0,
             shake: 0.0,
+            projs: Vec::new(),
+            kills: 0,
         };
         w.spawn_foes();
         w.snap_camera();
@@ -269,6 +284,7 @@ impl World {
     pub fn spawn_foes(&mut self) {
         self.foes = self.zone.spawns.iter().filter_map(|&(c, x, y)| FoeKind::from_char(c).map(|k| Foe::new(k, zone::tile_center(x, y)))).collect();
         self.ftexts.clear();
+        self.projs.clear();
     }
 
     pub fn hero_center(&self) -> Vec2 {
@@ -433,6 +449,15 @@ impl World {
         for (x, y) in self.zone.exits.keys().flat_map(|l| self.zone.tiles_of(Cell::Salida(*l))) {
             v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0), 34.0, accent, 0.18));
         }
+        // los enemigos que preparan un golpe se iluminan en rojo (como en el juego anterior)
+        for f in self.foes.iter().filter(|f| f.winding_up()) {
+            v.push(Light::new(f.body(), 30.0, hex(0xff3020), 0.3));
+        }
+        if self.zone.biome != "superficie" {
+            for f in self.foes.iter().filter(|f| f.kind == FoeKind::Tzitzimitl && f.alive()) {
+                v.push(Light::new(f.body(), 26.0, hex(0xc07ae8), 0.18));
+            }
+        }
         v
     }
 
@@ -475,6 +500,7 @@ impl World {
                 }
             }
         }
+        self.draw_telegraphs();
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
             Foe(usize),
@@ -617,7 +643,9 @@ impl World {
 
     fn draw_foe(&self, f: &Foe, art: &Art) {
         let base = f.pos + vec2(f.kind.size().x / 2.0, f.kind.size().y);
-        draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+        let hover = f.kind.hover();
+        let fly_bob = if hover > 0.0 { (f.t * 5.0).sin() * 1.5 } else { 0.0 };
+        draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, if hover > 0.0 { 0.22 } else { 0.35 }));
         match f.kind {
             FoeKind::Muneco => {
                 if let Some(d) = f.down {
@@ -633,12 +661,44 @@ impl World {
                     }
                 }
             }
+            kind => {
+                let Some(set) = art.foes.iter().find(|s| s.0 == kind).map(|s| &s.1) else { return };
+                let (d, flip) = match f.facing {
+                    Facing::Abajo => (&set.frente, false),
+                    Facing::Arriba => (&set.espaldas, false),
+                    Facing::Derecha => (&set.lado, false),
+                    Facing::Izquierda => (&set.lado, true),
+                };
+                let y = base.y - 0.5 - hover + fly_bob;
+                if let Some(dt) = f.down {
+                    // muerte: cae hacia atrás, se hunde y se desvanece
+                    let k = (dt / super::foe::DEATH_TIME).min(1.0);
+                    let a = 1.0 - k;
+                    d.hurt.draw_rot(base.x, y + k * 3.0, if flip { -1.0 } else { 1.0 } * k * 1.2, 0.5, Color::new(1.0, 0.8, 0.8, a));
+                    return;
+                }
+                let tint = if matches!(f.state, super::foe::State::Aturdido { .. }) { Color::new(0.75, 0.75, 1.0, 1.0) } else { WHITE };
+                let spr = match f.state {
+                    super::foe::State::Prepara { .. } => &d.windup,
+                    super::foe::State::Golpea { .. } => &d.strike,
+                    super::foe::State::Aturdido { .. } => &d.hurt,
+                    _ if f.flash > 0.0 => &d.hurt,
+                    _ => &d.walk[((if hover > 0.0 { f.t * 30.0 } else { f.walk }) / 6.0) as usize % d.walk.len()],
+                };
+                spr.draw(base.x, y, flip, 0.5, tint, f.flash > 0.06);
+                if matches!(f.state, super::foe::State::Aturdido { .. }) {
+                    for k in 0..3 {
+                        let a = self.time * 5.0 + k as f32 * 2.1;
+                        draw_circle(base.x + a.cos() * 6.0, y - 26.0 + a.sin() * 2.0, 0.8, hex(0xfff0a0));
+                    }
+                }
+            }
         }
         // barra de vida si está herido
         if f.alive() && f.hp < f.kind.max_hp() {
             let w = 16.0;
             let x = base.x - w / 2.0;
-            let y = base.y - 30.0;
+            let y = base.y - 30.0 - hover;
             draw_rectangle(x - 0.5, y - 0.5, w + 1.0, 2.5, Color::new(0.03, 0.02, 0.05, 0.85));
             draw_rectangle(x, y, w * f.hp as f32 / f.kind.max_hp() as f32, 1.5, hex(0xe0473c));
         }
