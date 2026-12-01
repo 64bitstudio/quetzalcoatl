@@ -70,6 +70,8 @@ pub enum Cond {
     SinMision(String),
     /// Tiene al menos ese cacao.
     Cacao(u32),
+    /// Está en esa zona y no queda ningún enemigo vivo (ticket 052).
+    ZonaLimpia(String),
 }
 
 /// Efectos de un nodo o de una opción.
@@ -152,9 +154,10 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 2] = [
+pub const FILES: [(&str, &str); 3] = [
     ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
     ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
+    ("acto2.ron", include_str!("../../assets/historia/acto2.ron")),
 ];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
@@ -206,6 +209,8 @@ pub struct Facts<'a> {
     /// Estado de las misiones abiertas.
     pub quests: &'a BTreeMap<String, super::quests::QuestState>,
     pub cacao: u32,
+    /// Enemigos vivos en la zona actual.
+    pub foes_alive: usize,
 }
 
 impl Cond {
@@ -229,6 +234,7 @@ impl Cond {
             Cond::MisionHecha(q) => f.quests.get(q).is_some_and(|s| s.terminada),
             Cond::SinMision(q) => !f.quests.contains_key(q),
             Cond::Cacao(n) => f.cacao >= *n,
+            Cond::ZonaLimpia(z) => f.zone == z && f.foes_alive == 0,
         }
     }
 }
@@ -350,7 +356,7 @@ pub(crate) mod tests {
     fn facts<'a>(flags: &'a BTreeMap<String, i32>, seen: &'a dyn Fn(&str) -> bool) -> Facts<'a> {
         static NO_ITEMS: fn(&str) -> u32 = |_| 0;
         static NO_QUESTS: std::sync::OnceLock<BTreeMap<String, super::super::quests::QuestState>> = std::sync::OnceLock::new();
-        Facts { flags, seen, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![], cleared: vec![], zone: "tamoanchan", items: &NO_ITEMS, quests: NO_QUESTS.get_or_init(BTreeMap::new), cacao: 0 }
+        Facts { flags, seen, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![], cleared: vec![], zone: "tamoanchan", items: &NO_ITEMS, quests: NO_QUESTS.get_or_init(BTreeMap::new), cacao: 0, foes_alive: 0 }
     }
 
     /// Banderas que alguien escribe: efectos de diálogos, escenas y misiones, y las del código (`ENGINE_FLAGS`).
@@ -447,7 +453,7 @@ pub(crate) mod tests {
                     Cond::MisionHecha(q) | Cond::SinMision(q) => assert!(super::super::quests::find(q).is_some(), "{}: misión {q} no existe", d.id),
                     Cond::Tiene(id, _) => assert!(item_exists(id), "{}: objeto {id} no existe", d.id),
                     Cond::Superado(n) => assert!((1..=9).contains(n), "{}: nivel {n}", d.id),
-                    Cond::EnZona(z) => assert!(zone_exists(z), "{}: zona {z} no existe", d.id),
+                    Cond::EnZona(z) | Cond::ZonaLimpia(z) => assert!(zone_exists(z), "{}: zona {z} no existe", d.id),
                     _ => {}
                 }
             }

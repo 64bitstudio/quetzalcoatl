@@ -171,6 +171,18 @@ pub fn look(bioma: &str) -> Look {
             [0x0c3a3a, 0x14666a, 0x5ad0c8],
             (0.44, 0.52, 0.46),
         ),
+        // Teotihuacan (ticket 052): losas de estuco claro de la Calzada, talud y tablero gris, luz de amanecer dorada
+        "teotihuacan" => Look {
+            floor: ramp([0x4a3e34, 0x6a5a4a, 0x8c7a64, 0xb8a486]),
+            floor_kind: FloorKind::Losas,
+            top: ramp([0x3a3a3e, 0x56565c, 0x76767e, 0xa0a0a8]),
+            face: ramp([0x24242a, 0x3a3a42, 0x56565e, 0x7a7a84]),
+            face_style: Style::Labrada,
+            accent: hex(0xffb040),
+            water: [hex(0x123a52), hex(0x1d5a78), hex(0x6fb3c9)],
+            void: hex(0x0a0a10),
+            ambient: Color::new(0.58, 0.52, 0.46, 1.0),
+        },
         // superficie: plaza de piedra clara con pasto (Tamoanchan y regiones de arriba)
         _ => Look {
             floor: ramp([0x4a4036, 0x62564a, 0x7c6e5e, 0x9a8a74]),

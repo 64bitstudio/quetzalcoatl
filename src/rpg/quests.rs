@@ -160,7 +160,7 @@ mod tests {
 
     fn facts<'a>(flags: &'a BTreeMap<String, i32>, quests: &'a BTreeMap<String, QuestState>, cleared: Vec<u8>, items: &'a dyn Fn(&str) -> u32) -> Facts<'a> {
         static NONE: fn(&str) -> bool = |_| false;
-        Facts { flags, seen: &NONE, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![], cleared, zone: "tamoanchan", items, quests, cacao: 0 }
+        Facts { flags, seen: &NONE, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![], cleared, zone: "tamoanchan", items, quests, cacao: 0, foes_alive: 0 }
     }
 
     #[test]
@@ -201,7 +201,7 @@ mod tests {
                         match c {
                             Cond::Bandera(k, _) | Cond::Igual(k, _) | Cond::SinBandera(k) => assert!(written.contains(k.as_str()), "{}: nadie escribe la bandera {k}", m.id),
                             Cond::Tiene(id, _) => assert!(super::super::script::tests::item_exists(id), "{}: objeto {id}", m.id),
-                            Cond::EnZona(z) => assert!(super::super::script::tests::zone_exists(z), "{}: zona {z}", m.id),
+                            Cond::EnZona(z) | Cond::ZonaLimpia(z) => assert!(super::super::script::tests::zone_exists(z), "{}: zona {z}", m.id),
                             Cond::Mision(q, _) | Cond::MisionHecha(q) | Cond::SinMision(q) => assert!(find(q).is_some(), "{}: misión {q}", m.id),
                             _ => {}
                         }
@@ -218,7 +218,11 @@ mod tests {
                 }
             }
             // la misión se abre en algún lado (diálogo, escena u otra misión)
-            let opened = super::super::script::script().dialogos.iter().any(|d| d.nodos.iter().any(|n| n.efectos.iter().chain(n.opciones.iter().flat_map(|o| o.efectos.iter())).any(|e| e == &Efecto::Mision(m.id.clone()))));
+            let me = Efecto::Mision(m.id.clone());
+            let by_dialog = super::super::script::script().dialogos.iter().any(|d| d.nodos.iter().any(|n| n.efectos.iter().chain(n.opciones.iter().flat_map(|o| o.efectos.iter())).any(|e| e == &me)));
+            let by_scene = super::super::scene::escenas().iter().any(|e| e.comandos.iter().any(|c| matches!(c, super::super::scene::Cmd::Efectos(es) if es.contains(&me))));
+            let by_quest = misiones().iter().any(|q| q.recompensa.contains(&me) || q.pasos.iter().any(|p| p.salidas.iter().any(|s| s.efectos.contains(&me))));
+            let opened = by_dialog || by_scene || by_quest;
             assert!(opened, "{}: nadie la abre", m.id);
             // textos con glifos
             for t in std::iter::once(&m.nombre).chain(std::iter::once(&m.lugar)).chain(m.pasos.iter().map(|p| &p.objetivo)).chain(m.pasos.iter().flat_map(|p| p.salidas.iter().filter_map(|s| s.rama.as_ref()))) {

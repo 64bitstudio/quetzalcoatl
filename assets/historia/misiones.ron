@@ -2,6 +2,36 @@
 // Cada paso tiene salidas: la primera cuyas condiciones se cumplen se toma. Con `rama`, las demás del paso se cierran.
 (
     misiones: [
+        // Acto 2 (ticket 052, borrador): la misión principal.
+        (
+            id: "quinto_sol",
+            nombre: "El Sol que no camina",
+            dada_por: "ehecatl",
+            lugar: "Tamoanchan",
+            pasos: [
+                (
+                    id: "teotihuacan",
+                    objetivo: "Ve a Teotihuacan, al sur de Tamoanchan: ahí los dioses encendieron el Quinto Sol, pero no camina.",
+                    salidas: [(si: [EnZona("teotihuacan")], va: Some("hoguera"))],
+                ),
+                (
+                    id: "hoguera",
+                    objetivo: "Defiende la hoguera divina: vence a las tzitzimime de la Calzada de los Muertos.",
+                    salidas: [(si: [ZonaLimpia("teotihuacan")], va: Some("aguila"))],
+                ),
+                (
+                    id: "aguila",
+                    objetivo: "Habla con el guerrero águila junto a la hoguera.",
+                    salidas: [(si: [Bandera("aguila_decide", 1)], va: Some("bajar"))],
+                ),
+                (
+                    id: "bajar",
+                    objetivo: "Baja a los niveles 4 a 6 del Mictlán y vence a Itzpapálotl en Temiminaloyan.",
+                    salidas: [(si: [Superado(6)], efectos: [Pon("acto", 3)])],
+                ),
+            ],
+            recompensa: [Xp(250)],
+        ),
         // Acto 1 (ticket 051, borrador): la misión principal.
         (
             id: "camino",
@@ -22,7 +52,7 @@
                 (
                     id: "bajar",
                     objetivo: "Baja al Mictlán por el portal del templo y cruza sus tres primeros niveles hasta Itztépetl.",
-                    salidas: [(si: [Superado(3)], efectos: [Pon("acto", 2)])],
+                    salidas: [(si: [Superado(3)], efectos: [Pon("acto", 2), Mision("quinto_sol")])],
                 ),
             ],
             recompensa: [Xp(120)],

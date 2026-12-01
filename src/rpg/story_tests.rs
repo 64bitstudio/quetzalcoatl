@@ -74,14 +74,14 @@ pub fn beat_level(w: &mut World, level: u8, choices: &mut VecDeque<usize>) {
     drive(w, choices);
 }
 
-fn god(w: &mut World) {
+pub fn god(w: &mut World) {
     w.hero.boons.vida = 9999;
     w.hero.recompute();
     w.hero.hp = w.hero.max_hp;
 }
 
 /// Acto 1 con unas decisiones dadas: (trato, espejo, Cihuacóatl).
-fn play_act1(trato: usize, espejo: usize, cihua: usize) -> World {
+pub fn play_act1(trato: usize, espejo: usize, cihua: usize) -> World {
     let mut w = World::new();
     god(&mut w);
     let mut no = VecDeque::new();
@@ -149,7 +149,7 @@ fn act_one_plays_from_start_to_end_and_each_decision_has_consequences() {
 
 #[test]
 fn every_surface_region_is_fully_walkable_from_its_entrances() {
-    for id in ["tamoanchan", "tollan", "tlalocan"] {
+    for id in ["tamoanchan", "tollan", "tlalocan", "teotihuacan"] {
         let z = zone::load(id).unwrap();
         let walk = |x: usize, y: usize| !super::motion::Grid::solid(&z, x as i32, y as i32) && !super::motion::Grid::pit(&z, x as i32, y as i32);
         let starts: Vec<(usize, usize)> = (b'A'..=b'H').flat_map(|l| z.tiles_of(Cell::Salida(l))).collect();
@@ -168,5 +168,76 @@ fn every_surface_region_is_fully_walkable_from_its_entrances() {
                 assert!(!walk(x, y) || seen[y * z.w + x], "{id}: el tile ({x},{y}) no se alcanza");
             }
         }
+    }
+}
+
+/// Vence a todos los enemigos de la zona actual en modo dios.
+pub fn clear_zone(w: &mut World) {
+    let mut frames = 0u32;
+    while w.foes.iter().any(|f| f.alive() && f.kind != super::foe::FoeKind::Muneco) && frames < 60 * 600 {
+        w.hero.hp = w.hero.max_hp;
+        let i = w.auto_fight(frames);
+        w.update(1.0 / 60.0, i);
+        frames += 1;
+    }
+    assert!(!w.foes.iter().any(|f| f.alive()), "{}: quedan enemigos", w.zone.id);
+}
+
+/// Acto 2 desde un acto 1 terminado, con las decisiones (guerrero águila, tzitzimime).
+fn play_act2(mut w: World, aguila: usize, itz: usize) -> World {
+    let mut no = VecDeque::new();
+    assert_eq!(w.quests["quinto_sol"].paso, "teotihuacan", "el acto 1 abre la misión del acto 2");
+    go_to(&mut w, "tamoanchan", b'F', &mut no);
+    go_to(&mut w, "teotihuacan", b'A', &mut no);
+    assert!(w.seen_scenes.contains("llegada_teotihuacan"));
+    w.update(1.0 / 60.0, Input::default());
+    assert_eq!(w.quests["quinto_sol"].paso, "hoguera");
+    god(&mut w);
+    clear_zone(&mut w);
+    w.update(1.0 / 60.0, Input::default());
+    assert_eq!(w.quests["quinto_sol"].paso, "aguila");
+    talk_to(&mut w, b'g', &mut VecDeque::from([aguila]));
+    drive(&mut w, &mut no);
+    w.update(1.0 / 60.0, Input::default());
+    drive(&mut w, &mut no);
+    assert_eq!(w.quests["quinto_sol"].paso, "bajar");
+    for level in 4..=6 {
+        god(&mut w);
+        let mut ch = if level == 6 { VecDeque::from([itz]) } else { VecDeque::new() };
+        beat_level(&mut w, level, &mut ch);
+    }
+    w.update(1.0 / 60.0, Input::default());
+    w
+}
+
+#[test]
+fn act_two_plays_from_start_to_end_and_each_decision_has_consequences() {
+    // el guerrero baja con el grupo; se sueltan las tzitzimime
+    let a = play_act2(play_act1(0, 1, 0), 0, 0);
+    assert!(a.quests["quinto_sol"].terminada);
+    assert_eq!(a.flags.get("acto"), Some(&3));
+    assert_eq!(a.flags.get("itz_trato"), Some(&1));
+    assert!(a.party.members.iter().any(|m| m.kind == super::party::AllyKind::Aguila), "el guerrero águila en el grupo");
+    assert!(!a.seen_scenes.contains("salto"));
+    // el guerrero salta al fuego; se encierran las tzitzimime
+    let b = play_act2(play_act1(1, 0, 1), 1, 1);
+    assert!(b.quests["quinto_sol"].terminada);
+    assert_eq!(b.flags.get("itz_trato"), Some(&2));
+    assert!(!b.party.members.iter().any(|m| m.kind == super::party::AllyKind::Aguila), "el guerrero no está");
+    assert!(b.seen_scenes.contains("salto"), "la escena del salto");
+    // consecuencias en diálogos
+    let pick = |w: &World, actor: &str, seen: &[&str]| {
+        let mut w2 = World::from_partida(&w.to_partida());
+        w2.seen_dialogs.extend(seen.iter().map(|s| s.to_string()));
+        w2.with_facts(|f| super::script::pick(actor, f)).map(|(i, _)| super::script::script().dialogos[i].id.clone())
+    };
+    let x_seen = ["x01", "x02", "x03", "x04", "x05", "x06", "x07", "x08", "x09"];
+    assert_eq!(pick(&a, "xolotl", &x_seen).as_deref(), Some("x11"));
+    assert_eq!(pick(&b, "xolotl", &x_seen).as_deref(), Some("x10"));
+    // y el guerrero águila ya no está en Teotihuacan en ninguno de los dos casos (con el grupo, o en el fuego)
+    for w in [a, b] {
+        let mut w = w;
+        w.enter("teotihuacan", b'A');
+        assert!(!w.npcs().iter().any(|n| n.0 == b'g' && w.zone.tiles_of(Cell::Npc(b'g')).iter().any(|t| zone::tile_center(t.0, t.1).distance(n.1 - FEET / 2.0) < 8.0)), "el guerrero dejó la hoguera");
     }
 }
