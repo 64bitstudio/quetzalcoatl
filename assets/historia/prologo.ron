@@ -1,0 +1,72 @@
+// El prólogo mítico (ticket 073, HU-4): Quetzalcóatl pide los huesos preciosos a Mictlantecuhtli. Sigue la Leyenda de
+// los Soles (1558, ed. UNAM de Velázquez y León-Portilla): el caracol sin agujeros, los gusanos que lo horadan y las
+// abejas que lo hacen sonar. El reto se gana con astucia: a golpes no hay salida. Borrador para el PO.
+(
+    dialogos: [
+        (id: "caracol", actor: "mictlantecuhtli", si: [SinBandera("huesos")], nodos: [
+            (lineas: ["¿A qué vienes, Quetzalcóatl?"], sigue: Some("pide")),
+            (
+                id: "pide",
+                actor: Some("quetzalcoatl"),
+                lineas: ["Vengo por los huesos preciosos que tú guardas. Los dioses se preguntan quién habitará la tierra."],
+                sigue: Some("reto"),
+            ),
+            (
+                id: "reto",
+                lineas: [
+                    "Está bien. Toca mi caracol mientras das cuatro vueltas a mi círculo de jade.",
+                    "Si suena, llévate los huesos.",
+                ],
+                opciones: [
+                    (texto: "Soplar el caracol tal como está", va: Some("sordo")),
+                    (texto: "Romperlo a golpes para abrirle paso al aire", va: Some("golpes")),
+                    (texto: "Llamar a los gusanos", si: [SinBandera("gusanos")], efectos: [Pon("gusanos", 1)], va: Some("gusanos")),
+                    (texto: "Llamar a las abejas", si: [Bandera("gusanos", 1)], efectos: [Pon("huesos", 1)], va: Some("abejas")),
+                ],
+            ),
+            (
+                id: "otra",
+                lineas: ["El caracol espera, Quetzalcóatl."],
+                opciones: [
+                    (texto: "Soplar el caracol tal como está", va: Some("sordo")),
+                    (texto: "Romperlo a golpes para abrirle paso al aire", va: Some("golpes")),
+                    (texto: "Llamar a los gusanos", si: [SinBandera("gusanos")], efectos: [Pon("gusanos", 1)], va: Some("gusanos")),
+                    (texto: "Llamar a las abejas", si: [Bandera("gusanos", 1)], efectos: [Pon("huesos", 1)], va: Some("abejas")),
+                ],
+            ),
+            (
+                id: "sordo",
+                actor: Some("quetzalcoatl"),
+                lineas: ["Soplo y soplo. El caracol no tiene agujeros: solo sale mi aliento."],
+                sigue: Some("otra"),
+            ),
+            (id: "golpes", lineas: ["Rompe mi caracol y no saldrás nunca de aquí.", "En el Mictlán no se gana a golpes, señor del viento."], sigue: Some("otra")),
+            (
+                id: "gusanos",
+                actor: Some("quetzalcoatl"),
+                lineas: ["Llamo a los gusanos: horadan el caracol de lado a lado.", "Ya tiene agujeros, pero sigue mudo."],
+                sigue: Some("otra"),
+            ),
+            (
+                id: "abejas",
+                actor: Some("quetzalcoatl"),
+                lineas: [
+                    "Llamo a las abejas: entran en el caracol y zumban.",
+                    "El caracol suena por todo el Mictlán mientras doy cuatro vueltas al círculo de jade.",
+                ],
+                sigue: Some("cede"),
+            ),
+            (
+                id: "cede",
+                lineas: ["...Bien. Llévate los huesos.", "(a sus servidores) Mictecas, decidle que debe dejarlos aquí."],
+                sigue: Some("huida"),
+            ),
+            (
+                id: "huida",
+                actor: Some("xolotl"),
+                lineas: ["Toma los huesos de hombre y de mujer y corre, hermano. No le creas: ya cavan un hoyo en el camino."],
+            ),
+        ]),
+        (id: "caracol2", actor: "mictlantecuhtli", si: [Bandera("huesos", 1)], nodos: [(lineas: ["Ya tienes los huesos. Ve... si puedes."])]),
+    ],
+)

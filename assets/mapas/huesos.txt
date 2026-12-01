@@ -1,0 +1,34 @@
+// El prólogo mítico (ticket 073): la bajada al Mictlán por los huesos preciosos (Leyenda de los Soles, 1558).
+// Apanohuaya (el río, 1), Tepeme Monamictlan (los cerros que chocan: pinchos, 4), la casa de Mictlantecuhtli (5) y la
+// huida por el viento de obsidiana (3) hasta el hoyo de las codornices (2). No hay salida: se sale con la escena.
+nombre: Mictlán
+bioma: mictlan1
+mazmorra: si
+aviso 1: Apanohuaya, el río de los perros.
+aviso 2: El suelo suena hueco bajo tus pies.
+aviso 3: Itzehecayan: el viento de obsidiana corta como navaja.
+aviso 4: Tepeme Monamictlan: los cerros chocan entre sí.
+aviso 5: Mictlan Opochcalocan, la casa de los muertos.
+---
+##################################
+#..............#.................#
+#.....s........#....J.....d....J.#
+#...P.....P.....5................#
+#...............5................#
+#..............#.......P.....P...#
+#^^^^^^^^^^^^^^#.................#
+#..............#.................#
+#...P.....P....#....J..........J.#
+#.44.......s...#.................#
+#..............##############..###
+#~~~~~~..~~~~~~#.............33..#
+#~~~~~~..~~~~~~#.................#
+#......11......>.....P...........#
+#..............#.................#
+#..............#........w........#
+#..............#.................#
+#..............>.....P...........#
+#..............#...........v.....#
+#..@...........#.22..............#
+#..............#.22..............#
+##################################

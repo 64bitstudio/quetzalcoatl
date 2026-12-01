@@ -10,7 +10,8 @@
         (id: "macehualtin", nombre: "Los primeros humanos", color: 0xf0dcb0, letra: Some('m')),
         (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060, letra: Some('g')),
         (id: "mictecacihuatl", nombre: "Mictecacíhuatl", color: 0xb070e0),
-        (id: "mictlantecuhtli", nombre: "Mictlantecuhtli", color: 0xe8e0d0),
+        // en el prólogo (073) está de pie en su casa del Mictlán
+        (id: "mictlantecuhtli", nombre: "Mictlantecuhtli", color: 0xe8e0d0, letra: Some('d')),
         (id: "tezcatlipoca", nombre: "Tezcatlipoca", color: 0x9aa4b8),
         (id: "itzpapalotl", nombre: "Itzpapálotl", color: 0xc080ff),
         // quienes dan misiones secundarias (ticket 054)

@@ -105,6 +105,8 @@ pub enum Efecto {
     FuegoNuevo,
     /// Lleva la historia a ese año (los hitos de la era, ticket 069).
     Anio(i32),
+    /// Lleva al héroe a esa zona con un fundido (`mundo`: de vuelta al mundo abierto, al punto que dejó; 073).
+    Ir(String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -166,7 +168,7 @@ pub struct Script {
 /// Archivos de diálogos, en orden de prioridad.
 /// (La historia en 3 actos, Tamoanchan y su aldea se retiraron en el 067 y quedan en la etiqueta `v-zonas`; el
 /// tianguis y el artesano vuelven en Tlatelolco con la era de la fundación, 074.)
-pub const FILES: [(&str, &str); 1] = [("fundacion.ron", include_str!("../../assets/historia/fundacion.ron"))];
+pub const FILES: [(&str, &str); 2] = [("fundacion.ron", include_str!("../../assets/historia/fundacion.ron")), ("prologo.ron", include_str!("../../assets/historia/prologo.ron"))];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
 /// escritas.

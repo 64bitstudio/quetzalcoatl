@@ -2,9 +2,48 @@
 // `quetzalcoatl` es el héroe.
 (
     escenas: [
+        // el prólogo mítico (073): una aventura nueva empieza en el Mictlán, por los huesos preciosos
+        (
+            id: "prologo",
+            disparador: Inicio,
+            comandos: [
+                Fundido(1.0, 0.0),
+                Fundido(0.0, 2.0),
+                Esperar(0.4),
+                Decir("quetzalcoatl", "Cuatro soles se apagaron y su gente con ellos. Para el Quinto Sol no hay nadie que camine la tierra."),
+                Decir("quetzalcoatl", "Los huesos de los que vivieron están aquí, en el Mictlán. Bajaré por ellos."),
+                Decir("xolotl", "Voy contigo, hermano. Conozco el camino de los muertos: el río, los cerros que chocan, el viento de navajas."),
+                Efectos([Mision("huesos")]),
+            ],
+        ),
+        (
+            id: "apanohuaya",
+            disparador: Pisar("huesos", 1),
+            comandos: [Decir("xolotl", "Apanohuaya, el río de los perros. Pisa donde yo piso y no mires atrás.")],
+        ),
+        // la huida (073): el hoyo, las codornices, los huesos rotos y la creación en Tamoanchan
+        (
+            id: "codornices",
+            disparador: Pisar("huesos", 2),
+            si: [Bandera("huesos", 1)],
+            comandos: [
+                Decir("quetzalcoatl", "El suelo se abre a mis pies: es el hoyo que mandó cavar."),
+                Fundido(1.0, 0.8),
+                Decir("quetzalcoatl", "Las codornices salen de golpe y me espantan. Caigo como muerto."),
+                Decir("xolotl", "¡Hermano! Los huesos se rompieron. Las codornices los roen."),
+                Decir("quetzalcoatl", "Junto lo que queda. Rotos, pero son ellos. Por eso la gente será de muchos tamaños."),
+                Decir("cihuacoatl", "En Tamoanchan los muelo en mi metate de jade y los pongo en una olla preciosa."),
+                Decir("quetzalcoatl", "Me punzo y dejo caer mi sangre sobre la masa. Los dioses hacen penitencia con nosotros."),
+                Decir("macehualtin", "Respiramos. Somos los macehualtin, los merecidos por la penitencia de los dioses."),
+                Decir("quetzalcoatl", "Mi gente, hecha de huesos viejos y de mi sangre. Estoy cansado: dormiré."),
+                Decir("quetzalcoatl", "Despertaré cuando se ate otro haz de años, para ver qué han hecho."),
+                Efectos([Pon("prologo", 1), Ir("mundo")]),
+            ],
+        ),
         (
             id: "inicio",
-            disparador: Inicio,
+            disparador: EntrarZona("mundo"),
+            si: [SinBandera("despertar_visto")],
             comandos: [
                 Fundido(1.0, 0.0),
                 // la cámara mira a Tenoch, frente al templo de tule (casilla del mundo, 067)

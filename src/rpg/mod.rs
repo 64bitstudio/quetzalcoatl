@@ -100,14 +100,23 @@ pub async fn run() {
         let _ = save::save_options(&save_dir, &options);
         // una ranura vacía se guarda al empezar la aventura
         if save::load_slot(&save_dir, s).0.is_none() {
+            // aventura nueva: empieza en el prólogo del Mictlán (073), con su escena de inicio
+            let semilla = *w.flags.get("semilla").unwrap_or(&21) as u32 as u64;
+            w = world::World::prologo(semilla);
             let _ = save::save_slot(&save_dir, s, &w.to_partida());
-            // aventura nueva: la escena de inicio (ticket 049)
             w.try_trigger(&scene::Disparador::Inicio);
         }
     }
     if options.pantalla_completa {
         set_fullscreen(true);
     }
+    // QZ_PROLOGO=1: empieza en el prólogo como una aventura nueva (073); QZ_DIOS=1: nada daña al héroe
+    if std::env::var("QZ_PROLOGO").is_ok() {
+        let semilla = *w.flags.get("semilla").unwrap_or(&21) as u32 as u64;
+        w = world::World::prologo(semilla);
+        w.try_trigger(&scene::Disparador::Inicio);
+    }
+    w.dios = std::env::var("QZ_DIOS").is_ok_and(|v| v == "1");
     // QZ_BOCA=1: el héroe frente a la boca del Mictlán (072)
     if std::env::var("QZ_BOCA").is_ok() {
         if let Some(b) = w.zone.abierto.clone().and_then(|m| m.bocas().first().copied()) {
@@ -274,8 +283,9 @@ pub async fn run() {
     let mut audio = if shot.is_none() { Some(sound::RpgAudio::new(options.silencio).await) } else { None };
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
-    // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea
+    // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea; QZ_AUTO=prologo: el piloto del prólogo (073)
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
+    let prologo_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "prologo");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
     let advance_every: Option<u32> = std::env::var("QZ_AVANZA").ok().and_then(|v| v.parse().ok());
@@ -287,7 +297,9 @@ pub async fn run() {
     let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let mut input = if fight_pilot {
+        let mut input = if prologo_pilot {
+            w.auto_prologo(frames)
+        } else if fight_pilot {
             w.auto_fight(frames)
         } else if autopilot {
             world::Input::auto(frames)
@@ -306,8 +318,11 @@ pub async fn run() {
         // el mundo abierto y las dimensiones se dibujan en isométrico (067, 072)
         let iso = w.isometrica();
         if iso {
-            // las flechas van por la pantalla isométrica: arriba es (−1, −1) en el mundo
-            input = input.isometrica();
+            // las flechas van por la pantalla isométrica: arriba es (−1, −1) en el mundo (los pilotos ya mandan
+            // direcciones del mundo)
+            if !(autopilot || fight_pilot) {
+                input = input.isometrica();
+            }
             w.ground_ready = vista.as_ref().is_none_or(|v| v.listo());
         } else {
             // horneado del terreno repartido entre cuadros (≤ 8 ms por cuadro, ticket 029)

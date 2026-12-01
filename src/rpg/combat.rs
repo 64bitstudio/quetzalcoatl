@@ -466,7 +466,8 @@ impl World {
 
     /// Un golpe enemigo alcanza al héroe desde `from`. Devuelve qué pasó (para que el enemigo reaccione).
     pub fn hurt_hero(&mut self, dmg: i32, from: Vec2) -> Dodge {
-        if self.hero_down {
+        // modo dios (los pilotos, `QZ_DIOS`): nada le hace daño
+        if self.hero_down || self.dios {
             return Dodge::Esquivado;
         }
         let h = &mut self.hero;

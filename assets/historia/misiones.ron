@@ -3,6 +3,21 @@
 // paso se cierran.
 (
     misiones: [
+        // el prólogo mítico (073)
+        (
+            id: "huesos",
+            nombre: "Los huesos preciosos",
+            dada_por: "xolotl",
+            lugar: "Mictlán",
+            pasos: [
+                (
+                    id: "pedir",
+                    objetivo: "Cruza los pasos del Mictlán y pide los huesos a Mictlantecuhtli.",
+                    salidas: [(si: [Bandera("huesos", 1)], va: Some("huir"))],
+                ),
+                (id: "huir", objetivo: "Huye del Mictlán con los huesos.", salidas: [(si: [Bandera("prologo", 1)])]),
+            ],
+        ),
         (
             id: "fundacion",
             nombre: "La fundación",

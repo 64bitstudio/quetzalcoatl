@@ -68,6 +68,7 @@ cargo clippy --all-targets -- -D warnings
 | Misiones | `assets/historia/misiones.ron` |
 | Reloj del mundo | `assets/datos/reloj.ron` |
 | Rangos por cautivos | `assets/datos/rangos.ron` |
+| Prólogo: el caracol | `assets/historia/prologo.ron`, `assets/mapas/huesos.txt` |
 | Progresión, objetos, materiales y tianguis, compañeros | `assets/datos/progresion.ron`, `objetos.ron`, `companeros.ron` |
 
 ## Variables de depuración
@@ -94,6 +95,7 @@ QZ_SEED=7 cargo run                              # semilla del mundo abierto y d
 QZ_HORA=23 cargo run --release                   # el reloj del mundo a esa hora (la noche, 069)
 QZ_GUERREROS=2 QZ_RENDIDOS=1 QZ_CAUTIVOS=3 cargo run --release   # guerreros, rendidos y cautivos para probar la captura (071)
 QZ_BOCA=1 cargo run --release                    # frente a la boca del Mictlán, en Chapultepec (072)
+QZ_PROLOGO=1 QZ_DIOS=1 QZ_AUTO=prologo cargo run --release   # el prólogo de los huesos con su piloto, sin daño (073)
 QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
 QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
 QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla

@@ -377,7 +377,8 @@ mod tests {
             }
             match &e.disparador {
                 Disparador::Hablar(a) => assert!(script::actor(a).and_then(|x| x.letra).is_some(), "{}: no se puede hablar con {a}", e.id),
-                Disparador::EntrarZona(z) => assert!(crate::rpg::zone::ZONAS.iter().any(|x| x.0 == z), "{}: zona {z}", e.id),
+                // el mundo abierto no es un archivo de mapa, pero también se entra (073)
+                Disparador::EntrarZona(z) => assert!(z == crate::rpg::zone::MUNDO || crate::rpg::zone::ZONAS.iter().any(|x| x.0 == z), "{}: zona {z}", e.id),
                 Disparador::Pisar(z, n) => {
                     let zone = crate::rpg::zone::load(z).unwrap_or_else(|err| panic!("{}: {err}", e.id));
                     assert!(!zone.tiles_of(crate::rpg::zone::Cell::Disparador(b'0' + n)).is_empty(), "{}: {z} no tiene el disparador {n}", e.id);
@@ -406,10 +407,12 @@ mod tests {
                     }
                 }
             }
-            // una escena no deja la pantalla a oscuras
+            // una escena no deja la pantalla a oscuras, salvo que termine cambiando de zona (`Ir`, 073): entonces el
+            // fundido del cambio de zona sigue desde el negro
             let mut r = run_of(&e.id);
             r.skip(tile_px((20, 20)));
-            assert!(r.fade < 0.01, "{}: termina a oscuras", e.id);
+            let cambia_de_zona = e.comandos.iter().any(|c| matches!(c, Cmd::Efectos(es) if es.iter().any(|x| matches!(x, script::Efecto::Ir(_)))));
+            assert!(r.fade < 0.01 || cambia_de_zona, "{}: termina a oscuras", e.id);
             for (a, (x, y)) in &e.actores {
                 assert!(*x >= 0 && *y >= 0, "{}: {a} fuera del mapa", e.id);
             }
