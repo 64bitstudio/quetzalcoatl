@@ -237,6 +237,13 @@ pub struct Foe {
     pub max_hp: i32,
     /// Élite: el guardián provisional de las mazmorras (ticket 040): ×4 de vida, +1 de daño, más grande.
     pub elite: bool,
+    /// Dones (ticket 042): segundos que le quedan quemándose y mojado, y daño de la quemadura por tic.
+    pub burn: f32,
+    pub burn_dmg: i32,
+    burn_tick: f32,
+    pub wet: f32,
+    /// Su caída ya se contó para los efectos de los dones.
+    pub reported: bool,
 }
 
 /// La cuadrícula vista por un volador: solo los muros y objetos altos lo detienen.
@@ -276,6 +283,11 @@ impl Foe {
             hidden: kind == FoeKind::Ahuizotl,
             max_hp: kind.max_hp(),
             elite: false,
+            burn: 0.0,
+            burn_dmg: 0,
+            burn_tick: 0.0,
+            wet: 0.0,
+            reported: false,
         }
     }
 
@@ -356,6 +368,27 @@ impl Foe {
         }
     }
 
+    /// ¿Está aturdido? (el Códice de la Luna dobla el daño).
+    pub fn stunned(&self) -> bool {
+        matches!(self.state, State::Aturdido { .. })
+    }
+
+    /// Daño directo de un efecto (rayo, quemadura, explosión): sin empuje ni bloqueo de escudo.
+    pub fn hurt_by_effect(&mut self, dmg: i32) {
+        if !self.alive() || self.hidden {
+            return;
+        }
+        self.hp -= dmg;
+        self.flash = self.flash.max(0.06);
+        self.check_death();
+    }
+
+    /// Empieza a quemarse (o renueva la quemadura).
+    pub fn ignite(&mut self, secs: f32, dmg: i32) {
+        self.burn = self.burn.max(secs);
+        self.burn_dmg = self.burn_dmg.max(dmg.max(1));
+    }
+
     /// Aturdido (contraataque tras una esquiva perfecta).
     pub fn stun(&mut self, secs: f32) {
         if self.alive() && self.kind != FoeKind::Muneco {
@@ -379,6 +412,17 @@ impl Foe {
             self.vel *= KNOCK_DRAG.powf(dt);
         } else {
             self.vel = Vec2::ZERO;
+        }
+        // quemadura: 1 tic cada 0.5 s; mojado se seca
+        self.wet = (self.wet - dt).max(0.0);
+        if self.burn > 0.0 && self.alive() {
+            self.burn -= dt;
+            self.burn_tick += dt;
+            if self.burn_tick >= 0.5 {
+                self.burn_tick = 0.0;
+                let d = self.burn_dmg;
+                self.hurt_by_effect(d);
+            }
         }
         if let Some(d) = self.down.as_mut() {
             *d += dt;

@@ -36,6 +36,32 @@ impl Pickup {
 }
 
 impl World {
+    /// Navegación de la oferta de un dios: izquierda/derecha eligen, aceptar toma el don, volver la deja para
+    /// después (la ofrenda sigue en la sala).
+    pub fn offer_input(&mut self, i: super::menu::MenuInput) {
+        use super::menu::MenuInput as I;
+        let Some(o) = self.offer.as_mut() else { return };
+        let n = o.options.len().max(1);
+        match i {
+            I::Left | I::Up => o.cursor = (o.cursor + n - 1) % n,
+            I::Right | I::Down => o.cursor = (o.cursor + 1) % n,
+            I::Back => {
+                self.offer = None;
+                self.offer_cool = 1.5;
+            }
+            I::Accept => {
+                let o = self.offer.take().unwrap();
+                if let Some(choice) = o.options.get(o.cursor).copied() {
+                    self.take_boon(choice);
+                }
+                self.pickups.retain(|p| p.kind != b'Q');
+                if let Some(dv) = self.delve.as_mut() {
+                    dv.prog.looted.push(o.room);
+                }
+            }
+        }
+    }
+
     /// Siguiente nivel por descender: el primero no superado (1–9).
     pub fn next_level(&self) -> u8 {
         (1..=9u8).find(|l| !self.dungeons.get(l).is_some_and(|m| m.superada)).unwrap_or(9)
@@ -88,6 +114,16 @@ impl World {
                 taken = Some(i);
             }
         }
+        // la ofrenda de un dios no se toma al pisarla: se abre su oferta (ticket 042)
+        if let Some(i) = taken {
+            if self.pickups[i].kind == b'Q' {
+                if self.offer.is_none() && self.offer_cool <= 0.0 {
+                    let seed = dv.d.seed ^ (room as u64 * 977);
+                    self.offer = Some(super::gifts::make_offer(&self.hero.gifts.build, seed, level, room));
+                }
+                return;
+            }
+        }
         if let Some(i) = taken {
             let p = self.pickups.remove(i);
             dv.prog.looted.push(room);
@@ -100,7 +136,16 @@ impl World {
                 }
                 _ => {
                     let seed = dv.d.seed ^ (room as u64 * 31);
+                    // a veces el cofre guarda un Códice
+                    if crate::rng::Rng::new(seed ^ 0xc0d1ce).chance(0.25) {
+                        if let Some(c) = super::gifts::pick_codex(&self.hero.gifts.codices, seed) {
+                            self.hero.gifts.codices.add(c);
+                            self.notice = Some((super::gift_fx::codex_notice(c), NOTICE_TIME + 2.0));
+                            return;
+                        }
+                    }
                     let (item, cacao) = chest_loot(level, seed, &self.hero.inv);
+                    let cacao = if self.hero.gifts.codices.has(crate::codex::CodexId::Huesos) { cacao * 2 } else { cacao };
                     self.hero.cacao += cacao;
                     let name = item.as_deref().and_then(|id| inventory::equip_def(id).map(|d| d.nombre.clone()).or_else(|| inventory::consum_def(id).map(|d| d.nombre.clone())));
                     if let Some(id) = &item {
@@ -148,6 +193,25 @@ impl World {
         let dv = self.delve.as_mut().unwrap();
         if self.room_had_foes && self.foes.iter().all(|f| !f.alive()) && !dv.prog.cleared.contains(&room) {
             dv.prog.cleared.push(room);
+            let kind = dv.d.rooms[room].kind;
+            let seed = dv.d.seed ^ (room as u64 * 4099);
+            // Códices de limpieza: Maíz (sin recibir daño) y Sol (en menos de 30 s)
+            if !self.room_hurt && self.hero.gifts.codices.has(crate::codex::CodexId::Maiz) && self.hero.gifts.maize < 12 {
+                self.hero.gifts.maize += 4;
+                self.apply_gifts();
+                self.ftexts.push(FText { pos: self.hero.pos + vec2(5.0, -40.0), text: "+4 vida máxima".into(), t: 0.0, big: true });
+            }
+            if self.room_time < 30.0 && self.hero.gifts.codices.has(crate::codex::CodexId::Sol) && self.room_xp > 0 {
+                let xp = self.room_xp;
+                self.gain_xp(xp);
+            }
+            // superar una sala de reto da un Códice
+            if kind == RoomKind::Reto {
+                if let Some(c) = super::gifts::pick_codex(&self.hero.gifts.codices, seed) {
+                    self.hero.gifts.codices.add(c);
+                    self.notice = Some((super::gift_fx::codex_notice(c), NOTICE_TIME + 2.0));
+                }
+            }
             if self.zone.guardian {
                 let m = self.dungeons.entry(level).or_default();
                 m.superada = true;
@@ -174,6 +238,17 @@ impl World {
                     draw_rectangle(c.x, c.y - 2.5 + bob, 6.0, 1.2, hex(0x3ec9a0));
                     draw_rectangle(c.x + 4.0, c.y - 1.3 + bob, 1.0, 2.0, hex(0x3ec9a0));
                     draw_circle_lines(c.x, c.y - 2.0 + bob, 7.0 + (self.time * 4.0).sin(), 0.5, with_alpha(hex(0xa8f4d8), 0.5));
+                }
+                b'Q' => {
+                    // ofrenda: basamento con la pluma del dios, que brilla
+                    let glow = ((self.time * 3.0).sin() + 1.0) * 0.5;
+                    draw_ellipse(c.x, c.y + 6.0, 10.0, 3.0, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+                    draw_rectangle(c.x - 8.0, c.y - 2.0, 16.0, 8.0, hex(0x6a5e52));
+                    draw_rectangle(c.x - 6.0, c.y - 6.0, 12.0, 4.0, hex(0x968672));
+                    draw_rectangle_lines(c.x - 8.0, c.y - 2.0, 16.0, 8.0, 0.5, hex(0x2a2420));
+                    draw_triangle(vec2(c.x, c.y - 20.0 + bob), vec2(c.x - 3.0, c.y - 7.0), vec2(c.x + 3.0, c.y - 7.0), hex(0x22c77a));
+                    draw_line(c.x, c.y - 20.0 + bob, c.x, c.y - 7.0, 0.5, hex(0xd8343a));
+                    draw_circle_lines(c.x, c.y - 10.0, 10.0 + glow * 3.0, 0.5, with_alpha(hex(0xf2c14e), 0.4 + glow * 0.4));
                 }
                 _ => {
                     // cofre de madera con herrajes de oro

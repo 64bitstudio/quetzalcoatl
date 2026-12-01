@@ -315,6 +315,22 @@ pub fn draw(m: &Menu, hero: &Hero, time: f32) {
                 }
             }
             font::draw(&format!("Esquivas perfectas: {}", hero.perfects), lx, row(11), 1.0, hex(DIM));
+            // dones y Códices de la mazmorra (ticket 042)
+            let dx = x + w * 0.6;
+            font::draw_s("Dones de la mazmorra", dx, row(0), 1.0, hex(GOLD));
+            if hero.gifts.build.owned.is_empty() && hero.gifts.codices.owned.is_empty() {
+                font::draw("Ninguno: los dioses", dx, row(1), 1.0, hex(DIM));
+                font::draw("esperan en el Mictlán.", dx, row(2), 1.0, hex(DIM));
+            }
+            let mut k = 1;
+            for o in hero.gifts.build.owned.iter().take(7) {
+                font::draw(crate::boons::def(o.id).name, dx, row(k), 1.0, hex(o.rarity.color()));
+                k += 1;
+            }
+            for c in hero.gifts.codices.owned.iter().take(10 - k.min(10)) {
+                font::draw(c.name(), dx, row(k), 1.0, hex(TEXT));
+                k += 1;
+            }
         }
         Tab::Opciones => {
             for (i, o) in OPTIONS.iter().enumerate() {

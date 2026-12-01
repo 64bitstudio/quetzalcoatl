@@ -11,6 +11,8 @@ pub mod foe;
 pub mod foe_art;
 pub mod path;
 pub mod dungeon;
+pub mod gift_fx;
+pub mod gifts;
 pub mod ground;
 pub mod hero_art;
 pub mod inventory;
@@ -107,6 +109,12 @@ pub async fn run() {
             if let Some(i) = dv.d.rooms.iter().position(|r| want(r.kind)) {
                 let door = dv.d.rooms[i].doors.iter().position(|d| d.is_some()).unwrap_or(2);
                 w.enter(&rooms::room_id(dv.d.level, i), rooms::DOOR_LETTERS[door]);
+                // QZ_OFRENDA=1: el héroe aparece sobre la ofrenda de la sala de don (capturas de la oferta)
+                if std::env::var("QZ_OFRENDA").is_ok() {
+                    if let Some(p) = w.pickups.iter().find(|p| p.kind == b'Q').copied() {
+                        w.hero.pos = p.center() - world::FEET / 2.0;
+                    }
+                }
             }
         }
     }
@@ -186,7 +194,12 @@ pub async fn run() {
         let view = vec2(VW, VH);
         w.ground.step(&w.zone, w.world_cam(), view, 8.0);
         w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
-        if menu.open {
+        if w.offer.is_some() {
+            // la oferta de un dios detiene el mundo hasta elegir
+            if let Some(i) = menu::read_input() {
+                w.offer_input(i);
+            }
+        } else if menu.open {
             // el mundo se detiene mientras el menú está abierto
             if let Some(i) = menu::read_input() {
                 match menu.navigate(i, &w.hero.inv) {
@@ -245,6 +258,9 @@ pub async fn run() {
         w.draw_hud();
         if menu.open {
             menu::draw(&menu, &w.hero, w.time + frames as f32 / 60.0);
+        }
+        if let Some(o) = &w.offer {
+            gifts::draw_offer(o, w.time + frames as f32 / 60.0);
         }
         set_default_camera();
         clear_background(BLACK);

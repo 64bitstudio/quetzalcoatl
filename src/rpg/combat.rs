@@ -28,15 +28,18 @@ impl World {
                 let d = if dir == Vec2::ZERO { fight::facing_vec(h.facing) } else { dir };
                 h.facing = motion::Facing::from_dir(d, h.facing);
                 h.action = Action::Esquiva { t: 0.0, dir: d };
-                h.dodge_cd = fight::DODGE_DUR + fight::DODGE_COOLDOWN;
+                let m = h.gifts.build.stat_mods(1);
+                h.dodge_cd = if h.gifts.codices.has(crate::codex::CodexId::Viento) { fight::DODGE_DUR } else { fight::DODGE_DUR + fight::DODGE_COOLDOWN * m.dash_cd_mult };
+                self.on_dodge_start();
             } else if input.special && h.action == Action::Libre {
                 if let Some(t) = fight::spend(h.tonalli, fight::SPECIAL_COST) {
                     h.tonalli = t;
                     h.action = Action::Especial { t: 0.0 };
+                    self.on_special_start();
                 }
             } else if input.frenzy && h.frenzy >= 100.0 && h.frenzy_t <= 0.0 {
                 h.frenzy = 0.0;
-                h.frenzy_t = fight::FRENZY_TIME;
+                h.frenzy_t = if h.gifts.build.has(crate::boons::BoonId::HumoNegro) { 12.0 } else { fight::FRENZY_TIME };
                 self.shake = 3.0;
                 self.ftexts.push(FText { pos: self.hero.pos + vec2(5.0, -26.0), text: "¡Frenesí!".into(), t: 0.0, big: true });
             }
@@ -80,17 +83,24 @@ impl World {
     }
 
     fn resolve_hero_hits(&mut self) {
-        let Some((o, dir, r, half, base, knock, heavy)) = self.active_strike() else { return };
+        let Some((o, dir, mut r, half, mut base, knock, heavy)) = self.active_strike() else { return };
+        let spin = matches!(self.hero.action, Action::Giro { .. });
+        let finisher = matches!(self.hero.action, Action::Golpe { hit: 2, .. });
+        if spin {
+            let (rm, extra) = self.spin_mods();
+            r *= rm;
+            base += extra;
+        }
         let swing = self.hero.swing;
-        let mult = if self.hero.frenzy_t > 0.0 { fight::FRENZY_DMG } else { 1.0 };
-        let fuerza = self.hero.fuerza;
         let mut landed = 0;
         let from = self.hero_center();
-        for f in self.foes.iter_mut().filter(|f| f.hittable() && f.last_swing != swing) {
-            if !fight::in_arc(o, dir, f.body(), r + 4.0, half) {
-                continue;
-            }
-            let dmg = fight::damage(base, fuerza, mult, f.kind.defense());
+        let targets: Vec<usize> = (0..self.foes.len()).filter(|&i| self.foes[i].hittable() && self.foes[i].last_swing != swing && fight::in_arc(o, dir, self.foes[i].body(), r + 4.0, half)).collect();
+        for i in targets {
+            let (dmg, crit) = {
+                let f = self.foes[i].clone();
+                self.gift_damage(base, &f)
+            };
+            let f = &mut self.foes[i];
             let push = (f.center() - (o + vec2(0.0, 6.0))).normalize_or(dir) * knock;
             match f.receive(dmg, push, swing, heavy, from) {
                 Received::Bloqueo => self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: "bloqueo".into(), t: 0.0, big: false }),
@@ -99,16 +109,19 @@ impl World {
                     landed += 1;
                 }
                 Received::Dano => {
-                    self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: dmg.to_string(), t: 0.0, big: heavy });
+                    let text = if crit { format!("{dmg}!") } else { dmg.to_string() };
+                    self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text, t: 0.0, big: heavy || crit });
                     landed += 1;
+                    self.on_hit_effects(i, finisher, spin);
                 }
             }
         }
         if landed > 0 {
+            let night = self.hero.gifts.build.has(crate::boons::BoonId::NocheSinLuna);
             let h = &mut self.hero;
             h.tonalli = fight::gain(h.tonalli, fight::TONALLI_PER_HIT * landed as f32 * if h.frenzy_t > 0.0 { 2.0 } else { 1.0 }, h.tonalli_max());
             if h.frenzy_t <= 0.0 {
-                h.frenzy = (h.frenzy + fight::FRENZY_PER_HIT * landed as f32).min(100.0);
+                h.frenzy = (h.frenzy + fight::FRENZY_PER_HIT * landed as f32 * if night { 2.0 } else { 1.0 }).min(100.0);
             }
             self.hitstop = if heavy { fight::HITSTOP_HEAVY } else { fight::HITSTOP };
             self.shake = self.shake.max(if heavy { 2.5 } else { 1.0 });
@@ -168,6 +181,14 @@ impl World {
             self.hurt_hero(dmg, from);
         }
         self.projs.retain(|p| p.ttl > 0.0);
+        // al caer un enemigo: efectos de los dones (una vez por enemigo)
+        let fresh: Vec<(Vec2, bool)> = self.foes.iter_mut().filter(|f| !f.alive() && !f.reported && f.kind != super::foe::FoeKind::Muneco).map(|f| {
+            f.reported = true;
+            (f.center(), f.burn > 0.0)
+        }).collect();
+        for (p, burning) in fresh {
+            self.on_kill_effects(p, burning);
+        }
         // los derrotados dan experiencia (ticket 036)
         let xp: u32 = self.foes.iter().filter(|f| f.gone()).map(|f| f.kind.stats().xp).sum();
         let before = self.foes.len();
@@ -186,8 +207,9 @@ impl World {
     pub fn gain_xp(&mut self, xp: u32) {
         let p = self.hero.pos + vec2(5.0, -34.0);
         // cada derrota da también cacao (la mitad de su experiencia, redondeada hacia arriba)
-        let cacao = xp.div_ceil(2);
+        let cacao = xp.div_ceil(2) * if self.hero.gifts.codices.has(crate::codex::CodexId::Huesos) { 2 } else { 1 };
         self.hero.cacao += cacao;
+        self.room_xp += xp;
         self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp  +{cacao} cacao"), t: 0.0, big: false });
         let ups = self.hero.level.gain(xp);
         if ups > 0 {
@@ -237,19 +259,29 @@ impl World {
         match out {
             Dodge::Perfecta => {
                 h.perfects += 1;
-                h.tonalli = fight::gain(h.tonalli, 20.0, h.tonalli_max());
+                let max = h.tonalli_max();
+                h.tonalli = fight::gain(h.tonalli, 20.0, max);
                 self.slowmo = 0.5;
                 let p = self.hero.pos + vec2(5.0, -26.0);
                 self.ftexts.push(FText { pos: p, text: "¡Perfecta!".into(), t: 0.0, big: true });
+                self.on_perfect_dodge();
             }
             Dodge::Esquivado => {}
             Dodge::Recibe => {
                 if h.safe_t > 0.0 || h.fall_t.is_some() {
                     return Dodge::Esquivado;
                 }
+                let (dmg, stagger) = self.gift_hurt(dmg);
+                if dmg == 0 {
+                    self.hero.safe_t = 0.5;
+                    return Dodge::Esquivado;
+                }
+                let h = &mut self.hero;
                 let dmg = fight::damage(dmg, 0, 1.0, h.defensa);
                 h.hp = (h.hp - dmg).max(0);
-                h.action = Action::Herido { t: 0.0 };
+                if stagger {
+                    h.action = Action::Herido { t: 0.0 };
+                }
                 h.safe_t = 0.9;
                 let push = (self.hero.pos + FEET / 2.0 - from).normalize_or_zero() * 12.0;
                 self.hero.pos = motion::move_and_slide(&self.zone, self.hero.pos, FEET, push).0;

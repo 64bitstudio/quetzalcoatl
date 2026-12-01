@@ -20,7 +20,7 @@
 //! sobre suelo: `U` muñeco de práctica, `s` esqueleto lancero, `b` escudo, `a` arquero, `v` murciélago, `z`
 //! Tzitzimitl, `p` perro, `n` Itztli, `w` remolino, `j` jaguar y `h` Ahuízotl (ver `foe::FoeKind::from_char`). Cualquier otro
 //! carácter es un error. Trampas (ticket 035): `^` pinchos, `&` fumarola, `%` suelo quebradizo y lanzadardos en el
-//! muro `>` / `<`. Altar de guardado: `X`. Mazmorras (ticket 040): candados `(` `)`, cofre `M`, llave `N`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
+//! muro `>` / `<`. Altar de guardado: `X`. Mazmorras (ticket 040): candados `(` `)`, cofre `M`, llave `N`, ofrenda `Q`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
 
@@ -82,7 +82,7 @@ pub struct Zone {
     pub notices: BTreeMap<u8, String>,
     /// Enemigos que aparecen al entrar: (letra, tile x, tile y).
     pub spawns: Vec<(u8, usize, usize)>,
-    /// Objetos en el suelo: `M` cofre, `N` llave (ticket 040).
+    /// Objetos en el suelo: `M` cofre, `N` llave (ticket 040), `Q` ofrenda de un dios (ticket 042).
     pub pickups: Vec<(u8, usize, usize)>,
     /// Sala del guardián de una mazmorra (la marca el generador).
     pub guardian: bool,
@@ -171,7 +171,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'X' => Cell::Altar,
                 '(' => Cell::Candado(0),
                 ')' => Cell::Candado(1),
-                'M' | 'N' => {
+                'M' | 'N' | 'Q' => {
                     pickups.push((ch as u8, x, y));
                     Cell::Suelo
                 }
