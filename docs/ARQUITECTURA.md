@@ -277,6 +277,21 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **`rpg/foe_art.rs`:** esqueletos de frente y de espaldas nuevos y de lado los del juego anterior. Al preparar, las cuencas pasan a amarillo. El murciélago y la Tzitzimitl flotan de frente y tienen una espalda nueva.
   - **Revisión de arte:** `QZ_HOJA=enemigos` muestra la hoja de enemigos.
   - **Zona `sala5`:** los cinco enemigos con agua, abismo y estelas.
+- **Enemigos por bioma (ticket 034):**
+  - **Tipos nuevos:**
+    - `p` perro del Apanohuaya: salta al punto marcado.
+    - `n` Itztli: rueda de navajas que rueda en línea; defensa 2.
+    - `w` remolino de Itzehecayan: sopla una banda ancha y empuja al héroe.
+    - `j` jaguar de Teyollocualoyan: se abalanza por una línea larga.
+    - `h` Ahuízotl de las aguas negras: nada bajo tierra sin que se le pueda golpear (solo se ven ondas), marca dónde saldrá, muerde y queda expuesto.
+  - **Reglas:** los que embisten comparten la lógica de picada (`dash_speed`). `Event::Golpe` lleva el empuje.
+  - **`foe::level_enemies(nivel)`:** tabla de enemigos por nivel del Mictlán, con al menos 3 tipos por nivel. La usará el generador de mazmorras (040).
+  - **Arte (`foe_art.rs`):**
+    - bestias de cuatro patas de frente, de espaldas y de lado (rosetas del jaguar, cola con mano del Ahuízotl);
+    - rueda de navajas giratoria;
+    - remolino con la máscara de Ehécatl.
+  - **Revisión de arte:** `QZ_HOJA=enemigos2` muestra la segunda hoja.
+  - **Zona `bestias`:** sala de prueba con los cinco tipos nuevos.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 

@@ -42,8 +42,8 @@ pub async fn run() {
     let art = Art::new(&equip);
     // QZ_HOJA=frente|espaldas|lado: hoja con todas las animaciones de una dirección (revisión de arte)
     if let Ok(h) = std::env::var("QZ_HOJA") {
-        if h == "enemigos" {
-            foe_sheet(&art).await;
+        if h.starts_with("enemigos") {
+            foe_sheet(&art, if h == "enemigos2" { 1 } else { 0 }).await;
         } else {
             sheet(&art.hero, &h, &equip).await;
         }
@@ -203,7 +203,7 @@ async fn sheet(art: &hero_art::HeroSprites, which: &str, eq: &crate::items::Equi
 }
 
 /// Hoja de enemigos: por tipo, de frente, de espaldas y de lado, caminando, preparando, golpeando y herido.
-async fn foe_sheet(art: &Art) {
+async fn foe_sheet(art: &Art, page: usize) {
     let rt = render_target(RW, RH);
     rt.texture.set_filter(FilterMode::Nearest);
     let shot = std::env::var("QZ_SHOT").ok();
@@ -214,9 +214,11 @@ async fn foe_sheet(art: &Art) {
         set_camera(&cam);
         clear_background(crate::art::hex(0x2a2630));
         crate::font::draw("Enemigos: frente · espaldas · lado (caminar, preparar, golpear, daño)", 6.0, 4.0, 1.0, crate::art::hex(0xf2e6c9));
-        for (r, (kind, set)) in art.foes.iter().enumerate() {
+        for (r, (kind, set)) in art.foes.iter().skip(page * 5).take(5).enumerate() {
             let y = 48.0 + r as f32 * 36.0;
+            let levels: Vec<String> = (1..=9u8).filter(|l| foe::level_enemies(*l).contains(kind)).map(|l| l.to_string()).collect();
             crate::font::draw(&format!("{kind:?}"), 4.0, y - 14.0, 1.0, crate::art::hex(0xb8aa90));
+            crate::font::draw(&format!("niv. {}", levels.join(",")), 4.0, y - 4.0, 1.0, crate::art::hex(0x8a7c68));
             for (c, d) in [&set.frente, &set.espaldas, &set.lado].iter().enumerate() {
                 for (k, s) in [&d.walk[0], &d.windup, &d.strike, &d.hurt].iter().enumerate() {
                     s.draw(78.0 + c as f32 * 104.0 + k as f32 * 24.0, y - kind.hover() * 0.5, false, 0.5, WHITE, false);

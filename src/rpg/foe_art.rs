@@ -209,6 +209,214 @@ fn tzitzi_back(i: usize) -> Canvas {
     cv
 }
 
+// ---------------------------------------------------------------- bestias de los biomas (ticket 034)
+
+/// Pelaje de una bestia de cuatro patas.
+struct Beast {
+    fur: Ramp,
+    belly: Color,
+    eye: Color,
+    /// Tamaño relativo (el jaguar es más grande que el perro).
+    k: f32,
+    spots: bool,
+    /// Cola terminada en mano (el Ahuízotl).
+    hand_tail: bool,
+}
+
+fn beast_of(kind: FoeKind) -> Beast {
+    match kind {
+        FoeKind::Jaguar => Beast { fur: Ramp::hex4(0x5a3410, 0x9a6420, 0xd09a3a, 0xf0c870), belly: hex(0xf0e0b0), eye: hex(0x9aff40), k: 1.25, spots: true, hand_tail: false },
+        FoeKind::Ahuizotl => Beast { fur: Ramp::hex4(0x060c16, 0x0e1c2e, 0x1c3248, 0x3a5a72), belly: hex(0x5a7a8a), eye: hex(0xff4040), k: 0.95, spots: false, hand_tail: true },
+        _ => Beast { fur: Ramp::hex4(0x1a0e0a, 0x34201a, 0x543428, 0x7a5040), belly: hex(0x8a6a50), eye: hex(0xff3020), k: 1.0, spots: false, hand_tail: false },
+    }
+}
+
+/// Bestia de cuatro patas en una vista. `action`: 0 caminar, 1 preparar (agazapada), 2 golpear (estirada), 3 daño.
+fn beast(kind: FoeKind, v: Option<View>, action: u8, i: usize) -> Canvas {
+    let b = beast_of(kind);
+    let k = b.k;
+    let mut cv = Canvas::new(W, H);
+    let ph = i as f32 / 4.0 * TAU;
+    let walk = action == 0;
+    let crouch = match action {
+        1 => 2.5,
+        2 => -1.5,
+        _ => 0.0,
+    };
+    let ground = AY - 1.0;
+    let fur_b = b.fur.dim(0.8);
+    let leg = |cv: &mut Canvas, top: Vec2, foot: Vec2, r: &Ramp| {
+        cv.taper(top, foot, 1.6 * k, 1.0 * k, r);
+        cv.ellipse_shaded(foot.x, foot.y, 1.3 * k, 0.9 * k, r);
+    };
+    match v {
+        None => {
+            // de lado, mirando a la derecha
+            let body = vec2(AX - 1.0, ground - 9.0 * k + crouch);
+            let stretch = if action == 2 { 4.0 } else { 0.0 };
+            // patas traseras (oscuras) y delanteras
+            for (n, (dx, off)) in [(-7.0, 0.0), (-5.0, PI), (6.0, PI), (8.0, 0.0)].iter().enumerate() {
+                let sw = if walk { (ph + off).sin() * 2.5 } else if action == 2 { if n < 2 { -4.0 } else { 4.0 } } else { 0.0 };
+                let top = body + vec2(dx * k + if n < 2 { -stretch } else { stretch }, 2.0);
+                let foot = vec2(top.x + sw, ground - if action == 2 { 3.0 } else { 0.0 });
+                leg(&mut cv, top, foot, if n % 2 == 1 { &fur_b } else { &b.fur });
+            }
+            // cola
+            let tail = body + vec2(-10.0 * k - stretch, -1.0);
+            let tip = tail + vec2(-6.0 * k, -4.0 + if walk { ph.sin() * 1.5 } else { 0.0 });
+            cv.taper(tail, tip, 1.3 * k, 0.6 * k, &b.fur);
+            if b.hand_tail {
+                cv.ellipse_shaded(tip.x - 1.0, tip.y, 1.8, 1.8, &Ramp::hex4(0x3a2a2a, 0x6a4a40, 0x9a7060, 0xc09a80));
+                for f in 0..3 {
+                    cv.line(tip, tip + vec2(-2.5, -1.5 + f as f32 * 1.5), hex(0x9a7060));
+                }
+            }
+            let mut bd = Canvas::new(W, H);
+            bd.ellipse(body.x, body.y, (10.0 + stretch * 0.5) * k, 4.6 * k, b.fur.m());
+            volume(&mut bd, body.x - 2.0, body.y - 2.0, 12.0 * k, 6.0 * k, &b.fur);
+            if b.spots {
+                sprites::rosettes(&mut bd, &b.fur);
+            }
+            bd.line(body + vec2(-7.0 * k, 3.6 * k), body + vec2(6.0 * k, 3.6 * k), b.belly);
+            cv.blit(&bd, 0, 0, true);
+            // cabeza, orejas y hocico
+            let head = body + vec2(11.0 * k + stretch, -4.0 * k + if action == 1 { 2.0 } else { 0.0 });
+            cv.taper(body + vec2(7.0 * k, -1.0), head, 3.0 * k, 2.6 * k, &b.fur);
+            cv.ellipse_shaded(head.x, head.y, 3.6 * k, 3.0 * k, &b.fur);
+            cv.taper(head + vec2(1.5, 0.8), head + vec2(5.0 * k, 1.4), 1.9 * k, 1.2 * k, &b.fur);
+            cv.poly(&[head + vec2(-2.0, -1.5), head + vec2(-1.6, -5.5 * k), head + vec2(0.6, -2.0)], b.fur.m());
+            cv.set((head.x + 1.0) as i32, (head.y - 0.8) as i32, b.eye);
+            if action >= 1 {
+                // fauces abiertas con colmillos
+                cv.line(head + vec2(2.0, 2.4), head + vec2(5.0 * k, 3.0), hex(0x5a0c14));
+                cv.set((head.x + 4.0 * k) as i32, (head.y + 2.6) as i32, WHITE);
+            }
+        }
+        Some(view) => {
+            let back = view == View::Espaldas;
+            let chest = vec2(AX, ground - 8.0 * k + crouch);
+            // patas: delanteras al frente (o traseras de espaldas)
+            for s in [-1.0f32, 1.0] {
+                let lift = if walk && ((s > 0.0) == (ph.sin() > 0.0)) { ph.sin().abs() * 2.0 } else { 0.0 };
+                let top = chest + vec2(s * 4.0 * k, 2.0);
+                leg(&mut cv, top, vec2(top.x + s * 0.5, ground - lift), &b.fur);
+                // las otras dos asoman detrás
+                let top2 = chest + vec2(s * 5.5 * k, -1.0);
+                leg(&mut cv, top2, vec2(top2.x + s, ground - 2.0 - lift * 0.5), &fur_b);
+            }
+            let mut bd = Canvas::new(W, H);
+            bd.ellipse(chest.x, chest.y, 6.5 * k, 6.0 * k, b.fur.m());
+            volume(&mut bd, chest.x - 1.0, chest.y - 2.0, 8.0 * k, 8.0 * k, if back { &fur_b } else { &b.fur });
+            if b.spots {
+                sprites::rosettes(&mut bd, &b.fur);
+            }
+            if !back {
+                bd.ellipse(chest.x, chest.y + 1.5, 3.0 * k, 3.8 * k, b.belly);
+            }
+            cv.blit(&bd, 0, 0, true);
+            if back {
+                // grupa y cola levantada
+                let tip = chest + vec2(if walk { ph.sin() * 2.0 } else { 0.0 }, -12.0 * k);
+                cv.taper(chest + vec2(0.0, -3.0), tip, 1.4 * k, 0.6 * k, &b.fur);
+                if b.hand_tail {
+                    cv.ellipse_shaded(tip.x, tip.y - 1.0, 1.8, 1.8, &Ramp::hex4(0x3a2a2a, 0x6a4a40, 0x9a7060, 0xc09a80));
+                }
+            }
+            let head = chest + vec2(0.0, if back { -6.0 * k } else { -5.0 * k } + if action == 1 { 2.0 } else { 0.0 });
+            let mut hd = Canvas::new(W, H);
+            hd.ellipse(head.x, head.y, 4.4 * k, 3.8 * k, b.fur.m());
+            if !back {
+                hd.ellipse(head.x, head.y + 2.6 * k, 2.4 * k, 1.8 * k, b.fur.l());
+            }
+            volume(&mut hd, head.x - 1.0, head.y - 1.0, 5.0 * k, 5.0 * k, if back { &fur_b } else { &b.fur });
+            if b.spots {
+                sprites::rosettes(&mut hd, &b.fur);
+            }
+            cv.blit(&hd, 0, 0, true);
+            for s in [-1.0f32, 1.0] {
+                cv.poly(&[head + vec2(s * 2.0, -2.5 * k), head + vec2(s * 4.2 * k, -6.5 * k), head + vec2(s * 4.4 * k, -2.0)], b.fur.m());
+                if !back {
+                    cv.set((head.x + s * 1.8 * k) as i32, (head.y - 0.6) as i32, b.eye);
+                }
+            }
+            if !back {
+                cv.set(head.x as i32, (head.y + 2.4 * k) as i32, hex(0x0a0606));
+                if action >= 1 {
+                    cv.line(head + vec2(-1.6 * k, 3.8 * k), head + vec2(1.6 * k, 3.8 * k), hex(0x5a0c14));
+                    for s in [-1.0f32, 1.0] {
+                        cv.set((head.x + s * 1.2 * k) as i32, (head.y + 4.4 * k) as i32, WHITE);
+                    }
+                }
+            }
+        }
+    }
+    sprites::finish(&mut cv, hex(0xffe0c0));
+    cv
+}
+
+/// Itztli: rueda de navajas de obsidiana que gira (igual desde todos lados).
+fn itztli(action: u8, i: usize) -> Canvas {
+    let pl = pal();
+    let mut cv = Canvas::new(W, H);
+    let c = vec2(AX, AY - 12.0 + if action == 1 { 1.0 } else { 0.0 });
+    let spin = i as f32 * 0.4 + if action == 2 { 0.9 } else { 0.0 };
+    for n in 0..8 {
+        let a = spin + n as f32 * TAU / 8.0;
+        let d = vec2(a.cos(), a.sin());
+        let tip = c + d * 12.0;
+        cv.taper(c + d * 5.0, tip, 2.2, 0.3, &pl.obsidian);
+        cv.set_on(tip.x as i32, tip.y as i32, pl.obsidian.l());
+    }
+    cv.ellipse_shaded(c.x, c.y, 6.0, 6.0, &Ramp::hex4(0x2a1a10, 0x4a3020, 0x6e4a30, 0x96704a));
+    // ojo del cerro de navajas
+    let eye = if action == 1 { hex(0xffe040) } else { hex(0x3ef0a0) };
+    cv.ellipse(c.x, c.y, 2.2, 2.2, hex(0x0a0806));
+    cv.set(c.x as i32, c.y as i32, eye);
+    cv.set(c.x as i32 - 1, c.y as i32, eye);
+    sprites::finish(&mut cv, hex(0xc0f0e0));
+    cv
+}
+
+/// Remolino de viento con la máscara de pico de Ehécatl en el centro (de espaldas, sin máscara).
+fn remolino(back: bool, action: u8, i: usize) -> Canvas {
+    let pl = pal();
+    let mut cv = Canvas::new(W, H);
+    let c = vec2(AX, AY - 18.0);
+    let wind = Ramp::hex4(0x6a8aa8, 0xa8c4dc, 0xd8ecf8, 0xffffff);
+    let t = i as f32 * 0.5;
+    let grow = if action == 1 { 1.15 } else if action == 2 { 1.3 } else { 1.0 };
+    for ring in 0..4 {
+        let r0 = (3.0 + ring as f32 * 3.2) * grow;
+        for k in 0..18 {
+            let a0 = t * (1.0 + ring as f32 * 0.3) + k as f32 * 0.35 + ring as f32;
+            if k % 6 > 3 {
+                continue;
+            }
+            let p0 = c + vec2(a0.cos() * r0, a0.sin() * r0 * 0.55 + ring as f32 * 2.5);
+            let p1 = c + vec2((a0 + 0.35).cos() * r0, (a0 + 0.35).sin() * r0 * 0.55 + ring as f32 * 2.5);
+            cv.taper(p0, p1, 1.1, 0.8, &wind);
+        }
+    }
+    // embudo hacia el suelo
+    for k in 0..6 {
+        let y = c.y + 10.0 + k as f32 * 2.0;
+        let w = (6.0 - k as f32) * grow;
+        cv.line(vec2(c.x - w + (t + k as f32).sin(), y), vec2(c.x + w + (t + k as f32).sin(), y), wind.s());
+    }
+    if !back {
+        let mut m = Canvas::new(W, H);
+        m.ellipse(c.x, c.y, 3.4, 3.0, pl.red.m());
+        m.poly(&[c + vec2(-1.6, 1.0), c + vec2(1.6, 1.0), c + vec2(0.0, 5.0)], pl.red.m());
+        volume(&mut m, c.x - 1.0, c.y - 1.0, 4.0, 4.0, &pl.red);
+        cv.blit(&m, 0, 0, true);
+        let eye = if action == 1 { hex(0xffe040) } else { hex(0x101010) };
+        cv.set(c.x as i32 - 1, c.y as i32 - 1, eye);
+        cv.set(c.x as i32 + 1, c.y as i32 - 1, eye);
+    }
+    sprites::finish(&mut cv, hex(0xe0f4ff));
+    cv
+}
+
 /// Lienzos de un tipo para una vista: (caminar ×4, preparar, golpear, daño) y su ancla.
 pub fn canvases(kind: FoeKind, v: Option<View>) -> (Vec<Canvas>, Canvas, Canvas, Canvas, Vec2) {
     let variant = match kind {
@@ -217,6 +425,12 @@ pub fn canvases(kind: FoeKind, v: Option<View>) -> (Vec<Canvas>, Canvas, Canvas,
         _ => 0,
     };
     match kind {
+        FoeKind::Perro | FoeKind::Jaguar | FoeKind::Ahuizotl => ((0..4).map(|i| beast(kind, v, 0, i)).collect(), beast(kind, v, 1, 0), beast(kind, v, 2, 0), beast(kind, v, 3, 1), vec2(AX, AY)),
+        FoeKind::Itztli => ((0..4).map(|i| itztli(0, i)).collect(), itztli(1, 0), itztli(2, 2), itztli(3, 1), vec2(AX, AY)),
+        FoeKind::Remolino => {
+            let back = v == Some(View::Espaldas);
+            ((0..4).map(|i| remolino(back, 0, i)).collect(), remolino(back, 1, 0), remolino(back, 2, 1), remolino(back, 3, 2), vec2(AX, AY))
+        }
         FoeKind::Murcielago | FoeKind::Tzitzimitl => {
             let back = v == Some(View::Espaldas);
             let f = |i: usize| match (kind, back) {
@@ -282,10 +496,14 @@ mod tests {
                     assert!(c.data.iter().filter(|p| p.a > 0.5).count() > 120, "{k:?} {v:?}: cuadro casi vacío");
                 }
             }
-            // de frente y de espaldas se ven distintos
+            // de frente y de espaldas se ven distintos (la rueda de navajas es igual por todos lados)
             let f = canvases(k, Some(View::Frente)).0;
             let b = canvases(k, Some(View::Espaldas)).0;
-            assert_ne!(f[0].data, b[0].data, "{k:?}: frente y espalda iguales");
+            if k != FoeKind::Itztli {
+                assert_ne!(f[0].data, b[0].data, "{k:?}: frente y espalda iguales");
+            }
+            // los cuadros de caminar cambian
+            assert_ne!(f[0].data, f[1].data, "{k:?}: no se anima");
         }
     }
 

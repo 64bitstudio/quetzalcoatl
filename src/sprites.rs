@@ -1337,7 +1337,7 @@ pub(crate) fn tzitzi_canvas(i: usize) -> Canvas {
     cv
 }
 
-fn rosettes(cv: &mut Canvas, r: &Ramp) {
+pub(crate) fn rosettes(cv: &mut Canvas, r: &Ramp) {
     let cols = r.0;
     cv.recolor(|x, y, c| {
         if !cols.iter().any(|k| (k.r - c.r).abs() < 0.01 && (k.g - c.g).abs() < 0.01 && (k.b - c.b).abs() < 0.01) {
