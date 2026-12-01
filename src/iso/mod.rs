@@ -15,6 +15,7 @@ pub mod demo;
 pub mod hud;
 pub mod lamina;
 pub mod vista;
+pub mod zona;
 pub mod model;
 
 use std::sync::Arc;
@@ -84,6 +85,8 @@ pub mod mat {
     pub const SHELL: u8 = 49;
     pub const GOLD_DULL: u8 = 50;
     pub const FEATHER_GREEN: u8 = 51;
+    /// La oscuridad de una boca de cueva (072).
+    pub const VOID: u8 = 52;
 }
 
 /// Fuente de vóxeles del mundo. Debe ser pura (mismo resultado para la misma consulta) para que el horneado sea

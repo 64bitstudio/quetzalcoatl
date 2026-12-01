@@ -180,6 +180,7 @@ pub fn albedo(m: u8, c: [i32; 3], axis: usize) -> C3 {
         SHELL => [0.97, 0.94, 0.86],
         GOLD_DULL => [0.80, 0.64, 0.28],
         FEATHER_GREEN => [0.10, 0.56, 0.40],
+        VOID => [0.02, 0.015, 0.03],
         ROCK => {
             let n = fbm(x as f32 * 0.15, (y + z) as f32 * 0.15);
             mix([0.50, 0.48, 0.45], [0.62, 0.60, 0.55], n)

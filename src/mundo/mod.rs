@@ -506,6 +506,11 @@ impl Mundo {
             .collect()
     }
 
+    /// Las bocas de las dimensiones (072): la casilla que se pisa para entrar al Mictlán.
+    pub fn bocas(&self) -> Vec<(i32, i32)> {
+        self.obras.dibujos.iter().chain(&self.red.dibujos).filter_map(|d| if let cuenca::Dibujo::Boca { tx, ty, .. } = *d { Some((tx, ty)) } else { None }).collect()
+    }
+
     /// ¿Hay algo que estorbe el paso en la casilla (un tronco, un maguey)?
     pub fn obstaculo(&self, tx: i32, ty: i32) -> bool {
         if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) {
