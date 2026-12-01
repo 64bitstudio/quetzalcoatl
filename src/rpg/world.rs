@@ -5,7 +5,10 @@
 use macroquad::prelude::*;
 
 use super::motion::{self, Facing, TS};
+use super::ground::Ground;
 use super::zone::{self, Cell, Fade, Zone};
+use crate::art::mix;
+use crate::light::Light;
 use crate::art::{hash, hex, VH, VW};
 use crate::font;
 use crate::game::auto;
@@ -76,6 +79,10 @@ pub struct Hero {
 
 pub struct World {
     pub zone: Zone,
+    /// Terreno horneado de la zona actual (lo hornea el bucle con `Ground::step`).
+    pub ground: Ground,
+    /// Lo pone el bucle: ¿ya están horneados los trozos visibles? El fundido de entrada los espera.
+    pub ground_ready: bool,
     pub hero: Hero,
     pub cam: Vec2,
     pub time: f32,
@@ -92,7 +99,8 @@ impl World {
         let zone = zone::load("prueba").expect("zona de prueba");
         let start = zone.start.unwrap_or(zone::tile_center(1, 1));
         let hero = Hero { pos: start, facing: Facing::Abajo, hp: 5, max_hp: 5, falls: 0, last_safe: start, fall_t: None, safe_t: 0.0, walk_t: 0.0, moving: false };
-        let mut w = World { zone, hero, cam: Vec2::ZERO, time: 0.0, fade: Fade::Ninguno, exits_armed: true, seen: Vec::new(), notice: None };
+        let ground = Ground::new(&zone);
+        let mut w = World { zone, ground, ground_ready: true, hero, cam: Vec2::ZERO, time: 0.0, fade: Fade::Ninguno, exits_armed: true, seen: Vec::new(), notice: None };
         w.snap_camera();
         w
     }
@@ -112,6 +120,7 @@ impl World {
     pub fn enter(&mut self, id: &str, letter: u8) {
         let z = zone::load(id).unwrap_or_else(|e| panic!("{e}"));
         let p = z.arrival(letter).or(z.start).unwrap_or(zone::tile_center(1, 1));
+        self.ground = Ground::new(&z);
         self.zone = z;
         self.hero.pos = p;
         self.hero.last_safe = p;
@@ -131,8 +140,12 @@ impl World {
                 self.notice = None;
             }
         }
-        if let Some((id, l)) = self.fade.step(dt) {
-            self.enter(&id, l);
+        // el fundido de entrada no avanza hasta que el terreno visible esté horneado
+        let waiting = matches!(self.fade, Fade::Entra(_)) && !self.ground_ready;
+        if !waiting {
+            if let Some((id, l)) = self.fade.step(dt) {
+                self.enter(&id, l);
+            }
         }
         let busy = self.fade.busy();
         let h = &mut self.hero;
@@ -192,62 +205,56 @@ impl World {
         }
     }
 
-    pub fn draw(&self, _rt: &RenderTarget) {
-        let cx = (self.cam.x * 2.0).round() / 2.0;
-        let cy = (self.cam.y * 2.0).round() / 2.0;
+    /// Cámara de mundo alineada a medio píxel lógico.
+    pub fn world_cam(&self) -> Vec2 {
+        vec2((self.cam.x * 2.0).round() / 2.0, (self.cam.y * 2.0).round() / 2.0)
+    }
+
+    /// Luces de la zona para el mapa de luz (ticket 029): aura del héroe y brillo de las salidas.
+    pub fn lights(&self) -> Vec<Light> {
+        let mut v = vec![Light::new(self.hero_center() + vec2(0.0, -8.0), 70.0, hex(0xffd9a0), 0.22)];
+        let accent = self.ground.look.accent;
+        for (x, y) in self.zone.exits.keys().flat_map(|l| self.zone.tiles_of(Cell::Salida(*l))) {
+            v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0), 34.0, accent, 0.18));
+        }
+        v
+    }
+
+    /// Mundo: fondo fuera del mapa con neblina en paralaje, terreno horneado, brillo del agua y entidades
+    /// ordenadas por profundidad.
+    pub fn draw_world(&self, rt: &RenderTarget) {
+        let c = self.world_cam();
+        let (cx, cy) = (c.x, c.y);
+        let look = &self.ground.look;
+        // fondo y neblina lenta en paralaje (se ve en zonas más chicas que la pantalla)
+        let mut sc = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        sc.render_target = Some(rt.clone());
+        set_camera(&sc);
+        clear_background(look.void);
+        for k in 0..14 {
+            let hk = hash(k, 77);
+            let (bx, by) = ((hk % 997) as f32, ((hk / 997) % 613) as f32);
+            let x = (bx - cx * 0.5 + self.time * (4.0 + k as f32 % 3.0)).rem_euclid(VW + 120.0) - 60.0;
+            let y = (by - cy * 0.5).rem_euclid(VH + 60.0) - 30.0;
+            draw_ellipse(x, y, 40.0 + (hk % 30) as f32, 10.0 + (hk % 7) as f32, 0.0, crate::art::with_alpha(mix(look.void, look.accent, 0.12), 0.35));
+        }
         let mut wc = Camera2D::from_display_rect(Rect::new(cx, cy, VW, VH));
-        wc.render_target = Some(_rt.clone());
+        wc.render_target = Some(rt.clone());
         set_camera(&wc);
-        clear_background(hex(0x0b0a10));
+        self.ground.draw(c, vec2(VW, VH));
         let (x0, x1) = (((cx / TS).floor() as i32 - 1).max(0), (((cx + VW) / TS).ceil() as i32 + 1).min(self.zone.w as i32));
         let (y0, y1) = (((cy / TS).floor() as i32 - 1).max(0), (((cy + VH) / TS).ceil() as i32 + 2).min(self.zone.h as i32));
-        // suelo, agua y abismos (capa plana)
+        // brillo animado del agua (lo demás está horneado)
         for ty in y0..y1 {
             for tx in x0..x1 {
-                let (px, py) = (tx as f32 * TS, ty as f32 * TS);
-                let v = (hash(tx as i64, ty as i64) % 4) as f32 * 0.015;
-                match self.zone.at(tx, ty) {
-                    Cell::Agua => {
-                        draw_rectangle(px, py, TS, TS, hex(0x1d4e6b));
-                        let ph = (self.time * 2.0 + tx as f32 * 0.7 + ty as f32 * 0.4).sin();
-                        if ph > 0.6 {
-                            draw_rectangle(px + 3.0, py + 6.0, 6.0, 1.0, hex(0x6fb3c9));
-                        }
-                    }
-                    Cell::Abismo => {
-                        draw_rectangle(px, py, TS, TS, hex(0x050408));
-                        if self.zone.at(tx, ty - 1) != Cell::Abismo {
-                            draw_rectangle(px, py, TS, 4.0, hex(0x2a2230));
-                        }
-                    }
-                    Cell::Muro => {}
-                    Cell::Salida(_) => {
-                        draw_rectangle(px, py, TS, TS, hex(0x3b3329));
-                        draw_rectangle(px + 2.0, py + 2.0, TS - 4.0, TS - 4.0, hex(0x6b5a3e));
-                    }
-                    _ => {
-                        let base = Color::new(0.36 + v, 0.31 + v, 0.27 + v, 1.0);
-                        draw_rectangle(px, py, TS, TS, base);
-                        draw_rectangle(px, py, TS, 0.5, Color::new(0.0, 0.0, 0.0, 0.12));
-                        draw_rectangle(px, py, 0.5, TS, Color::new(0.0, 0.0, 0.0, 0.12));
-                    }
-                }
-            }
-        }
-        // muros: tapa + cara frontal (provisional hasta el 029)
-        for ty in y0..y1 {
-            for tx in x0..x1 {
-                if self.zone.at(tx, ty) != Cell::Muro {
+                if self.zone.at(tx, ty) != Cell::Agua || self.zone.at(tx, ty - 1) != Cell::Agua {
                     continue;
                 }
                 let (px, py) = (tx as f32 * TS, ty as f32 * TS);
-                let face = self.zone.at(tx, ty + 1) != Cell::Muro;
-                if face {
-                    draw_rectangle(px, py, TS, TS, hex(0x4a3b44));
-                    draw_rectangle(px, py + TS - 2.0, TS, 2.0, hex(0x2a2129));
-                    draw_rectangle(px, py - 8.0, TS, 8.0, hex(0x7d6a6e));
-                } else {
-                    draw_rectangle(px, py - 8.0, TS, TS, hex(0x7d6a6e));
+                let ph = (self.time * 1.7 + tx as f32 * 0.9 + ty as f32 * 0.55).sin();
+                if ph > 0.55 {
+                    let off = (hash(tx as i64, ty as i64) % 8) as f32;
+                    draw_rectangle(px + off, py + 5.0 + off * 0.5, 5.0, 0.5, crate::art::with_alpha(look.water[2], (ph - 0.55) * 2.2));
                 }
             }
         }
@@ -289,11 +296,10 @@ impl World {
                 Ent::Heroe => self.draw_hero(),
             }
         }
-        // HUD provisional
-        let sc = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
-        let mut sc = sc;
-        sc.render_target = Some(_rt.clone());
-        set_camera(&sc);
+    }
+
+    /// HUD (cámara de pantalla activa): nombre de la zona, vida, avisos y fundido.
+    pub fn draw_hud(&self) {
         draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
         font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
         for i in 0..self.hero.max_hp {

@@ -1,5 +1,6 @@
 // segunda zona de prueba (ticket 028): se llega por la salida A de la sala de prueba
 nombre: Patio de las vasijas
+bioma: superficie
 salida A: prueba/A
 ---
 ##########################

@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! nombre: Patio de prueba          ← nombre visible de la zona
+//! bioma: superficie                ← paleta y materiales del terreno (`ground::look`)
 //! salida A: prueba/B               ← los tiles `A` llevan a la zona `prueba`, a sus tiles `B`
 //! aviso 1: Un viento frío sube.    ← los tiles `1` muestran ese aviso una sola vez
 //! ---
@@ -44,6 +45,8 @@ pub enum Cell {
 pub struct Zone {
     pub id: String,
     pub name: String,
+    /// Bioma del terreno 3/4 (`ground::look`).
+    pub biome: String,
     pub w: usize,
     pub h: usize,
     pub cells: Vec<Cell>,
@@ -76,6 +79,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
     let src = format!("\n{src}");
     let (head, grid) = src.split_once("\n---\n").ok_or_else(|| format!("{id}: falta la línea `---` antes de la cuadrícula"))?;
     let mut name = id.to_string();
+    let mut biome = "superficie".to_string();
     let mut exits = BTreeMap::new();
     let mut notices = BTreeMap::new();
     for (n, line) in head.lines().enumerate() {
@@ -88,6 +92,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
         let mut kw = k.split_whitespace();
         match (kw.next(), kw.next()) {
             (Some("nombre"), None) => name = v.to_string(),
+            (Some("bioma"), None) => biome = v.to_string(),
             (Some("salida"), Some(l)) if l.len() == 1 && (b'A'..=b'H').contains(&l.as_bytes()[0]) => {
                 let (z, to) = v.split_once('/').ok_or_else(|| format!("{id}: salida {l} debe ser `zona/LETRA`"))?;
                 if to.len() != 1 || !(b'A'..=b'H').contains(&to.as_bytes()[0]) {
@@ -128,7 +133,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
             };
         }
     }
-    let z = Zone { id: id.to_string(), name, w, h, cells, start, exits, notices };
+    let z = Zone { id: id.to_string(), name, biome, w, h, cells, start, exits, notices };
     // toda salida y todo aviso declarados existen en la cuadrícula, y viceversa
     for &l in z.exits.keys() {
         if z.tiles_of(Cell::Salida(l)).is_empty() {

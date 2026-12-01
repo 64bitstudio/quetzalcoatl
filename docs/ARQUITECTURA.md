@@ -227,6 +227,16 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Validación:** el *parser* rechaza caracteres y claves desconocidas. Una prueba verifica el grafo: cada salida va a una zona existente y llega a suelo.
   - **Llegada:** el héroe aparece en el tile de en medio de la letra, corrido al suelo vecino. Las salidas se "arman" solo después de pisar suelo normal, para que no rebote.
   - **`Fade`:** oscurece 0.25 s, cambia de zona con la pantalla negra y aclara 0.25 s. El héroe no se mueve mientras dura.
+- **`rpg/ground.rs` (ticket 029), terreno 3/4:**
+  - **`part()`:** clasifica cada tile en suelo, **tapa** (muro con muro debajo), **cara** (muro con suelo debajo, que muestra su frente), agua o abismo.
+  - **Horneado:** `bake_canvas` hornea trozos de 8×8 tiles a 32 px de arte por tile.
+  - **Suelo:** losas o tierra, continuo en coordenadas de mundo. Lleva detalles por tile que nunca repiten el del vecino izquierdo ni el de arriba (`floor_variants`) y sombra de contacto al pie de los muros.
+  - **Muros:** la tapa sale de `terrain::rock_at`, natural. La cara lleva el estilo del bioma, con ceja de luz y base oscura. Tienen bordes irregulares, esquinas redondeadas, `outline_lit` y `rim`.
+  - **Abismo y agua:** el abismo lleva acantilado en su borde de arriba y el agua, orilla. El brillo animado del agua se dibuja aparte.
+  - **Biomas:** `look(bioma)` da la paleta según la cabecera `bioma:` de la zona. Hoy hay `superficie` y `mictlan1`.
+  - **`Ground::step(budget_ms)`:** hornea trozos pendientes, primero los visibles. El bucle le da 8 ms por cuadro y el fundido de entrada espera a que los trozos visibles estén listos (`World::ground_ready`).
+  - **Luz:** el bucle usa el `LightMap` del rediseño con el ambiente del bioma. `World::lights()` da el aura del héroe y el brillo de las salidas.
+  - **Fondo:** fuera del mapa se ve el fondo del bioma, con neblina en paralaje.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
 ## Hacia dónde va
