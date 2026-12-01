@@ -20,7 +20,7 @@
 //! sobre suelo: `U` muñeco de práctica, `s` esqueleto lancero, `b` escudo, `a` arquero, `v` murciélago, `z`
 //! Tzitzimitl, `p` perro, `n` Itztli, `w` remolino, `j` jaguar y `h` Ahuízotl (ver `foe::FoeKind::from_char`). Cualquier otro
 //! carácter es un error. Trampas (ticket 035): `^` pinchos, `&` fumarola, `%` suelo quebradizo y lanzadardos en el
-//! muro `>` / `<`. Altar de guardado: `X`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
+//! muro `>` / `<`. Altar de guardado: `X`. Mazmorras (ticket 040): candados `(` `)`, cofre `M`, llave `N`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
 
@@ -55,6 +55,8 @@ pub enum Cell {
     Lanzador(i8),
     /// Altar de Quetzalcóatl (`X`, sólido): guarda, cura y marca dónde reaparecer (ticket 039).
     Altar,
+    /// Puerta de piedra con candado (`(` candado 0, `)` candado 1), sólida hasta abrirla con su llave (ticket 040).
+    Candado(u8),
     /// Suelo que lleva a otra zona (letra `A`–`H`).
     Salida(u8),
     /// Suelo que dispara un evento al pisarlo (dígito `1`–`9`).
@@ -80,6 +82,10 @@ pub struct Zone {
     pub notices: BTreeMap<u8, String>,
     /// Enemigos que aparecen al entrar: (letra, tile x, tile y).
     pub spawns: Vec<(u8, usize, usize)>,
+    /// Objetos en el suelo: `M` cofre, `N` llave (ticket 040).
+    pub pickups: Vec<(u8, usize, usize)>,
+    /// Sala del guardián de una mazmorra (la marca el generador).
+    pub guardian: bool,
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
@@ -146,6 +152,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
     let mut cells = vec![Cell::Muro; w * h];
     let mut start = None;
     let mut spawns = Vec::new();
+    let mut pickups = Vec::new();
     for (y, r) in rows.iter().enumerate() {
         for (x, ch) in r.chars().enumerate() {
             cells[y * w + x] = match ch {
@@ -162,6 +169,12 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 '^' | '&' | '%' => Cell::Trampa(ch as u8),
                 '>' => Cell::Lanzador(1),
                 'X' => Cell::Altar,
+                '(' => Cell::Candado(0),
+                ')' => Cell::Candado(1),
+                'M' | 'N' => {
+                    pickups.push((ch as u8, x, y));
+                    Cell::Suelo
+                }
                 '<' => Cell::Lanzador(-1),
                 '@' => {
                     start = Some(tile_center(x, y));
@@ -177,7 +190,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
             };
         }
     }
-    let z = Zone { id: id.to_string(), name, biome, dungeon, w, h, cells, start, exits, notices, spawns };
+    let z = Zone { id: id.to_string(), name, biome, dungeon, w, h, cells, start, exits, notices, spawns, pickups, guardian: false };
     // toda salida y todo aviso declarados existen en la cuadrícula, y viceversa
     for &l in z.exits.keys() {
         if z.tiles_of(Cell::Salida(l)).is_empty() {
@@ -240,7 +253,7 @@ impl Zone {
 
 impl Grid for Zone {
     fn solid(&self, tx: i32, ty: i32) -> bool {
-        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_) | Cell::Lanzador(_) | Cell::Altar)
+        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_) | Cell::Lanzador(_) | Cell::Altar | Cell::Candado(_))
     }
     fn pit(&self, tx: i32, ty: i32) -> bool {
         self.at(tx, ty) == Cell::Abismo
@@ -326,6 +339,10 @@ mod tests {
         for (id, _) in ZONAS {
             let z = load(id).unwrap();
             for (l, (to, at)) in &z.exits {
+                // "mictlan" es la entrada a la mazmorra generada (ticket 040), no una zona de archivo
+                if to == "mictlan" {
+                    continue;
+                }
                 let dest = load(to).unwrap_or_else(|_| panic!("{id}: salida {} a zona inexistente {to}", *l as char));
                 assert!(dest.arrival(*at).is_some(), "{id}: la salida {} llega a {to}/{}, que no existe", *l as char, *at as char);
                 let p = dest.arrival(*at).unwrap();

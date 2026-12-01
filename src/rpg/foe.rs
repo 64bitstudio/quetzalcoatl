@@ -233,6 +233,10 @@ pub struct Foe {
     pub walk: f32,
     /// Bajo tierra (el Ahuízotl): no se le puede golpear ni se dibuja, solo sus ondas.
     pub hidden: bool,
+    /// Vida máxima (la de su tipo, o más si es élite).
+    pub max_hp: i32,
+    /// Élite: el guardián provisional de las mazmorras (ticket 040): ×4 de vida, +1 de daño, más grande.
+    pub elite: bool,
 }
 
 /// La cuadrícula vista por un volador: solo los muros y objetos altos lo detienen.
@@ -270,7 +274,16 @@ impl Foe {
             hit_done: false,
             walk: 0.0,
             hidden: kind == FoeKind::Ahuizotl,
+            max_hp: kind.max_hp(),
+            elite: false,
         }
+    }
+
+    /// Lo vuelve élite (guardián).
+    pub fn make_elite(&mut self) {
+        self.elite = true;
+        self.max_hp = self.kind.max_hp() * 4;
+        self.hp = self.max_hp;
     }
 
     pub fn center(&self) -> Vec2 {
@@ -355,7 +368,10 @@ impl Foe {
         self.t += dt;
         self.flash = (self.flash - dt).max(0.0);
         self.since_hit += dt;
-        let st = self.kind.stats();
+        let mut st = self.kind.stats();
+        if self.elite {
+            st.dmg += 1;
+        }
         let size = self.kind.size();
         // empuje
         if self.vel.length_squared() > 1.0 {
@@ -368,13 +384,13 @@ impl Foe {
             *d += dt;
             if self.kind == FoeKind::Muneco && *d > 1.5 {
                 self.down = None;
-                self.hp = self.kind.max_hp();
+                self.hp = self.max_hp;
             }
             return None;
         }
         if self.kind == FoeKind::Muneco {
             if self.since_hit > 3.0 {
-                self.hp = self.kind.max_hp();
+                self.hp = self.max_hp;
             }
             return None;
         }

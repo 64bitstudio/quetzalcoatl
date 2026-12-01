@@ -1,7 +1,7 @@
 // Tamoanchan cenital (ticket 031): plaza de piedra frente al templo de Quetzalcóatl, casas, fuente y selva
 nombre: Tamoanchan
 bioma: superficie
-salida A: prueba/B
+salida A: mictlan/E
 salida B: patio/A
 ---
 ########################################

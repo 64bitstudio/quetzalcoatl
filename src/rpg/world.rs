@@ -28,7 +28,7 @@ const FALL_TIME: f32 = 0.45;
 /// Invulnerabilidad tras reaparecer.
 const SAFE_TIME: f32 = 1.0;
 /// Tiempo en pantalla de un aviso.
-const NOTICE_TIME: f32 = 3.0;
+pub(super) const NOTICE_TIME: f32 = 3.0;
 
 #[derive(Clone, Copy, Default)]
 pub struct Input {
@@ -197,7 +197,7 @@ pub struct World {
     exits_armed: bool,
     /// Avisos ya mostrados, por (zona, disparador): cada uno sale una sola vez.
     pub seen: Vec<(String, u8)>,
-    notice: Option<(String, f32)>,
+    pub(super) notice: Option<(String, f32)>,
     /// Progreso que abre diálogos (por ahora se lee del guardado del juego de plataformas, sin escribirlo).
     pub ctx: Ctx,
     /// Diálogos ya vistos (ids).
@@ -226,6 +226,12 @@ pub struct World {
     pub play_time: f64,
     /// El bucle debe guardar la ranura (se tocó un altar o se cayó).
     pub want_save: bool,
+    /// Mazmorra que se está recorriendo (ticket 040).
+    pub delve: Option<super::delve::Delve>,
+    pub pickups: Vec<super::delve::Pickup>,
+    /// La sala tenía enemigos al entrar (para marcarla limpia cuando caen todos).
+    pub room_had_foes: bool,
+    pub(super) lock_hint: f32,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -322,6 +328,10 @@ impl World {
             want_save: false,
             dungeons: Default::default(),
             flags: Default::default(),
+            delve: None,
+            pickups: Vec::new(),
+            room_had_foes: false,
+            lock_hint: 0.0,
         };
         w.spawn_foes();
         w.snap_camera();
@@ -341,7 +351,16 @@ impl World {
 
     /// Cambia a otra zona y coloca al héroe en su punto de llegada.
     pub fn enter(&mut self, id: &str, letter: u8) {
-        let z = zone::load(id).unwrap_or_else(|e| panic!("{e}"));
+        // el portal del templo lleva al siguiente nivel del Mictlán (ticket 040)
+        if id == "mictlan" {
+            let level = self.next_level();
+            self.enter_dungeon(level);
+            return;
+        }
+        if super::rooms::parse_room_id(id).is_none() {
+            self.delve = None;
+        }
+        let z = self.load_zone(id).unwrap_or_else(|e| panic!("{e}"));
         let p = z.arrival(letter).or(z.start).unwrap_or(zone::tile_center(1, 1));
         self.ground = Ground::new(&z);
         // los dones valen solo dentro de la mazmorra: al salir a una zona que no lo es, se pierden
@@ -357,9 +376,25 @@ impl World {
         self.snap_camera();
     }
 
-    /// Crea los enemigos que marca el mapa de la zona.
+    /// Crea los enemigos que marca el mapa de la zona (en la sala del guardián, élites) y sus objetos.
     pub fn spawn_foes(&mut self) {
-        self.foes = self.zone.spawns.iter().filter_map(|&(c, x, y)| FoeKind::from_char(c).map(|k| Foe::new(k, zone::tile_center(x, y)))).collect();
+        let guardian = self.zone.guardian;
+        self.foes = self
+            .zone
+            .spawns
+            .iter()
+            .filter_map(|&(c, x, y)| {
+                FoeKind::from_char(c).map(|k| {
+                    let mut f = Foe::new(k, zone::tile_center(x, y));
+                    if guardian {
+                        f.make_elite();
+                    }
+                    f
+                })
+            })
+            .collect();
+        self.pickups = self.zone.pickups.iter().map(|&(c, x, y)| super::delve::Pickup { kind: c, tile: (x, y) }).collect();
+        self.room_had_foes = !self.foes.is_empty();
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
@@ -612,6 +647,7 @@ impl World {
         }
         self.update_foes(dt);
         self.update_traps(dt);
+        self.update_delve(dt);
         let h = &mut self.hero;
         h.safe_t = (h.safe_t - dt).max(0.0);
         if busy {
@@ -773,6 +809,7 @@ impl World {
             }
         }
         self.draw_telegraphs();
+        self.draw_delve();
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
             Altar(f32, f32, bool),
@@ -993,12 +1030,12 @@ impl World {
             }
         }
         // barra de vida si está herido
-        if f.alive() && f.hp < f.kind.max_hp() {
+        if f.alive() && f.hp < f.max_hp {
             let w = 16.0;
             let x = base.x - w / 2.0;
             let y = base.y - 30.0 - hover;
             draw_rectangle(x - 0.5, y - 0.5, w + 1.0, 2.5, Color::new(0.03, 0.02, 0.05, 0.85));
-            draw_rectangle(x, y, w * f.hp as f32 / f.kind.max_hp() as f32, 1.5, hex(0xe0473c));
+            draw_rectangle(x, y, w * f.hp as f32 / f.max_hp as f32, 1.5, hex(0xe0473c));
         }
     }
 }

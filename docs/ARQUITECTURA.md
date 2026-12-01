@@ -336,6 +336,28 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
+- **Mazmorras (ticket 040):**
+  - **`rpg/dungeon.rs`, generador "llave y candado" puro:**
+    - **Árbol de salas** en cuadrícula, con semilla (`dungeon_seed(base, nivel, visita)`, otra en cada visita). Tiene 8–14 salas; más en los niveles hondos.
+    - **Guardián:** en la sala más lejana.
+    - **Candados:** 1, o 2 desde el nivel 4, en el camino al guardián, cada uno con su llave en una sala anterior.
+    - **Ciclos:** hasta 2 por región; nunca saltan un candado.
+    - **Tipos de sala:** entrada, combate, reto, don, cofre, llave y guardián.
+    - **`explore()`:** simula al jugador (en pruebas).
+  - **`rpg/rooms.rs`:** cada sala es una zona de 24×15.
+    - **Puertas:** de 2 tiles por lado (`A` norte, `B` este, `C` sur, `D` oeste). Los candados son `(` y `)`.
+    - **Entrada:** tiene la escalera `E` a Tamoanchan.
+    - **Contenido:** enemigos de `foe::level_enemies`, según el tipo de sala; cofre `M` y llave `N`.
+    - **Interior:** sale de `rpg/blocks.rs` (bloques por bioma desde el 041).
+  - **`rpg/delve.rs` (`impl World`):**
+    - **Entrada:** el portal del templo (`salida A: mictlan/E`) lleva al siguiente nivel sin superar.
+    - **Zonas:** `load_zone` construye las salas de la mazmorra en curso.
+    - **En la sala:** se recogen llaves y cofres (`chest_loot` da equipo que falta o un consumible, más cacao) y se abren candados al llegar con su llave.
+    - **Salas limpias:** no vuelven a poblarse.
+    - **Guardián:** provisional, élite ×4 de vida y +1 de daño (los guardianes de verdad llegan en el 043). Vencerlo marca el nivel como superado y guarda.
+    - **Salida:** salir a Tamoanchan olvida la mazmorra.
+  - **Depuración:** `QZ_MAZMORRA=nivel[:sala]`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

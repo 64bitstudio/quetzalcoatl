@@ -3,11 +3,14 @@
 //! Se construye junto al juego de plataformas y lo reemplaza cuando llega a paridad (estrategia de los tickets
 //! 027–058). Mientras tanto se entra con `QZ_SCENE=cenital cargo run`.
 
+pub mod blocks;
 pub mod combat;
+pub mod delve;
 pub mod fight;
 pub mod foe;
 pub mod foe_art;
 pub mod path;
+pub mod dungeon;
 pub mod ground;
 pub mod hero_art;
 pub mod inventory;
@@ -15,6 +18,7 @@ pub mod menu;
 pub mod motion;
 pub mod npc_art;
 pub mod props;
+pub mod rooms;
 pub mod save;
 pub mod stats;
 pub mod traps;
@@ -83,6 +87,28 @@ pub async fn run() {
     }
     if options.pantalla_completa {
         set_fullscreen(true);
+    }
+    // QZ_MAZMORRA=nivel[:sala]: entra a una mazmorra (sala = entrada|combate|reto|don|cofre|llave|guardian)
+    if let Ok(v) = std::env::var("QZ_MAZMORRA") {
+        let (lv, room) = v.split_once(':').map_or((v.as_str(), None), |(a, b)| (a, Some(b)));
+        w.flags.insert("semilla".into(), std::env::var("QZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(7));
+        w.enter_dungeon(lv.parse().unwrap_or(1));
+        if let (Some(room), Some(dv)) = (room, w.delve.clone()) {
+            use dungeon::RoomKind as K;
+            let want = |k: K| match room {
+                "combate" => k == K::Combate,
+                "reto" => k == K::Reto,
+                "don" => k == K::Don,
+                "cofre" => k == K::Cofre,
+                "llave" => matches!(k, K::Llave(_)),
+                "guardian" => k == K::Guardian,
+                _ => k == K::Entrada,
+            };
+            if let Some(i) = dv.d.rooms.iter().position(|r| want(r.kind)) {
+                let door = dv.d.rooms[i].doors.iter().position(|d| d.is_some()).unwrap_or(2);
+                w.enter(&rooms::room_id(dv.d.level, i), rooms::DOOR_LETTERS[door]);
+            }
+        }
     }
     // QZ_VIDA=n: vida inicial (capturas de la caída)
     if let Some(v) = std::env::var("QZ_VIDA").ok().and_then(|v| v.parse::<i32>().ok()) {
