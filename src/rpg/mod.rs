@@ -108,6 +108,10 @@ pub async fn run() {
     if options.pantalla_completa {
         set_fullscreen(true);
     }
+    // QZ_HORA=h: el reloj del mundo abierto a esa hora (capturas de la noche, 069)
+    if let Some(h) = std::env::var("QZ_HORA").ok().and_then(|v| v.parse::<f64>().ok()) {
+        w.minutos = (h - world::reloj().hora_inicial as f64).rem_euclid(24.0) * 60.0;
+    }
     // QZ_MAZMORRA=nivel[:sala]: entra a una mazmorra (sala = entrada|combate|reto|don|cofre|llave|guardian)
     if let Ok(v) = std::env::var("QZ_MAZMORRA") {
         let (lv, room) = v.split_once(':').map_or((v.as_str(), None), |(a, b)| (a, Some(b)));

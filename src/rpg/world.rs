@@ -219,6 +219,27 @@ impl Hero {
     }
 }
 
+/// Datos del reloj del mundo (`assets/datos/reloj.ron`, ticket 069).
+#[derive(serde::Deserialize)]
+pub struct Reloj {
+    pub minutos_por_segundo: f32,
+    pub hora_inicial: f32,
+    pub fecha_inicial: (i64, i64),
+}
+
+pub fn reloj() -> &'static Reloj {
+    static R: std::sync::OnceLock<Reloj> = std::sync::OnceLock::new();
+    R.get_or_init(|| ron::from_str(include_str!("../../assets/datos/reloj.ron")).expect("assets/datos/reloj.ron"))
+}
+
+/// Cuánta luz de sol hay a esa hora (1 de día; ~0.3 de noche; amanecer y atardecer suaves).
+pub fn luz_del_dia(hora: f32) -> f32 {
+    let h = hora.rem_euclid(24.0);
+    let s = |a: f32, b: f32, x: f32| ((x - a) / (b - a)).clamp(0.0, 1.0);
+    let dia = s(5.0, 7.0, h) * (1.0 - s(18.0, 20.0, h));
+    0.3 + 0.7 * dia
+}
+
 /// La casilla pisable más cercana a `t` (en espiral), con una vecina pisable abajo para hablarle y distinta de
 /// `evita` (067: las casas del islote dependen del mapa de la cuenca).
 fn cerca_pisable(z: &Zone, t: (i32, i32), evita: Option<(i32, i32)>) -> (i32, i32) {
@@ -249,6 +270,8 @@ pub struct World {
     /// Era (1 = la fundación) y año de la historia (068; los mueve el reloj y la era, 069 y 074).
     pub era: u32,
     pub anio: i32,
+    /// Minutos de juego transcurridos en el mundo abierto (reloj del mundo, 069).
+    pub minutos: f64,
     /// Terreno horneado de la zona actual (lo hornea el bucle con `Ground::step`).
     pub ground: Ground,
     /// Lo pone el bucle: ¿ya están horneados los trozos visibles? El fundido de entrada los espera.
@@ -415,6 +438,26 @@ pub const TALK_REACH: f32 = 24.0;
 
 impl World {
     /// Empieza en Tamoanchan.
+    /// Hora del día del mundo abierto (0..24).
+    pub fn hora(&self) -> f32 {
+        (reloj().hora_inicial + (self.minutos / 60.0) as f32).rem_euclid(24.0)
+    }
+
+    /// Día juliano del calendario: desde la fecha inicial del año de la historia, más los días del reloj.
+    pub fn jdn(&self) -> i64 {
+        let r = reloj();
+        let dias = ((r.hora_inicial as f64 * 60.0 + self.minutos) / 1440.0).floor() as i64;
+        crate::calendar::jdn_juliano(self.anio as i64, r.fecha_inicial.0, r.fecha_inicial.1) + dias
+    }
+
+    /// El Fuego Nuevo (069): guarda, pasa a la era siguiente y corre su escena.
+    pub fn fuego_nuevo(&mut self) {
+        self.era += 1;
+        *self.flags.entry("fuegos_nuevos".into()).or_insert(0) += 1;
+        self.want_save = true;
+        self.try_trigger(&super::scene::Disparador::FuegoNuevo);
+    }
+
     /// Una partida nueva: el mundo abierto con una semilla nueva (ticket 067; `QZ_SEED` la fija).
     pub fn new() -> World {
         // en las pruebas la semilla es fija (21); en el juego, nueva en cada partida salvo `QZ_SEED`
@@ -459,6 +502,7 @@ impl World {
             explorado: Default::default(),
             era: 1,
             anio: 1325,
+            minutos: 0.0,
             ground,
             ground_ready: true,
             hero,
@@ -710,6 +754,7 @@ impl World {
             semilla: mundo.as_ref().map_or(0, |m| m.semilla),
             era: self.era,
             anio: self.anio,
+            minutos: self.minutos,
             explorado: self.explorado.a_hex(),
             cambios: mundo.as_ref().map(|m| m.cambios.iter().map(|(&(x, y), c)| (x, y, c.alt, format!("{:?}", c.suelo))).collect()).unwrap_or_default(),
             posicion: posicion.map(|p| (p.x, p.y)),
@@ -738,6 +783,7 @@ impl World {
         }
         w.explorado = crate::iso::hud::Explorado::de_hex(&p.explorado).unwrap_or_default();
         w.era = p.era.max(1);
+        w.minutos = p.minutos;
         w.anio = if p.anio != 0 { p.anio } else { 1325 };
         let h = &mut w.hero;
         h.level = Level { level: p.nivel.max(1), xp: p.xp };
@@ -991,6 +1037,8 @@ impl World {
                     }
                 }
                 Efecto::Xp(n) => self.gain_xp(*n),
+                Efecto::FuegoNuevo => self.fuego_nuevo(),
+                Efecto::Anio(a) => self.anio = *a,
                 Efecto::Tonalli => {
                     let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
                     self.talk = None;
@@ -1091,6 +1139,10 @@ impl World {
         if self.zone.abierto.is_some() {
             let c = self.hero_center();
             self.explorado.marcar((c.x / TS) as i32, (c.y / TS) as i32, 14);
+            // el reloj corre mientras se juega (no en escenas ni conversaciones)
+            if self.scene.is_none() && self.talk.is_none() {
+                self.minutos += dt as f64 * reloj().minutos_por_segundo as f64;
+            }
         }
         let before = self.sound_snapshot();
         let was_dead = self.dead.is_some();
@@ -2385,6 +2437,37 @@ mod tests {
         let mb = back.zone.abierto.as_ref().unwrap();
         assert_eq!(mb.casilla(600, 600), crate::mundo::Casilla { alt: 33, suelo: crate::mundo::Suelo::Roca });
         assert_eq!(back.to_partida(), p, "ida y vuelta");
+    }
+
+    #[test]
+    fn the_world_clock_runs_an_hour_per_real_minute_and_the_night_is_darker() {
+        let mut w = World::new();
+        let (h0, d0) = (w.hora(), w.jdn());
+        assert_eq!(h0, reloj().hora_inicial);
+        for _ in 0..60 * 60 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert!((w.hora() - (h0 + 1.0)).abs() < 0.01, "un minuto real, una hora: {}", w.hora());
+        // un día de juego son 24 minutos reales
+        w.minutos += 24.0 * 60.0;
+        assert_eq!(w.jdn(), d0 + 1);
+        assert!(luz_del_dia(12.0) > 0.99 && luz_del_dia(0.0) < 0.35 && luz_del_dia(6.0) > 0.35 && luz_del_dia(6.0) < 0.99);
+        // el reloj se guarda
+        assert_eq!(World::from_partida(&w.to_partida()).minutos, w.minutos);
+    }
+
+    #[test]
+    fn the_new_fire_saves_changes_era_and_runs_its_scene() {
+        let mut w = World::new();
+        w.want_save = false;
+        w.apply_effects(&[super::script::Efecto::FuegoNuevo]);
+        assert_eq!(w.era, 2);
+        assert!(w.want_save, "guarda");
+        assert_eq!(w.scene.as_ref().map(|r| r.escena().id.as_str()), Some("fuego_nuevo"));
+        assert_eq!(w.flags.get("fuegos_nuevos"), Some(&1));
+        w.apply_effects(&[super::script::Efecto::Anio(1351)]);
+        assert_eq!(w.anio, 1351);
+        assert!(crate::calendar::fuego_nuevo(1351), "1351 es año 2 Ácatl");
     }
 
     #[test]

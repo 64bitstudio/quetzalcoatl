@@ -61,6 +61,23 @@ pub struct Vista {
     pjs: HashMap<i32, Personaje>,
     pasos: HashMap<u64, Paso>,
     pub hud: hud::Hud,
+    /// Braseros de los templos (vóxeles): alumbran de noche (069).
+    fuegos: Vec<[f32; 3]>,
+}
+
+/// Dónde arde el fuego de cada obra con brasero.
+fn fuegos_de(m: &Mundo) -> Vec<[f32; 3]> {
+    use crate::mundo::cuenca::Dibujo as D;
+    m.obras
+        .dibujos
+        .iter()
+        .chain(&m.red.dibujos)
+        .flat_map(|d| match *d {
+            D::Templo { cx, cy, z0 } => vec![[(cx - 6) as f32, (cy + 8) as f32, (z0 + 31) as f32], [(cx + 6) as f32, (cy + 8) as f32, (z0 + 31) as f32]],
+            D::TemploTule { cx, cy, z0 } => vec![[cx as f32, (cy + 7) as f32, (z0 + 6) as f32]],
+            _ => vec![],
+        })
+        .collect()
 }
 
 /// Tipo de modelo de un compañero del grupo.
@@ -94,7 +111,8 @@ impl Vista {
         pjs.insert(model::HERO, Personaje::new(model::HERO, model::HERO_SCALE));
         let mut hud = hud::Hud::new();
         hud.retrato(pjs[&model::HERO].sprite(Anim::Quieto, 0.0, 1));
-        Vista { mundo, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud }
+        let fuegos = fuegos_de(&mundo);
+        Vista { mundo, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
     }
 
     fn personaje(&mut self, tipo: i32) {
@@ -167,7 +185,24 @@ impl Vista {
             let z = src.suelo_en(p[0], p[1]);
             frame.blit_sprite(pjs[&tipo].sprite(anim, t, d), [p[0], p[1], z], cam, id, src);
         }
-        self.frame.post(&mut self.img.bytes);
+        // la luz del día y, de noche, los braseros y el aura del héroe (069)
+        let sol = crate::rpg::world::luz_del_dia(w.hora());
+        let mut luces: Vec<(f32, f32, f32, [f32; 3])> = vec![];
+        if sol < 0.99 {
+            let a = |p: [f32; 3]| {
+                let (x, y) = project(p[0], p[1], p[2]);
+                (x - cam.0 as f32, y - cam.1 as f32)
+            };
+            let (hx, hy) = a([hc[0], hc[1], self.mundo.suelo_en(hc[0], hc[1]) + 8.0]);
+            luces.push((hx, hy, 70.0, [0.55, 0.62, 0.70]));
+            for f in &self.fuegos {
+                let (x, y) = a(*f);
+                if (-200.0..IW as f32 + 200.0).contains(&x) && (-200.0..IH as f32 + 200.0).contains(&y) {
+                    luces.push((x, y, 90.0, [0.95, 0.55, 0.20]));
+                }
+            }
+        }
+        self.frame.post_luz(&mut self.img.bytes, sol, &luces);
         self.tex.update(&self.img);
         let k = (screen_width() / IW as f32).min(screen_height() / IH as f32);
         let (sw, sh) = (IW as f32 * k, IH as f32 * k);
@@ -222,8 +257,11 @@ impl Vista {
             tonalli: (w.hero.tonalli as i32, w.hero.tonalli_max() as i32),
             cautivos: *w.flags.get("cautivos").unwrap_or(&0) as u32,
             grupo: &grupo,
-            // la veintena y el año los da el reloj del mundo (069)
-            reloj: (crate::calendar::Tonalli::of(super::JDN_1325).name(), "Tóxcatl · 2 Calli (1325)".into(), 10.0),
+            reloj: {
+                let jdn = w.jdn();
+                let veintena = crate::calendar::veintena(jdn).map(|(v, _)| v).unwrap_or("nemontemi");
+                (crate::calendar::Tonalli::of(jdn).name(), format!("{veintena} · {}", crate::calendar::anio_nombre(w.anio as i64)), w.hora())
+            },
             mision: activa.map(|_| (titulo.as_str(), "Era I", pasos.as_slice(), linea)),
             habilidades: &habilidades,
             etiqueta,

@@ -17,5 +17,17 @@
                 CamaraHeroe(1.0),
             ],
         ),
+        // el Fuego Nuevo (ticket 069): cierra una era y abre la siguiente. Borrador para el PO.
+        (
+            id: "fuego_nuevo",
+            disparador: FuegoNuevo,
+            comandos: [
+                Fundido(1.0, 1.0),
+                Decir("xolotl", "Se apagan todos los fuegos, hermano. Si el Sol no sale, las tzitzimime bajarán a comernos."),
+                Decir("quetzalcoatl", "En el cerro de la Estrella encienden el fuego en el pecho de un cautivo. El Sol camina otra vez."),
+                Decir("quetzalcoatl", "Duermo, y despertaré cuando se cumpla otra atadura de años."),
+                Fundido(0.0, 1.5),
+            ],
+        ),
     ],
 )

@@ -27,6 +27,7 @@ en la etiqueta git `v-zonas`.
 | `era`, `anio` | Era de la historia (1 = la fundación) y año (1325...). |
 | `explorado` | Casillas exploradas del mundo abierto, un bit por casilla, comprimido (pares cantidad/palabra) y en hexadecimal. |
 | `cambios` | Cambios del jugador al mundo: `[x, y, altura, suelo]` por casilla. |
+| `minutos` | Minutos de juego del reloj del mundo (069): dan la hora y el día del calendario. |
 | `posicion` | Dónde está el héroe en el mundo abierto (píxeles cenitales, 16 por casilla); si se guardó dentro de una mazmorra, el punto al que se vuelve. |
 | `zona`, `nombre_zona`, `altar` | Dónde se continúa y se reaparece: `mundo` (el mundo abierto) o una sala; tile del último altar. |
 | `nivel`, `xp`, `vida`, `tonalli` | Progreso del héroe. |
