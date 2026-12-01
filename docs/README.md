@@ -39,6 +39,7 @@ QZ_SCENE=cenital QZ_ZONA=arena cargo run        # patio de armas con muñecos (Q
 QZ_SCENE=cenital QZ_ZONA=sala5 cargo run        # sala con los cinco enemigos
 QZ_SCENE=cenital QZ_HOJA=enemigos cargo run     # hoja de enemigos en sus tres vistas (enemigos2: los de los biomas)
 QZ_SCENE=cenital QZ_ZONA=bestias cargo run      # sala con las cinco bestias de los biomas
+QZ_SCENE=cenital QZ_ZONA=trampas cargo run      # pasillo de trampas
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 QZ_SCENE=cenital QZ_HOJA=frente cargo run       # hoja de animaciones del héroe (frente|espaldas|lado)

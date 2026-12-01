@@ -292,6 +292,16 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - remolino con la máscara de Ehécatl.
   - **Revisión de arte:** `QZ_HOJA=enemigos2` muestra la segunda hoja.
   - **Zona `bestias`:** sala de prueba con los cinco tipos nuevos.
+- **Trampas de suelo (ticket 035, `rpg/traps.rs`, lógica pura):**
+  - **Tipos:**
+    - `^` pinchos: ciclo calma, aviso y activo; las filas van en ola.
+    - `&` fumarola: columna de fuego.
+    - `>` `<` lanzadardos en el muro: marcan su línea y disparan un dardo.
+    - `%` suelo quebradizo: al pisarlo cruje 0.7 s, se hunde 3 s (el tile se vuelve abismo) y se repara.
+  - **Reglas:** todas avisan antes de dañar y dañan una vez por activación. El aviso usa la misma marca roja que los enemigos (`mark` en `combat.rs`).
+  - **En el mundo:** se crean al entrar a una zona (`World::spawn_traps`). El suelo quebradizo no sirve de punto de reaparición.
+  - **Sustituyen** a los peligros verticales de `hazards.rs`, que se retiran junto con el juego de plataformas.
+  - **Zona `trampas`:** pasillo de prueba.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 

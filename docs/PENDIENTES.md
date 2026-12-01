@@ -10,6 +10,8 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Visual del rediseño por revisar jugando** (sección "Rediseño visual"): sigue aplicando a la fuente, la luz y los marcos. Los biomas laterales se rehacen en cenital (029/041).
 - **Narrativa de Tamoanchan (007):** se migra al motor de guion (048) y se revisa junto con el acto 1 (051).
 
+- **Trampa de "lava que crece" (035):** no se hizo; la fumarola cubre el peligro de fuego. Decidir si se quiere aparte.
+
 ## Decisiones abiertas de la definición
 
 - ~~P7, P8, P9~~ resueltas el 2026-11-29 (teclado en v1; narrativa borrador de Claude; prólogo jugable corto).

@@ -7,6 +7,7 @@ use super::motion::{self, Facing, TS};
 use super::ground::Ground;
 use super::zone::{self, Cell, Fade, Zone};
 use super::fight;
+use super::traps::{Trap, TrapKind};
 use super::foe::{Foe, FoeKind};
 use super::Art;
 use crate::dialogue::{self, Ctx, Dialog, Npc};
@@ -168,6 +169,8 @@ pub struct World {
     pub projs: Vec<Proj>,
     /// Enemigos derrotados en total.
     pub kills: u32,
+    /// Trampas de la zona (ticket 035).
+    pub traps: Vec<Trap>,
 }
 
 /// Proyectil enemigo (ticket 033).
@@ -250,6 +253,7 @@ impl World {
             shake: 0.0,
             projs: Vec::new(),
             kills: 0,
+            traps: Vec::new(),
         };
         w.spawn_foes();
         w.snap_camera();
@@ -285,6 +289,32 @@ impl World {
         self.foes = self.zone.spawns.iter().filter_map(|&(c, x, y)| FoeKind::from_char(c).map(|k| Foe::new(k, zone::tile_center(x, y)))).collect();
         self.ftexts.clear();
         self.projs.clear();
+        self.spawn_traps();
+    }
+
+    /// Crea las trampas que marca el mapa de la zona.
+    pub fn spawn_traps(&mut self) {
+        let z = &self.zone;
+        let mut traps = Vec::new();
+        for ty in 0..z.h {
+            for tx in 0..z.w {
+                let kind = match z.at(tx as i32, ty as i32) {
+                    Cell::Trampa(c) => TrapKind::from_char(c as char),
+                    Cell::Lanzador(d) => Some(TrapKind::Lanzador(d)),
+                    _ => None,
+                };
+                if let Some(k) = kind {
+                    let mut t = Trap::new(k, (tx, ty));
+                    if let TrapKind::Lanzador(d) = k {
+                        // alcance: hasta el próximo tile sólido
+                        let free = (1..=16).take_while(|i| !motion::Grid::solid(z, tx as i32 + d as i32 * i, ty as i32)).count();
+                        t.range = free as f32 * TS - 1.0;
+                    }
+                    traps.push(t);
+                }
+            }
+        }
+        self.traps = traps;
     }
 
     pub fn hero_center(&self) -> Vec2 {
@@ -347,6 +377,7 @@ impl World {
             self.update_fight(dt, &input);
         }
         self.update_foes(dt);
+        self.update_traps(dt);
         let h = &mut self.hero;
         h.safe_t = (h.safe_t - dt).max(0.0);
         if busy {
@@ -372,7 +403,9 @@ impl World {
                 h.walk_t += dt;
             }
             h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, vel * dt).0;
-            if motion::firm_ground(&self.zone, h.pos, FEET) {
+            // el suelo quebradizo no sirve de punto de reaparición
+            let crumbly = matches!(self.zone.cell_under(h.pos), Cell::Trampa(b'%'));
+            if motion::firm_ground(&self.zone, h.pos, FEET) && !crumbly {
                 h.last_safe = h.pos;
             } else if motion::over_pit(&self.zone, h.pos, FEET) {
                 h.fall_t = Some(0.0);
