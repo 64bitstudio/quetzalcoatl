@@ -569,6 +569,11 @@ impl World {
         for (a, _) in m.altares() {
             zone.extra.insert(a, Cell::Altar);
         }
+        // la boca del Mictlán lleva a la mazmorra generada (072); se vuelve al mismo punto del mundo
+        for b in m.bocas() {
+            zone.extra.insert(b, Cell::Salida(b'A'));
+            zone.exits.insert(b'A', ("mictlan".into(), b'E'));
+        }
         let mut w = World::con_zona(zone);
         w.flags.insert("semilla".into(), semilla as i32);
         w.respawn = (zone::MUNDO.into(), None);
@@ -677,6 +682,10 @@ impl World {
 
     /// Cambia a otra zona y coloca al héroe en su punto de llegada.
     pub fn enter(&mut self, id: &str, letter: u8) {
+        // al dejar el mundo abierto se guarda para volver al mismo punto (también al bajar al Mictlán, 072)
+        if self.zone.abierto.is_some() && id != zone::MUNDO {
+            self.mundo_vuelta = Some((self.zone.clone(), self.hero.pos));
+        }
         // el portal del templo lleva al siguiente nivel del Mictlán (ticket 040)
         if id == "mictlan" {
             let level = self.next_level();
@@ -685,10 +694,6 @@ impl World {
         }
         if super::rooms::parse_room_id(id).is_none() {
             self.delve = None;
-        }
-        // al dejar el mundo abierto se guarda para volver al mismo punto
-        if self.zone.abierto.is_some() && id != zone::MUNDO {
-            self.mundo_vuelta = Some((self.zone.clone(), self.hero.pos));
         }
         let z = self.load_zone(id).unwrap_or_else(|e| panic!("{e}"));
         let vuelta = if id == zone::MUNDO { self.mundo_vuelta.take().map(|(_, p)| p) } else { None };
@@ -748,6 +753,21 @@ impl World {
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
+    }
+
+    /// ¿Se dibuja en isométrico? El mundo abierto y las dimensiones (067, 072).
+    pub fn isometrica(&self) -> bool {
+        self.zone.abierto.is_some() || self.zone.dungeon
+    }
+
+    /// La boca de una dimensión al alcance en el mundo abierto (072): su casilla y su letra de salida.
+    pub fn boca_al_alcance(&self) -> Option<((i32, i32), u8)> {
+        self.zone.abierto.as_ref()?;
+        let c = self.hero_center();
+        self.zone.extra.iter().find_map(|(&(x, y), cel)| match cel {
+            Cell::Salida(l) if (vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0) - c).length() <= TALK_REACH + 8.0 => Some(((x, y), *l)),
+            _ => None,
+        })
     }
 
     /// Los cautivos del héroe (071).
@@ -1476,6 +1496,15 @@ impl World {
                 return;
             }
         }
+        // E junto a la boca de una dimensión también entra (072), además de caminar dentro
+        if input.talk && !self.fade.busy() && self.leader.is_none() && self.talk.is_none() {
+            if let Some((_, l)) = self.boca_al_alcance() {
+                if let Some((to, at)) = self.zone.exits.get(&l) {
+                    self.fade = Fade::Sale(0.0, to.clone(), *at);
+                    return;
+                }
+            }
+        }
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() && self.npc_in_reach().is_none() {
             if let Some(a) = self.altar_in_reach() {
                 self.use_altar(a);
@@ -1809,6 +1838,14 @@ impl World {
 
     /// Mundo: fondo fuera del mapa con neblina en paralaje, terreno horneado, brillo del agua y entidades
     /// ordenadas por profundidad.
+    /// Los efectos del combate sobre el piso isométrico (072): avisos de ataque, trampas, flechas, golpes y dones. Se
+    /// dibujan en píxeles cenitales con la cámara de `iso::vista::PlanoCenital`.
+    pub fn draw_fx_iso(&self) {
+        self.draw_telegraphs();
+        self.draw_fight_fx();
+        self.draw_gift_fx();
+    }
+
     pub fn draw_world(&self, rt: &RenderTarget, art: &Art) {
         let c = self.world_cam();
         let (cx, cy) = (c.x, c.y);
@@ -1956,8 +1993,9 @@ impl World {
             font::draw("Z sostenida: acelerar", 6.0, 3.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.6));
             return;
         }
-        // en el mundo abierto el nombre del lugar, las barras y "hablar" los dibuja la interfaz isométrica (066)
-        let abierto = self.zone.abierto.is_some();
+        // en el mundo abierto y las dimensiones el nombre del lugar, las barras y "hablar" los dibuja la interfaz
+        // isométrica (066, 072)
+        let abierto = self.isometrica();
         if !abierto {
             draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
             font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
@@ -2799,6 +2837,32 @@ mod tests {
         assert_eq!(w.cautivos(), 1);
         assert!(w.hero.level.xp + w.hero.level.level * 1000 > xp0, "da experiencia");
         assert!(w.notice.as_ref().is_some_and(|n| n.0.contains("Tlamanih")), "{:?}", w.notice);
+    }
+
+    #[test]
+    fn the_mouth_of_the_mictlan_leads_down_and_back_to_the_same_spot() {
+        let mut w = World::new();
+        let boca = w.zone.extra.iter().find(|(_, c)| **c == Cell::Salida(b'A')).map(|(&p, _)| p).expect("hay una boca del Mictlán");
+        assert_eq!(w.zone.exits.get(&b'A'), Some(&("mictlan".to_string(), b'E')));
+        assert!(super::super::path::walkable(&w.zone, boca), "la boca se pisa");
+        // el héroe junto a la boca entra caminando
+        w.place(boca.0 as usize, boca.1 as usize + 1);
+        let antes = w.hero.pos;
+        let mundo = w.zone.abierto.clone().unwrap();
+        for _ in 0..200 {
+            w.update(1.0 / 60.0, Input { up: true, ..Default::default() });
+            if w.zone.dungeon {
+                break;
+            }
+        }
+        assert!(w.zone.dungeon && w.isometrica(), "dentro del Mictlán: {}", w.zone.id);
+        assert!(w.mundo_vuelta.is_some());
+        // al salir por la entrada de la mazmorra se vuelve al mismo mundo, junto a la boca
+        w.enter(zone::MUNDO, b'A');
+        assert!(w.zone.abierto.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &mundo)), "el mismo mundo");
+        let d = (w.hero_center() - zone::tile_center(boca.0 as usize, boca.1 as usize)).length();
+        assert!(d < 2.0 * TS, "vuelve junto a la boca ({d})");
+        assert!((w.hero.pos - antes).length() < 2.0 * TS);
     }
 
     #[test]

@@ -209,20 +209,11 @@ impl Hud {
     /// Avanza el tiempo, marca lo explorado y rehace el minimapa si el héroe se movió.
     /// Lo explorado lo lleva la partida (se guarda, 068); aquí solo se lee.
     pub fn actualizar(&mut self, m: &Mundo, heroe: (i32, i32), dt: f32, explorado: &Explorado) {
-        if let Some((_, t)) = &mut self.letrero {
-            *t -= dt;
-            if *t <= 0.0 {
-                self.letrero = None;
-            }
-        }
-        for a in &mut self.avisos {
-            a.1 -= dt;
-        }
-        self.avisos.retain(|a| a.1 > 0.0);
+        self.pasar(dt);
         let (cx, cy) = self.centro_minimapa;
         if (heroe.0 - cx).abs() + (heroe.1 - cy).abs() >= 2 || self.minimapa.is_none() {
             self.centro_minimapa = heroe;
-            self.minimapa = Some(Self::hacer_minimapa(m, heroe, explorado));
+            self.minimapa = Some(Self::hacer_minimapa(heroe, |tx, ty| if explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) }));
         }
         // QZ_MAPA_ABIERTO=1: el mapa completo abierto desde el inicio (capturas)
         let pedido = self.mapa.is_none() && std::env::var("QZ_MAPA_ABIERTO").is_ok();
@@ -234,12 +225,50 @@ impl Hud {
         }
     }
 
+    /// Lo mismo dentro de una dimensión (072): el minimapa es la sala, sin niebla ni mapa del mundo.
+    pub fn actualizar_sala(&mut self, z: &crate::rpg::zone::Zone, heroe: (i32, i32), dt: f32) {
+        use crate::rpg::zone::Cell;
+        self.pasar(dt);
+        self.mapa_abierto = false;
+        let (cx, cy) = self.centro_minimapa;
+        if (heroe.0 - cx).abs() + (heroe.1 - cy).abs() >= 1 || self.minimapa.is_none() {
+            self.centro_minimapa = heroe;
+            self.minimapa = Some(Self::hacer_minimapa(heroe, |tx, ty| {
+                if tx < 0 || ty < 0 || tx as usize >= z.w || ty as usize >= z.h {
+                    return [20, 16, 22];
+                }
+                match z.at(tx, ty) {
+                    Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_) | Cell::Pilar => [70, 64, 66],
+                    Cell::Agua => [40, 70, 110],
+                    Cell::Abismo => [10, 8, 12],
+                    Cell::Salida(_) => [214, 178, 92],
+                    Cell::Candado(_) => [150, 60, 40],
+                    Cell::Altar => [70, 170, 130],
+                    _ => [132, 120, 104],
+                }
+            }));
+        }
+    }
+
+    fn pasar(&mut self, dt: f32) {
+        if let Some((_, t)) = &mut self.letrero {
+            *t -= dt;
+            if *t <= 0.0 {
+                self.letrero = None;
+            }
+        }
+        for a in &mut self.avisos {
+            a.1 -= dt;
+        }
+        self.avisos.retain(|a| a.1 > 0.0);
+    }
+
     fn niebla(tx: i32, ty: i32) -> [u8; 3] {
         let n = (crate::iso::hash3(tx / 3, ty / 3, 5) * 18.0) as u8;
         [92 + n, 80 + n, 62 + n]
     }
 
-    fn hacer_minimapa(m: &Mundo, c: (i32, i32), explorado: &Explorado) -> Texture2D {
+    fn hacer_minimapa(c: (i32, i32), color: impl Fn(i32, i32) -> [u8; 3]) -> Texture2D {
         let n = (2 * MR) as u16;
         let mut img = Image::gen_image_color(n, n, Color::new(0.0, 0.0, 0.0, 0.0));
         let s2 = std::f32::consts::FRAC_1_SQRT_2;
@@ -253,7 +282,7 @@ impl Hud {
                 let wx = c.0 as f32 + (dx + dy) * s2 * MK;
                 let wy = c.1 as f32 + (dy - dx) * s2 * MK;
                 let (tx, ty) = (wx.floor() as i32, wy.floor() as i32);
-                let col = if explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) };
+                let col = color(tx, ty);
                 img.set_pixel(i as u32, j as u32, Color::from_rgba(col[0], col[1], col[2], 255));
             }
         }

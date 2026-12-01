@@ -349,6 +349,8 @@ pub enum Dibujo {
     Cholula { cx: i32, cy: i32, z0: i32 },
     /// Altar del viento en la casilla `(tx, ty)` (070).
     Altar { tx: i32, ty: i32, z0: i32 },
+    /// Boca de una dimensión en la casilla `(tx, ty)`, que se pisa para entrar (072).
+    Boca { tx: i32, ty: i32, z0: i32 },
 }
 
 impl Dibujo {
@@ -364,6 +366,7 @@ impl Dibujo {
             Dibujo::Xochicalco { cx, cy, .. } => (cx - 46, cy - 46, cx + 46, cy + 46),
             Dibujo::Cholula { cx, cy, .. } => (cx + 40, cy - 10, cx + 100, cy + 60),
             Dibujo::Altar { tx, ty, .. } => (tx * VOX - 4, ty * VOX - 4, tx * VOX + 12, ty * VOX + 12),
+            Dibujo::Boca { tx, ty, .. } => (tx * VOX - 10, ty * VOX - 10, tx * VOX + 18, ty * VOX + 14),
         }
     }
 
@@ -378,6 +381,7 @@ impl Dibujo {
             Dibujo::Xochicalco { cx, cy, z0 } => piezas::xochicalco(lz, cx, cy, z0),
             Dibujo::Cholula { cx, cy, z0 } => piezas::cholula(lz, cx, cy, z0),
             Dibujo::Altar { tx, ty, z0 } => piezas::altar_viento(lz, tx * VOX + VOX / 2, ty * VOX + VOX / 2, z0),
+            Dibujo::Boca { tx, ty, z0 } => piezas::boca_mictlan(lz, tx * VOX + VOX / 2, ty * VOX + VOX / 2, z0),
         }
     }
 }
@@ -562,6 +566,22 @@ impl Obras {
                 o.poner_altar(p, base(p.0, p.1).alt as i32);
             }
         }
+        // la boca del Mictlán (072): la cueva de Cincalco, al pie de Chapultepec, que se tenía por entrada al
+        // inframundo (Durán; CREATIVO en su forma). Se pisa: no ocupa su casilla, sí las de los lados.
+        if let Some(l) = c.lugares.iter().find(|l| l.nombre == "Chapultepec") {
+            let (lx, ly) = Cuenca::en_mundo(l);
+            if let Some(p) = llano_cerca(&o, &base, (lx, ly + 7)) {
+                o.dibujos.push(Dibujo::Boca { tx: p.0, ty: p.1, z0: base(p.0, p.1).alt as i32 });
+                for d in [(-1, 0), (1, 0), (-1, -1), (0, -1), (1, -1)] {
+                    o.ocupadas.insert((p.0 + d.0, p.1 + d.1));
+                }
+                for y in p.1 - 2..=p.1 + 2 {
+                    for x in p.0 - 2..=p.0 + 2 {
+                        o.sin_plantas.insert((x, y));
+                    }
+                }
+            }
+        }
         o
     }
 
@@ -575,6 +595,31 @@ impl Obras {
             }
         }
     }
+}
+
+/// La casilla más cercana a `t` con tierra llana y libre en ella y en las dos de abajo, sin desniveles que las hagan
+/// muro: por donde se llega a pie a una boca (072).
+pub fn llano_cerca(o: &Obras, base: &dyn Fn(i32, i32) -> Casilla, t: (i32, i32)) -> Option<(i32, i32)> {
+    use super::SUBIDA;
+    let cas = |x: i32, y: i32| o.terreno.get(&(x, y)).copied().unwrap_or_else(|| base(x, y));
+    let bueno = |x: i32, y: i32| {
+        let c = cas(x, y);
+        !c.agua() && !o.ocupadas.contains(&(x, y)) && c.alt as i32 > NIVEL_AGUA && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| c.alt as i32 - cas(x + dx, y + dy).alt as i32 <= SUBIDA)
+    };
+    for r in 0i32..16 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs() != r && dy.abs() != r {
+                    continue;
+                }
+                let (x, y) = (t.0 + dx, t.1 + dy);
+                if (0..3).all(|k| bueno(x, y + k)) && (0..3).all(|k| (cas(x, y + k).alt as i32 - cas(x, y).alt as i32).abs() <= 2) {
+                    return Some((x, y));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// La casilla de tierra libre más cercana a `t` (con su vecina de abajo libre, para orar), en espiral.

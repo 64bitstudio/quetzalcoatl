@@ -450,6 +450,33 @@ pub fn altar_viento(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     lz.fill(cx - 1, cy - 1, z0 + 4, cx + 1, cy + 1, z0 + 6, SHELL);
 }
 
+/// Boca del Mictlán (072): dos jambas de basalto con un dintel de cráneos esquemáticos y la oscuridad detrás.
+pub fn boca_mictlan(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    // la peña de atrás, irregular, a la que se abre la cueva
+    for y in cy - 12..cy - 3 {
+        for x in cx - 12..cx + 12 {
+            let borde = (x - cx).abs().max((cy - 7 - y).abs() * 2);
+            let alto = 22 - borde / 2 + (hash3(x / 2, y / 2, 72) * 5.0) as i32;
+            if alto > 2 {
+                lz.fill(x, y, z0 - 1, x + 1, y + 1, z0 + alto, ROCK);
+            }
+        }
+    }
+    // la oscuridad del fondo
+    lz.fill(cx - 4, cy - 8, z0 - 1, cx + 4, cy - 3, z0 + 16, VOID);
+    // jambas y dintel
+    for x in [cx - 8, cx + 4] {
+        lz.fill(x, cy - 4, z0 - 1, x + 4, cy + 2, z0 + 16, STONE_DARK);
+    }
+    lz.fill(cx - 8, cy - 4, z0 + 16, cx + 8, cy + 2, z0 + 20, STONE_DARK);
+    for x in (cx - 6..cx + 6).step_by(3) {
+        lz.fill(x, cy + 1, z0 + 17, x + 2, cy + 2, z0 + 19, WHITE);
+    }
+    // el umbral: un piso de basalto que se hunde hacia la oscuridad
+    lz.fill(cx - 4, cy - 4, z0 - 2, cx + 4, cy + 3, z0, BASALT);
+    lz.fill(cx - 4, cy - 4, z0 - 1, cx + 4, cy - 1, z0, VOID);
+}
+
 /// Templo de 1325: plataforma baja de tierra con escalera y un adoratorio de tule y paja encima.
 pub fn templo_tule(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     lz.fill(cx - 10, cy - 10, z0 - 1, cx + 10, cy + 10, z0 + 5, ADOBE);

@@ -104,6 +104,16 @@ personajes de vóxeles finos, cuando ya haya animación:
 
 ## Decisiones tomadas sobre la marcha (revisar)
 
+- **Boca del Mictlán (072):** la entrada a la mazmorra se puso en la cueva de **Cincalco**, al pie de Chapultepec, que
+  las crónicas (Durán) presentan como entrada al inframundo. La forma de la portada es creativa. Revisar con el riesgo
+  cultural y confirmar si el PO prefiere otro lugar o bocas en otros sitios.
+- **Combate en isométrico (072):** los avisos de ataque, flechas, trampas, golpes y dones se dibujan con la lógica
+  cenital, proyectada al piso isométrico a la altura del héroe. En terreno con desnivel pueden verse un poco
+  desplazados, y los números de daño quedan inclinados. Revisar al jugar (076).
+- **Etiqueta "Xólotl · Hablar" (072):** como Xólotl acompaña siempre al héroe, su etiqueta aparece casi todo el
+  tiempo en el mundo abierto y en las salas. Viene de antes del 072. Propuesta: no mostrarla para los compañeros del
+  grupo, salvo que tengan algo nuevo que decir.
+
 - ~~**Pregunta del QA (HU-10)**~~ **resuelta por el PO (2026-11-30): la partida diaria ignora la aldea** (ticket 014). Texto original: la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
 - **Numerales (012):** el criterio pide "puntos y barras"; las unidades usan barras de 5 y puntos (convención maya/mixteca), aunque en las fuentes mexicas suelen ser solo puntos. Banderas (20), plumas (400) y bolsas (8000) sí son mexicas. Revisar con el riesgo cultural P4.
 

@@ -108,6 +108,12 @@ pub async fn run() {
     if options.pantalla_completa {
         set_fullscreen(true);
     }
+    // QZ_BOCA=1: el héroe frente a la boca del Mictlán (072)
+    if std::env::var("QZ_BOCA").is_ok() {
+        if let Some(b) = w.zone.abierto.clone().and_then(|m| m.bocas().first().copied()) {
+            w.place(b.0 as usize, b.1 as usize + 1);
+        }
+    }
     // QZ_GUERREROS=n: n guerreros humanos cerca del héroe, para probar la captura (071); QZ_CAUTIVOS=n: cautivos
     if let Some(n) = std::env::var("QZ_GUERREROS").ok().and_then(|v| v.parse::<usize>().ok()) {
         let c = w.hero_center();
@@ -278,6 +284,7 @@ pub async fn run() {
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     // el mundo abierto se dibuja con el motor isométrico (ticket 067)
     let mut vista: Option<crate::iso::vista::Vista> = None;
+    let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
         let mut input = if fight_pilot {
@@ -296,8 +303,10 @@ pub async fn run() {
             input.talk = true;
         }
         let abierto = w.zone.abierto.clone();
-        if abierto.is_some() {
-            // en el mundo abierto las flechas van por la pantalla isométrica: arriba es (−1, −1) en el mundo
+        // el mundo abierto y las dimensiones se dibujan en isométrico (067, 072)
+        let iso = w.isometrica();
+        if iso {
+            // las flechas van por la pantalla isométrica: arriba es (−1, −1) en el mundo
             input = input.isometrica();
             w.ground_ready = vista.as_ref().is_none_or(|v| v.listo());
         } else {
@@ -396,7 +405,7 @@ pub async fn run() {
         }
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
         cam.render_target = Some(rt.clone());
-        if abierto.is_some() {
+        if iso {
             // diálogos, menús y tiendas encima del mundo isométrico: el lienzo cenital queda transparente
             set_camera(&cam);
             clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
@@ -428,11 +437,19 @@ pub async fn run() {
         set_default_camera();
         clear_background(BLACK);
         if let Some(m) = &abierto {
-            if vista.as_ref().is_none_or(|v| !std::sync::Arc::ptr_eq(v.mundo(), m)) {
+            if vista.as_ref().and_then(|v| v.mundo()).is_none_or(|vm| !std::sync::Arc::ptr_eq(vm, m)) {
                 vista = Some(crate::iso::vista::Vista::new(m.clone()));
             }
+        } else if iso {
+            // una sala del Mictlán: se rehace al cambiar de sala o al abrirse una puerta (072)
+            if vista.as_ref().and_then(|v| v.sala_id()) != Some(w.zone.id.as_str()) || sala_celdas != w.zone.cells {
+                sala_celdas = w.zone.cells.clone();
+                vista = Some(crate::iso::vista::Vista::sala(&w.zone));
+            }
+        }
+        if iso {
             if let Some(v) = vista.as_mut() {
-                v.dibujar(&w, dt);
+                v.dibujar(&w, dt, |_| w.draw_fx_iso());
             }
         }
         let s = crate::art::fit_scale(screen_width(), screen_height());

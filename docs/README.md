@@ -93,6 +93,7 @@ QZ_VIDA=0 cargo run                              # vida inicial (captura de "Ca�
 QZ_SEED=7 cargo run                              # semilla del mundo abierto y de las mazmorras de la partida
 QZ_HORA=23 cargo run --release                   # el reloj del mundo a esa hora (la noche, 069)
 QZ_GUERREROS=2 QZ_RENDIDOS=1 QZ_CAUTIVOS=3 cargo run --release   # guerreros, rendidos y cautivos para probar la captura (071)
+QZ_BOCA=1 cargo run --release                    # frente a la boca del Mictlán, en Chapultepec (072)
 QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
 QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
 QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla

@@ -46,6 +46,9 @@ pub const POT: u8 = 26;
 pub const MAIZE: u8 = 27;
 pub const XOLO: u8 = 28;
 pub const ROPE: u8 = 29;
+pub const BONE: u8 = 30;
+pub const STARRY: u8 = 31;
+pub const DUST: u8 = 32;
 
 pub struct Model {
     pub m: Vec<u8>,
@@ -197,6 +200,17 @@ pub fn build(kind: i32) -> Model {
     let k = kind;
     match k {
         999 => heroe(&mut m),
+        // el Mictlán (072)
+        200..=202 => esqueleto(&mut m, k - 200),
+        203 => volador(&mut m, false),
+        204 => volador(&mut m, true),
+        205..=207 => bestia(&mut m, k - 205),
+        208 => rueda(&mut m),
+        209 => remolino(&mut m),
+        210 => mictlantecuhtli(&mut m),
+        211 => tezcatlipoca(&mut m),
+        212 => itzpapalotl(&mut m),
+        213..=215 => objeto(&mut m, k - 213),
         1001..=1009 => {
             heroe(&mut m);
             atuendo(&mut m, (k - 1000) as u8);
@@ -270,6 +284,200 @@ fn heroe(m: &mut Model) {
     m.set(15, 11, 38, GOLD);
     m.set(15, 12, 37, GOLD);
     m.set(15, 12, 36, GOLD);
+}
+
+// ---------------------------------------------------------------- el Mictlán (ticket 072)
+
+/// Esqueleto: 0 lancero, 1 con chimalli, 2 arquero.
+fn esqueleto(m: &mut Model, v: i32) {
+    let b = Body { skin: BONE, legs: BONE, loin: HAIR, torso: BONE, arms: BONE, feet: BONE };
+    humano(m, &b);
+    // costillas y cuencas vacías
+    for z in (17..25).step_by(2) {
+        m.fill(6, 10, z, 12, 11, z + 1, HAIR);
+    }
+    m.fill(7, 11, 30, 9, 12, 32, EYE);
+    m.fill(10, 11, 30, 12, 12, 32, EYE);
+    m.fill(8, 11, 27, 11, 12, 28, EYE);
+    match v {
+        0 => {
+            m.fill(15, 9, 2, 16, 10, 40, WOOD);
+            m.fill(15, 9, 40, 16, 11, 44, OBSID);
+        }
+        1 => {
+            chimalli(m, RED, BONE);
+            macuahuitl(m);
+        }
+        _ => {
+            for z in 14..34 {
+                let y = 12 + ((z as f32 - 24.0).abs() * -0.3 + 3.0) as i32;
+                m.set(15, y, z, WOOD);
+            }
+            m.fill(15, 12, 14, 16, 13, 34, CREAM);
+        }
+    }
+}
+
+/// Volador: murciélago (alas oscuras) o tzitzimitl (falda de estrellas).
+fn volador(m: &mut Model, tzitzimitl: bool) {
+    if tzitzimitl {
+        let b = Body { skin: BONE, legs: BONE, loin: STARRY, torso: BONE, arms: BONE, feet: BONE };
+        humano(m, &b);
+        m.fill(4, 6, 2, 14, 12, 16, STARRY);
+        m.fill(7, 11, 30, 9, 12, 32, EYE);
+        m.fill(10, 11, 30, 12, 12, 32, EYE);
+        m.fill(6, 6, 34, 13, 12, 38, RED);
+    } else {
+        // cuerpo pequeño y alas abiertas a la altura del pecho
+        m.fill(7, 7, 20, 11, 11, 28, HAIR);
+        m.fill(7, 10, 28, 11, 12, 31, HAIR);
+        m.set(7, 12, 30, RED);
+        m.set(10, 12, 30, RED);
+        for x in 0..DX {
+            let d = (x - 9).abs();
+            let alto = 26 - d / 2;
+            m.fill(x, 8, alto - 6, x + 1, 10, alto, if d > 6 { ROBE } else { HAIR });
+        }
+    }
+}
+
+/// Bestia de cuatro patas: 0 perro del Apanohuaya, 1 jaguar, 2 ahuízotl.
+fn bestia(m: &mut Model, v: i32) {
+    let (piel, mancha) = match v {
+        0 => (XOLO, XOLO),
+        1 => (JAG, JAG),
+        _ => (INDIGO, HAIR),
+    };
+    m.fill(6, 3, 8, 12, 15, 16, piel); // cuerpo a lo largo de y (mira a +y)
+    for (x, y) in [(6, 4), (10, 4), (6, 12), (10, 12)] {
+        m.fill(x, y, 0, x + 2, y + 2, 9, piel);
+    }
+    m.fill(7, 13, 12, 11, 18, 19, piel); // cabeza
+    m.fill(8, 17, 12, 10, 18, 14, mancha);
+    m.set(7, 17, 17, EYE);
+    m.set(10, 17, 17, EYE);
+    m.fill(7, 13, 19, 8, 15, 22, piel); // orejas
+    m.fill(10, 13, 19, 11, 15, 22, piel);
+    m.fill(8, 0, 12, 10, 3, 14, piel); // cola
+    if v == 2 {
+        // la mano en la punta de la cola del ahuízotl
+        m.fill(7, 0, 14, 11, 1, 18, HAIR);
+    }
+}
+
+fn rueda(m: &mut Model) {
+    // Itztli: rueda de obsidiana con navajas, de canto
+    for z in 0..24 {
+        for y in 0..DY {
+            let (dy, dz) = (y as f32 + 0.5 - 9.0, z as f32 + 0.5 - 12.0);
+            let r = (dy * dy + dz * dz).sqrt();
+            if r < 11.0 {
+                let c = if r > 9.0 { WHITE } else if r < 3.0 { RED } else { OBSID };
+                m.fill(8, y, z, 11, y + 1, z + 1, c);
+            }
+        }
+    }
+}
+
+fn remolino(m: &mut Model) {
+    // Remolino de viento: columna de polvo en espiral, más ancha arriba
+    for z in 0..44 {
+        let r = 2.0 + z as f32 * 0.14;
+        let a = z as f32 * 0.5;
+        for k in 0..6 {
+            let t = a + k as f32 * 1.05;
+            let (x, y) = (9.0 + t.cos() * r, 9.0 + t.sin() * r);
+            m.set(x as i32, y as i32, z, if k % 2 == 0 { DUST } else { CREAM });
+        }
+    }
+}
+
+fn mictlantecuhtli(m: &mut Model) {
+    esqueleto(m, 0);
+    m.clear(14, 0, 0, DX, DY, DZ);
+    // tocado de plumas de búho y abanicos de papel
+    m.fill(5, 6, 34, 14, 11, 37, CREAM);
+    for x in (5..14).step_by(2) {
+        m.fill(x, 6, 37, x + 1, 8, 44 + (x % 3), HAIR);
+    }
+    m.fill(3, 8, 24, 5, 12, 30, WHITE);
+    m.fill(13, 8, 24, 15, 12, 30, WHITE);
+    m.fill(7, 11, 20, 12, 12, 23, RED); // el hígado colgando, como en los códices, sin gore: una mancha roja
+}
+
+fn tezcatlipoca(m: &mut Model) {
+    let b = Body { skin: PAINT, legs: PAINT, loin: RED, torso: PAINT, arms: PAINT, feet: OBSID };
+    humano(m, &b);
+    pelo(m, true);
+    // franjas amarillas en el rostro y el espejo humeante en lugar de un pie
+    m.fill(7, 11, 29, 12, 12, 30, GOLD);
+    m.fill(7, 11, 31, 12, 12, 32, GOLD);
+    m.fill(8, 11, 30, 9, 12, 31, WHITE);
+    m.fill(10, 11, 30, 11, 12, 31, WHITE);
+    m.fill(9, 8, 0, 13, 12, 3, OBSID);
+    m.fill(10, 9, 3, 12, 11, 7, DUST);
+    m.fill(15, 9, 0, 16, 10, 36, WOOD);
+}
+
+fn itzpapalotl(m: &mut Model) {
+    let b = Body { skin: SKIN, legs: JAG, loin: WHITE, torso: WHITE, arms: SKIN, feet: JAG };
+    humano(m, &b);
+    pelo(m, true);
+    // alas de mariposa con navajas de obsidiana
+    for (x0, x1) in [(0, 5), (13, DX)] {
+        m.fill(x0, 5, 16, x1, 6, 40, ORANGE);
+        m.fill(x0, 5, 16, x1, 6, 18, OBSID);
+        m.fill(x0, 5, 38, x1, 6, 40, OBSID);
+        m.fill(x0, 5, 26, x1, 6, 28, HAIR);
+    }
+}
+
+/// Objetos del suelo: 0 cofre, 1 llave de jade, 2 ofrenda.
+fn objeto(m: &mut Model, v: i32) {
+    match v {
+        0 => {
+            m.fill(5, 6, 0, 13, 12, 8, WOOD);
+            m.fill(5, 6, 3, 13, 12, 4, GOLD);
+            m.fill(8, 11, 4, 10, 12, 6, GOLD);
+        }
+        1 => {
+            m.fill(8, 8, 0, 10, 10, 10, JADE);
+            m.fill(7, 8, 10, 11, 10, 14, JADE);
+        }
+        _ => {
+            m.fill(6, 6, 0, 12, 12, 4, POT);
+            m.fill(7, 7, 4, 11, 11, 6, ORANGE);
+            m.fill(8, 8, 6, 10, 10, 8, WHITE);
+        }
+    }
+}
+
+/// Modelo, escala y cuánto flota cada enemigo del Mictlán (072).
+pub fn modelo_de(kind: crate::rpg::foe::FoeKind) -> (i32, f32, f32) {
+    use crate::rpg::foe::FoeKind as F;
+    let g = PEOPLE_SCALE * 0.7; // los guardianes y los dioses, más grandes
+    match kind {
+        F::Muneco => (1, PEOPLE_SCALE, 0.0),
+        F::Esqueleto => (200, PEOPLE_SCALE, 0.0),
+        F::Escudo => (201, PEOPLE_SCALE, 0.0),
+        F::Arquero => (202, PEOPLE_SCALE, 0.0),
+        F::Murcielago => (203, PEOPLE_SCALE, 6.0),
+        F::Tzitzimitl => (204, PEOPLE_SCALE, 8.0),
+        F::Perro => (205, PEOPLE_SCALE, 0.0),
+        F::Jaguar => (206, PEOPLE_SCALE, 0.0),
+        F::Ahuizotl => (207, PEOPLE_SCALE, 0.0),
+        F::Itztli => (208, PEOPLE_SCALE, 0.0),
+        F::Remolino => (209, PEOPLE_SCALE, 0.0),
+        F::GuardianPerro => (205, g, 0.0),
+        F::GuardianCerro => (201, g, 0.0),
+        F::GuardianViento => (209, g, 0.0),
+        F::GuardianBandera => (202, g, 0.0),
+        F::GuardianJaguar => (206, g, 0.0),
+        F::GuardianAhuizotl => (207, g, 0.0),
+        F::Tezcatlipoca => (211, g, 0.0),
+        F::Itzpapalotl => (212, g, 6.0),
+        F::Mictlantecuhtli => (210, g, 0.0),
+    }
 }
 
 /// El tipo de modelo del héroe con el atuendo de un rango (071).
@@ -527,6 +735,15 @@ pub fn albedo(mat: u8, c: [i32; 3], axis: usize) -> [f32; 3] {
         SHELL => [0.99, 0.97, 0.90],
         INDIGO => [0.22, 0.28, 0.56],
         XOLO => [0.24, 0.23, 0.26],
+        BONE => [0.90, 0.86, 0.74],
+        STARRY => {
+            if h > 0.85 {
+                [0.95, 0.95, 0.85]
+            } else {
+                [0.12, 0.10, 0.18]
+            }
+        }
+        DUST => [0.80, 0.72, 0.56],
         ROPE => [0.86, 0.76, 0.46],
         BASKET => {
             if (c[0] + c[2]) % 2 == 0 {
@@ -881,6 +1098,19 @@ mod tests {
     use super::*;
 
     const TIPOS: [i32; 9] = [HERO, XOLOTL, 0, 100, 101, 5, 3, 6, 1];
+
+    #[test]
+    fn every_mictlan_model_is_built_and_fits_its_box() {
+        for k in 200..=215 {
+            let m = build(k);
+            assert!(m.m.iter().any(|&v| v != 0), "{k} vacío");
+            assert!((0..DY).all(|y| (0..DX).all(|x| m.get(x, y, DZ - 1) == 0)), "{k}: se sale por arriba");
+        }
+        for &f in crate::rpg::foe::ENEMY_KINDS.iter() {
+            let (k, s, _) = modelo_de(f);
+            assert!(s > 0.0 && build(k).m.iter().any(|&v| v != 0), "{f:?}");
+        }
+    }
 
     #[test]
     fn every_model_fits_its_box_and_shows_a_face() {

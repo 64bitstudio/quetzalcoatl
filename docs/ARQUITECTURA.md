@@ -640,6 +640,27 @@ flowchart LR
 - La interfaz muestra el rango junto al nombre, los cautivos en el rombo y la etiqueta "E · Capturar".
 - `QZ_GUERREROS=n` (guerreros que pelean), `QZ_RENDIDOS=n` (ya rendidos) y `QZ_CAUTIVOS=n` para probar.
 
+## Dimensiones en isométrico (ticket 072)
+
+- **Boca del Mictlán:** `Dibujo::Boca` en la cuenca (`cuenca.rs`, `llano_cerca` busca suelo llano y accesible al pie
+  de Chapultepec, la cueva de Cincalco) y `piezas::boca_mictlan`. `Mundo::bocas()` da su casilla; `World::abierto` la
+  marca como `Salida(A)` → `mictlan/E`. Se entra caminando o con E (`World::boca_al_alcance`).
+- **Ida y vuelta:** `World::enter` guarda `mundo_vuelta` (la zona abierta y la posición) antes de bajar al Mictlán;
+  la salida de la entrada de la mazmorra (`mundo/A`) devuelve al mismo `Arc<Mundo>` y al mismo punto.
+- **Salas en vóxeles** (`iso/zona.rs`, `ZonaVox`): cada casilla son 8×8 vóxeles con piso de basalto a `PISO`; muros,
+  pilares, candados, trampas, agua, abismo, altar y salidas tienen su forma. Los muros del frente (última fila y
+  columna) son bajos para no tapar la sala.
+- **Una sola vista** (`iso/vista.rs`): `Fuente::Mundo` o `Fuente::Sala`. En las salas: fondo oscuro, penumbra fija con
+  la luz del héroe y de fumarolas, altares y salidas, minimapa de la sala (`Hud::actualizar_sala`) y objetos del suelo
+  (cofre, llave, ofrenda). La vista se rehace al cambiar de sala o al abrirse una puerta.
+- **Modelos del Mictlán** (`model::modelo_de`, tipos 200–215): esqueletos (lancero, chimalli, arquero), murciélago,
+  tzitzimitl, perro, jaguar, ahuízotl, Itztli, remolino, Mictlantecuhtli, Tezcatlipoca e Itzpapálotl; los guardianes,
+  en escala mayor. Los humanos siguen como guerreros (071).
+- **Efectos del combate** (`PlanoCenital`): una cámara afín que lleva los píxeles cenitales al piso isométrico, para
+  dibujar con el código de siempre los avisos de ataque, trampas, flechas, golpes y dones (`World::draw_fx_iso`).
+- `World::isometrica()` = mundo abierto o mazmorra: decide el dibujo, las flechas isométricas y la interfaz.
+- `QZ_BOCA=1` pone al héroe frente a la boca; `QZ_MAZMORRA=n:sala` sigue sirviendo para entrar directo.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

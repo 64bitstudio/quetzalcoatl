@@ -51,8 +51,83 @@ impl Paso {
 /// Un personaje a dibujar: clave para animarlo, tipo de modelo, posición en vóxeles, dirección si está quieto e id.
 type Figura = (u64, i32, [f32; 2], Option<i32>, u32);
 
+/// Lo que se dibuja: el mundo abierto o una sala de una dimensión (072).
+enum Fuente {
+    Mundo(Arc<Mundo>),
+    Sala(Arc<super::zona::ZonaVox>),
+}
+
+impl Fuente {
+    fn suelo_en(&self, x: f32, y: f32) -> f32 {
+        match self {
+            Fuente::Mundo(m) => m.suelo_en(x, y),
+            Fuente::Sala(s) => s.suelo(x, y),
+        }
+    }
+
+    fn vox(&self) -> &dyn super::Voxels {
+        match self {
+            Fuente::Mundo(m) => m.as_ref(),
+            Fuente::Sala(s) => s.as_ref(),
+        }
+    }
+
+    /// Unidades por lado.
+    fn unidades(&self) -> i32 {
+        match self {
+            Fuente::Mundo(_) => LADO * VOX / UNIT,
+            Fuente::Sala(s) => (s.lado() * 8 + UNIT - 1) / UNIT,
+        }
+    }
+}
+
+/// Cámara que dibuja en píxeles cenitales (16 por casilla) sobre el plano isométrico de altura `z` (072): la
+/// proyección es afín, así que los círculos, líneas y flechas del combate caen en su lugar del piso.
+pub struct PlanoCenital {
+    m: Mat4,
+}
+
+impl PlanoCenital {
+    fn new(cam: (i32, i32), (ox, oy, k): (f32, f32, f32), z: f32) -> PlanoCenital {
+        // pantalla: sx = ox + k(2X − 2Y − cam.x), sy = oy + k(X + Y − 4z − cam.y); y luego a coordenadas normalizadas
+        let (w, h) = (screen_width(), screen_height());
+        let c1 = 2.0 * (ox - k * cam.0 as f32) / w - 1.0;
+        let c2 = 1.0 - 2.0 * (oy - k * (4.0 * z + cam.1 as f32)) / h;
+        let m = Mat4::from_cols(vec4(4.0 * k / w, -2.0 * k / h, 0.0, 0.0), vec4(-4.0 * k / w, -2.0 * k / h, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(c1, c2, 0.0, 1.0));
+        PlanoCenital { m }
+    }
+}
+
+impl Camera for PlanoCenital {
+    fn matrix(&self) -> Mat4 {
+        self.m
+    }
+    fn depth_enabled(&self) -> bool {
+        false
+    }
+    fn render_pass(&self) -> Option<macroquad::texture::RenderPass> {
+        None
+    }
+    fn viewport(&self) -> Option<(i32, i32, i32, i32)> {
+        None
+    }
+}
+
+/// Tipo de modelo de un enemigo: los humanos son guerreros (jaguar o águila, 071); las criaturas y los dioses, su
+/// modelo del Mictlán (072). Los guardianes van en otra escala (`+ GRANDE`).
+fn tipo_de_enemigo(i: usize, f: &crate::rpg::foe::Foe) -> (i32, f32) {
+    if f.humano {
+        return (if i.is_multiple_of(2) { 100 } else { 101 }, 0.0);
+    }
+    let (k, escala, flota) = model::modelo_de(f.kind);
+    (if escala < model::PEOPLE_SCALE { k + GRANDE } else { k }, flota)
+}
+
+/// Desplazamiento del tipo de los modelos en escala de guardián.
+const GRANDE: i32 = 10_000;
+
 pub struct Vista {
-    mundo: Arc<Mundo>,
+    fuente: Fuente,
     baker: Baker,
     units: HashMap<(i32, i32), bake::Baked>,
     frame: compose::Frame,
@@ -103,7 +178,20 @@ fn tipo_de_habitante(k: u8) -> i32 {
 
 impl Vista {
     pub fn new(mundo: Arc<Mundo>) -> Vista {
+        let fuegos = fuegos_de(&mundo);
         let src: Arc<dyn super::Voxels> = mundo.clone();
+        Self::con(Fuente::Mundo(mundo), src, fuegos)
+    }
+
+    /// Una sala de una dimensión (072).
+    pub fn sala(z: &crate::rpg::zone::Zone) -> Vista {
+        let s = Arc::new(super::zona::ZonaVox::new(z));
+        let src: Arc<dyn super::Voxels> = s.clone();
+        let fuegos = s.braseros();
+        Self::con(Fuente::Sala(s), src, fuegos)
+    }
+
+    fn con(fuente: Fuente, src: Arc<dyn super::Voxels>, fuegos: Vec<[f32; 3]>) -> Vista {
         let img = Image::gen_image_color(IW as u16, IH as u16, BLACK);
         let tex = Texture2D::from_image(&img);
         tex.set_filter(FilterMode::Nearest);
@@ -111,16 +199,33 @@ impl Vista {
         pjs.insert(model::HERO, Personaje::new(model::HERO, model::HERO_SCALE));
         let mut hud = hud::Hud::new();
         hud.retrato(pjs[&model::HERO].sprite(Anim::Quieto, 0.0, 1));
-        let fuegos = fuegos_de(&mundo);
-        Vista { mundo, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
+        Vista { fuente, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
     }
 
     fn personaje(&mut self, tipo: i32) {
-        self.pjs.entry(tipo).or_insert_with(|| Personaje::new(tipo, if tipo == model::HERO { model::HERO_SCALE } else { model::PEOPLE_SCALE }));
+        self.pjs.entry(tipo).or_insert_with(|| {
+            if tipo >= GRANDE {
+                Personaje::new(tipo - GRANDE, model::PEOPLE_SCALE * 0.7)
+            } else {
+                Personaje::new(tipo, if tipo == model::HERO { model::HERO_SCALE } else { model::PEOPLE_SCALE })
+            }
+        });
     }
 
-    pub fn mundo(&self) -> &Arc<Mundo> {
-        &self.mundo
+    /// El mundo abierto que dibuja, si es eso lo que dibuja.
+    pub fn mundo(&self) -> Option<&Arc<Mundo>> {
+        match &self.fuente {
+            Fuente::Mundo(m) => Some(m),
+            Fuente::Sala(_) => None,
+        }
+    }
+
+    /// El id de la sala que dibuja, si es una sala.
+    pub fn sala_id(&self) -> Option<&str> {
+        match &self.fuente {
+            Fuente::Sala(s) => Some(s.id()),
+            Fuente::Mundo(_) => None,
+        }
     }
 
     /// ¿Ya está horneado lo que se ve? (las capturas lo esperan)
@@ -128,18 +233,19 @@ impl Vista {
         self.baker.busy() == 0
     }
 
-    /// Dibuja el mundo y la interfaz en la pantalla.
-    pub fn dibujar(&mut self, w: &World, dt: f32) {
+    /// Dibuja el mundo y la interfaz en la pantalla. `fx` dibuja los efectos cenitales (avisos de ataque, flechas,
+    /// trampas, golpes) con la cámara que recibe, que lleva los píxeles cenitales al piso isométrico (072).
+    pub fn dibujar(&mut self, w: &World, dt: f32, fx: impl FnOnce(&PlanoCenital)) {
         let a_vox = |p: Vec2| [p.x / 2.0, p.y / 2.0];
         let hc = a_vox(w.hero_center());
         // la cámara del mundo (la mueven las escenas), en vóxeles
         let foco = a_vox(w.cam + vec2(crate::art::VW, crate::art::VH) / 2.0);
-        let fz = self.mundo.suelo_en(foco[0], foco[1]);
+        let fz = self.fuente.suelo_en(foco[0], foco[1]);
         let (cx, cy) = project(foco[0], foco[1], fz + 6.0);
         let cam = ((cx - IW as f32 / 2.0).round() as i32, (cy - IH as f32 / 2.0).round() as i32);
         // unidades visibles
         let (ux, uy) = ((foco[0] as i32) / UNIT, (foco[1] as i32) / UNIT);
-        let mut want = compose::visible_units(cam, IW, IH, (ux, uy), LADO * VOX / UNIT);
+        let mut want = compose::visible_units(cam, IW, IH, (ux, uy), self.fuente.unidades());
         want.sort_by_key(|&(x, y)| (x - ux).abs() + (y - uy).abs());
         self.units.retain(|&(x, y), _| (x - ux).abs() + (y - uy).abs() <= 16);
         for &k in &want {
@@ -150,7 +256,8 @@ impl Vista {
         for b in self.baker.collect() {
             self.units.insert((b.ux, b.uy), b);
         }
-        self.frame.clear([0.20, 0.32, 0.16]);
+        let sala = matches!(self.fuente, Fuente::Sala(_));
+        self.frame.clear(if sala { [0.03, 0.02, 0.04] } else { [0.20, 0.32, 0.16] });
         for k in &want {
             if let Some(u) = self.units.get(k) {
                 self.frame.blit_unit(u, cam);
@@ -169,17 +276,28 @@ impl Vista {
             }
             gente.push((100 + i as u64, tipo_de_habitante(*k), a_vox(*p), Some(0), 20 + i as u32));
         }
-        // enemigos: los humanos son guerreros (jaguar o águila); de rodillas si se rindieron (071)
+        // enemigos: los humanos, de rodillas si se rindieron (071); los que flotan, más arriba (072)
         let mut rendidos = vec![];
-        for (i, f) in w.foes.iter().enumerate().filter(|(_, f)| f.alive() || f.rendido()) {
-            let tipo = if i % 2 == 0 { 100 } else { 101 };
+        let mut flotan: HashMap<u64, f32> = HashMap::new();
+        for (i, f) in w.foes.iter().enumerate().filter(|(_, f)| (f.alive() && !f.hidden) || f.rendido()) {
+            let (tipo, flota) = tipo_de_enemigo(i, f);
             if f.rendido() {
                 rendidos.push((tipo, a_vox(f.center()), 60 + i as u32));
             } else {
+                flotan.insert(1000 + i as u64, flota);
                 gente.push((1000 + i as u64, tipo, a_vox(f.center()), None, 60 + i as u32));
             }
         }
-        self.frame.ring([hc[0], hc[1], self.mundo.suelo_en(hc[0], hc[1])], cam);
+        // los objetos del suelo de las salas: cofre, llave y ofrenda (072)
+        for (i, p) in w.pickups.iter().enumerate() {
+            let tipo = match p.kind {
+                b'M' => 213,
+                b'N' => 214,
+                _ => 215,
+            };
+            gente.push((5000 + i as u64, tipo, a_vox(p.center()), Some(0), 200 + i as u32));
+        }
+        self.frame.ring([hc[0], hc[1], self.fuente.suelo_en(hc[0], hc[1])], cam);
         // el héroe al final, con su id (su silueta se trasluce) y el atuendo de su rango (071)
         let heroe = model::heroe_con_rango(crate::rpg::world::rango(w.cautivos()).atuendo);
         gente.push((1, heroe, hc, Some(dir_de_mirada(w.hero.facing)), compose::HERO_ID));
@@ -189,26 +307,28 @@ impl Vista {
         for &(tipo, ..) in &rendidos {
             self.personaje(tipo);
         }
-        let (pjs, frame, pasos, src) = (&self.pjs, &mut self.frame, &mut self.pasos, self.mundo.as_ref());
+        let (pjs, frame, pasos, fuente) = (&self.pjs, &mut self.frame, &mut self.pasos, &self.fuente);
+        let src = fuente.vox();
         for (tipo, p, id) in rendidos {
-            let z = src.suelo_en(p[0], p[1]);
+            let z = fuente.suelo_en(p[0], p[1]);
             frame.blit_sprite(pjs[&tipo].sprite(Anim::Rendido, 0.0, 1), [p[0], p[1], z], cam, id, src);
         }
         for (clave, tipo, p, quieto, id) in gente {
             let paso = pasos.entry(clave).or_insert(Paso { pos: vec2(p[0], p[1]), ..Default::default() });
             let (anim, t, d) = paso.mover(vec2(p[0], p[1]), quieto, dt);
-            let z = src.suelo_en(p[0], p[1]);
+            let z = fuente.suelo_en(p[0], p[1]) + flotan.get(&clave).copied().unwrap_or(0.0);
             frame.blit_sprite(pjs[&tipo].sprite(anim, t, d), [p[0], p[1], z], cam, id, src);
         }
         // la luz del día y, de noche, los braseros y el aura del héroe (069)
-        let sol = crate::rpg::world::luz_del_dia(w.hora());
+        // en el Mictlán no hay día: penumbra fija, con la luz del héroe y los braseros
+        let sol = if sala { 0.45 } else { crate::rpg::world::luz_del_dia(w.hora()) };
         let mut luces: Vec<(f32, f32, f32, [f32; 3])> = vec![];
         if sol < 0.99 {
             let a = |p: [f32; 3]| {
                 let (x, y) = project(p[0], p[1], p[2]);
                 (x - cam.0 as f32, y - cam.1 as f32)
             };
-            let (hx, hy) = a([hc[0], hc[1], self.mundo.suelo_en(hc[0], hc[1]) + 8.0]);
+            let (hx, hy) = a([hc[0], hc[1], self.fuente.suelo_en(hc[0], hc[1]) + 8.0]);
             luces.push((hx, hy, 70.0, [0.55, 0.62, 0.70]));
             for f in &self.fuegos {
                 let (x, y) = a(*f);
@@ -223,6 +343,11 @@ impl Vista {
         let (sw, sh) = (IW as f32 * k, IH as f32 * k);
         let (ox, oy) = ((screen_width() - sw) / 2.0, (screen_height() - sh) / 2.0);
         draw_texture_ex(&self.tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
+        // los efectos del combate sobre el piso, a la altura del suelo del héroe
+        let plano = PlanoCenital::new(cam, (ox, oy, k), self.fuente.suelo_en(hc[0], hc[1]));
+        set_camera(&plano);
+        fx(&plano);
+        set_default_camera();
         if w.scene.is_none() {
             self.interfaz(w, dt, cam, (ox, oy, k));
         }
@@ -232,12 +357,21 @@ impl Vista {
         let ts = crate::rpg::motion::TS;
         let casilla = |p: Vec2| ((p.x / ts) as i32, (p.y / ts) as i32);
         let hc = casilla(w.hero_center());
-        self.hud.actualizar(&self.mundo, hc, dt, &w.explorado);
-        let cu = crate::mundo::cuenca::cuenca();
-        let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
-        lugares.extend(self.mundo.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
-        let cerca = lugares.iter().filter(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2) < 100).min_by_key(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2));
-        self.hud.lugar(cerca.map(|(n, _)| n.as_str()));
+        let mut lugares: Vec<(String, (i32, i32))> = vec![];
+        match &self.fuente {
+            Fuente::Mundo(m) => {
+                self.hud.actualizar(m, hc, dt, &w.explorado);
+                let cu = crate::mundo::cuenca::cuenca();
+                lugares = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
+                lugares.extend(m.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
+                let cerca = lugares.iter().filter(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2) < 100).min_by_key(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2));
+                self.hud.lugar(cerca.map(|(n, _)| n.as_str()));
+            }
+            Fuente::Sala(_) => {
+                // el nombre del nivel lo anuncia el aviso al entrar; sin letrero (no se encima con el del guardián)
+                self.hud.actualizar_sala(&w.zone, hc, dt);
+            }
+        }
         // la misión activa: su objetivo y, si quien la dio está a la vista, la distancia hasta él
         let journal = crate::rpg::quests::journal(&w.quests);
         let activa = journal.iter().find(|e| e.objetivo.is_some());
@@ -258,12 +392,17 @@ impl Vista {
         // la etiqueta del guerrero rendido o del habitante al alcance
         let en_pantalla = |p: Vec2, alto: f32| {
             let v = [p.x / 2.0, p.y / 2.0];
-            let (px, py) = project(v[0], v[1], self.mundo.suelo_en(v[0], v[1]) + alto);
+            let (px, py) = project(v[0], v[1], self.fuente.suelo_en(v[0], v[1]) + alto);
             vec2(ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k)
         };
         let etiqueta = w
             .rendido_al_alcance()
             .map(|i| ("Guerrero rendido", "Capturar", en_pantalla(w.foes[i].center(), 14.0)))
+            .or_else(|| {
+                // la boca del Mictlán cerca (072): se entra caminando o con E
+                let (b, _) = w.boca_al_alcance()?;
+                Some(("Boca del Mictlán", "Entrar", en_pantalla(vec2(b.0 as f32 * ts + 8.0, b.1 as f32 * ts + 8.0), 22.0)))
+            })
             .or_else(|| {
                 w.npc_in_reach().and_then(|l| {
                     let nombre = crate::rpg::script::actor_of_letter(l).map(|a| a.nombre.as_str())?;
