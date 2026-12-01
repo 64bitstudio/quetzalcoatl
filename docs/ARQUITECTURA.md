@@ -629,6 +629,17 @@ flowchart LR
   (guarda, cura, punto de reaparición); en uno ya despierto, con dos o más despiertos, se abre el menú de viaje
   (`World::viaje`): el viento lleva al otro altar con un fundido. Se guardan en `altares` (v3).
 
+## Combate por captura y rangos (ticket 071)
+
+- **Humanos** (`Foe::humano`): al perder la vida no mueren, quedan **rendidos** de rodillas (`Foe::rendido`): no
+  pelean ni se van. Con E (o atacar en calma) junto a uno, se le **captura** (`World::capturar`): se lo llevan, sin
+  gore; suben `banderas.cautivos`, la experiencia y las bajas. Las criaturas y los dioses mueren como siempre.
+- **Rangos** (`assets/datos/rangos.ron`): Telpochtli (0), Tlamanih (1), Cuextécatl (2), Papálotl (3), Cuauhtli (4),
+  Cuachic (6); la equivalencia varía entre autores (declarado). Cada rango suma su **atuendo** al modelo del héroe
+  (`model::heroe_con_rango`): manta, rayas rojo y negro, estandarte de mariposa, plumas de águila, pintura de cuachic.
+- La interfaz muestra el rango junto al nombre, los cautivos en el rombo y la etiqueta "E · Capturar".
+- `QZ_GUERREROS=n` (guerreros que pelean), `QZ_RENDIDOS=n` (ya rendidos) y `QZ_CAUTIVOS=n` para probar.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

@@ -108,6 +108,27 @@ pub async fn run() {
     if options.pantalla_completa {
         set_fullscreen(true);
     }
+    // QZ_GUERREROS=n: n guerreros humanos cerca del héroe, para probar la captura (071); QZ_CAUTIVOS=n: cautivos
+    if let Some(n) = std::env::var("QZ_GUERREROS").ok().and_then(|v| v.parse::<usize>().ok()) {
+        let c = w.hero_center();
+        for i in 0..n {
+            let p = c + vec2(30.0 + 18.0 * i as f32, -20.0 + 14.0 * (i % 2) as f32);
+            w.foes.push(foe::Foe::humano(foe::FoeKind::Escudo, p));
+        }
+    }
+    // QZ_RENDIDOS=n: n guerreros ya rendidos junto al héroe (capturas de la captura)
+    if let Some(n) = std::env::var("QZ_RENDIDOS").ok().and_then(|v| v.parse::<usize>().ok()) {
+        let c = w.hero_center();
+        for i in 0..n {
+            let mut f = foe::Foe::humano(foe::FoeKind::Escudo, c + vec2(12.0 + 16.0 * i as f32, 6.0 * i as f32));
+            f.hp = 0;
+            f.down = Some(1.0);
+            w.foes.push(f);
+        }
+    }
+    if let Some(n) = std::env::var("QZ_CAUTIVOS").ok().and_then(|v| v.parse::<i32>().ok()) {
+        w.flags.insert("cautivos".into(), n);
+    }
     // QZ_HORA=h: el reloj del mundo abierto a esa hora (capturas de la noche, 069)
     if let Some(h) = std::env::var("QZ_HORA").ok().and_then(|v| v.parse::<f64>().ok()) {
         w.minutos = (h - world::reloj().hora_inicial as f64).rem_euclid(24.0) * 60.0;

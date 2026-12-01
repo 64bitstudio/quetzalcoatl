@@ -304,6 +304,8 @@ pub const DEATH_TIME: f32 = 0.6;
 #[derive(Clone, Debug)]
 pub struct Foe {
     pub kind: FoeKind,
+    /// Guerrero humano (071): se rinde en vez de morir.
+    pub humano: bool,
     /// Esquina superior izquierda de la caja de pies.
     pub pos: Vec2,
     pub vel: Vec2,
@@ -389,7 +391,18 @@ impl Foe {
             curse: 0.0,
             curse_pct: 0,
             boss: kind.is_guardian().then(super::guardian::Boss::default),
+            humano: false,
         }
+    }
+
+    /// Un guerrero humano (071): al perder la vida no muere, queda rendido de rodillas para capturarlo.
+    pub fn humano(kind: FoeKind, pos: Vec2) -> Foe {
+        Foe { humano: true, ..Foe::new(kind, pos) }
+    }
+
+    /// Rendido: un humano sin vida, esperando ser capturado (no ataca ni se le golpea).
+    pub fn rendido(&self) -> bool {
+        self.humano && self.down.is_some()
     }
 
     /// Versión de repaso de un guardián (la mazmorra ya estaba superada): 70% de vida.
@@ -421,9 +434,9 @@ impl Foe {
         self.down.is_none() && self.hp > 0
     }
 
-    /// Murió y ya terminó su animación: se puede quitar.
+    /// Murió y ya terminó su animación: se puede quitar. Un humano rendido no se va: se captura (071).
     pub fn gone(&self) -> bool {
-        self.kind != FoeKind::Muneco && self.down.is_some_and(|d| d >= DEATH_TIME)
+        self.kind != FoeKind::Muneco && !self.humano && self.down.is_some_and(|d| d >= DEATH_TIME)
     }
 
     /// ¿Se le puede golpear? (vivo y fuera de la tierra).

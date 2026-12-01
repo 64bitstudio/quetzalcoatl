@@ -537,7 +537,7 @@ pub async fn run_demo() {
                 if (tc.0 - hc.0).pow(2) + (tc.1 - hc.1).pow(2) <= 16 {
                     let (tx, ty) = ((tc.0 * crate::mundo::VOX) as f32 + 4.0, (tc.1 * crate::mundo::VOX) as f32 + 4.0);
                     let (px, py) = project(tx, ty, (scene.ground)(tx, ty) + 22.0);
-                    etiqueta = Some(("Tenoch", vec2(ox + (px - cam.0 as f32) * s, oy + (py - cam.1 as f32) * s)));
+                    etiqueta = Some(("Tenoch", "Hablar", vec2(ox + (px - cam.0 as f32) * s, oy + (py - cam.1 as f32) * s)));
                     if !aviso_tenoch {
                         ui.aviso("Nueva entrada: Tenoch, guía de los mexicas.");
                         aviso_tenoch = true;
