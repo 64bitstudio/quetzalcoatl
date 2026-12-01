@@ -519,6 +519,8 @@ fn portrait_bg(name: &str) -> Ramp {
         "Viejo tolteca" => Ramp::hex4(0x2a2418, 0x3e3624, 0x544a32, 0x6e6244),
         "Tlaloque" => Ramp::hex4(0x0a2430, 0x103848, 0x184e62, 0x226a80),
         "Sacerdote del fuego" => Ramp::hex4(0x2a1008, 0x40180c, 0x5a2410, 0x783418),
+        "Pochteca" => Ramp::hex4(0x2a2008, 0x40300c, 0x5a4412, 0x785c1a),
+        "Artesano de obsidiana" => Ramp::hex4(0x101016, 0x1a1a24, 0x262634, 0x343446),
         "Tezcatlipoca" => Ramp::hex4(0x0a0a10, 0x16161e, 0x24242e, 0x343444),
         "Mictlantecuhtli" => Ramp::hex4(0x140808, 0x241010, 0x3a1818, 0x522222),
         "Itzpapálotl" => Ramp::hex4(0x120a1a, 0x1e122c, 0x2e1c42, 0x42285a),
@@ -594,7 +596,7 @@ pub fn portraits() -> Vec<(&'static str, Canvas)> {
     let (m, ma) = super::npc_art::canvases(b'm');
     v.push(("Los primeros humanos", portrait("Los primeros humanos", &m[0], vec2(ma.x, ma.y - 36.0))));
     // los de las misiones secundarias (ticket 054): la figura del macehual con su tinte
-    for (name, k) in [("Viejo tolteca", b'q'), ("Tlaloque", b'l'), ("Sacerdote del fuego", b'y')] {
+    for (name, k) in [("Viejo tolteca", b'q'), ("Tlaloque", b'l'), ("Sacerdote del fuego", b'y'), ("Pochteca", b'r'), ("Artesano de obsidiana", b'i')] {
         let t = super::npc_art::tint_of(k);
         let mut c = m[0].clone();
         c.recolor(|_, _, p| if p.a > 0.0 { Color::new(p.r * t.r, p.g * t.g, p.b * t.b, p.a) } else { p });

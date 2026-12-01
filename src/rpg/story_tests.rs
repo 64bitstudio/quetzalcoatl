@@ -196,7 +196,15 @@ fn act_one_plays_from_start_to_end_and_each_decision_has_consequences() {
 #[test]
 fn every_surface_region_is_fully_walkable_from_its_entrances() {
     for id in ["tamoanchan", "tollan", "tlalocan", "teotihuacan"] {
-        let z = zone::load(id).unwrap();
+        // con todas las obras levantadas (Tamoanchan crece con la historia)
+        let mut z = zone::load(id).unwrap();
+        for ((x, y, w, h), cell, _) in z.works.clone() {
+            for ty in y..y + h {
+                for tx in x..x + w {
+                    z.set(tx, ty, cell);
+                }
+            }
+        }
         let walk = |x: usize, y: usize| !super::motion::Grid::solid(&z, x as i32, y as i32) && !super::motion::Grid::pit(&z, x as i32, y as i32);
         let starts: Vec<(usize, usize)> = (b'A'..=b'H').flat_map(|l| z.tiles_of(Cell::Salida(l))).collect();
         assert!(!starts.is_empty(), "{id}: sin entradas");
@@ -459,5 +467,61 @@ fn every_side_quest_can_be_completed_by_every_branch() {
         let ramas: std::collections::BTreeSet<&str> = m.pasos.iter().flat_map(|p| p.salidas.iter().filter_map(|s| s.rama.as_deref())).collect();
         let probadas: std::collections::BTreeSet<&str> = cases.iter().filter(|c| c.0 == m.id).filter_map(|c| c.4).collect();
         assert_eq!(ramas, probadas, "{}: ramas sin probar", m.id);
+    }
+}
+
+#[test]
+fn tamoanchan_grows_with_the_story() {
+    let mut w = World::new();
+    w.enter("tamoanchan", b'A');
+    let cell = |w: &World, x: i32, y: i32| w.zone.at(x, y);
+    assert_eq!(cell(&w, 33, 21), Cell::Suelo, "sin taller al principio");
+    assert!(!w.npcs().iter().any(|n| n.0 == b'i'), "el artesano llega en el acto 2");
+    assert!(!w.npcs().iter().any(|n| n.0 == b'm'));
+    assert!(w.npcs().iter().any(|n| n.0 == b'r'), "el tianguis está desde el principio");
+    w.flags.insert("acto".into(), 2);
+    w.flags.insert("habitantes".into(), 4);
+    w.enter("tamoanchan", b'A');
+    assert_eq!(cell(&w, 33, 21), Cell::Casa, "taller del artesano");
+    assert_eq!(cell(&w, 6, 21), Cell::Casa, "casas de la gente nueva");
+    assert_eq!(cell(&w, 16, 23), Cell::Casa);
+    assert!(w.npcs().iter().any(|n| n.0 == b'i'));
+    assert!(w.npcs().iter().any(|n| n.0 == b'm'), "los primeros humanos");
+    // y al cargar la partida también
+    let back = World::from_partida(&w.to_partida());
+    assert_eq!(back.zone.at(33, 21), Cell::Casa);
+}
+
+#[test]
+fn talking_to_the_pochteca_and_the_artisan_opens_their_shops() {
+    let mut w = World::new();
+    w.flags.insert("acto".into(), 2);
+    w.enter("tamoanchan", b'A');
+    for d in &super::script::script().dialogos {
+        if d.actor != "pochteca" && d.actor != "artesano" {
+            w.seen_dialogs.insert(d.id.clone());
+        }
+    }
+    for (l, kind) in [(b'r', super::shop::ShopKind::Tianguis), (b'i', super::shop::ShopKind::Artesano)] {
+        let (_, p) = w.npcs().into_iter().find(|n| n.0 == l).unwrap();
+        w.hero.pos = p + vec2(0.0, TS) - FEET / 2.0;
+        w.hero.facing = Facing::Arriba;
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        drive(&mut w, &mut VecDeque::new());
+        assert_eq!(w.shop.as_ref().map(|s| s.kind), Some(kind));
+        // comprar un atole en el tianguis cobra su precio
+        if kind == super::shop::ShopKind::Tianguis {
+            w.hero.cacao = 100;
+            w.shop_action(super::shop::ShopAction::Buy("atole".into()));
+            assert_eq!(w.hero.cacao, 100 - super::inventory::price_of("atole"));
+        } else {
+            w.hero.cacao = 100;
+            w.hero.inv.add("obsidiana", 1);
+            let f = w.hero.fuerza;
+            w.shop_action(super::shop::ShopAction::Upgrade("macuahuitl".into()));
+            assert_eq!(w.hero.fuerza, f + 1, "la mejora se nota en los atributos");
+        }
+        w.shop_action(super::shop::ShopAction::Close);
+        assert!(w.shop.is_none());
     }
 }

@@ -54,6 +54,8 @@ pub struct Partida {
     pub cacao: u32,
     pub bolsa: Vec<(String, u32)>,
     pub puesto: [Option<String>; 5],
+    /// Nivel de mejora de cada pieza de equipo (ticket 055).
+    pub mejoras: BTreeMap<String, u8>,
     /// Banderas de la historia (ticket 048).
     pub banderas: BTreeMap<String, i32>,
     pub dialogos_vistos: BTreeSet<String>,
@@ -86,6 +88,7 @@ impl Default for Partida {
             cacao: 0,
             bolsa: Vec::new(),
             puesto: Default::default(),
+            mejoras: BTreeMap::new(),
             banderas: BTreeMap::new(),
             dialogos_vistos: BTreeSet::new(),
             escenas_vistas: BTreeSet::new(),

@@ -1,0 +1,24 @@
+// Tamoanchan como hogar (ticket 055): el tianguis del pochteca y el taller del artesano. Borrador para el PO.
+(
+    dialogos: [
+        (id: "po1", actor: "pochteca", nodos: [(
+            lineas: ["¡Cacao por maíz, cacao por plumas! Vengo de caminos que ni los dioses conocen. ¿Qué buscas, señor?"],
+            efectos: [Tienda("tianguis")],
+        )]),
+        (id: "po2", actor: "pochteca", nodos: [(
+            lineas: ["Mira, mira: lo que traje esta vez."],
+            efectos: [Tienda("tianguis")],
+        )]),
+        (id: "ar1", actor: "artesano", nodos: [(
+            lineas: [
+                "Llegué de Tollan con mis navajas. Dame obsidiana, plumas o jade, y cacao para el fuego,",
+                "y tus armas cortarán como el primer día del mundo.",
+            ],
+            efectos: [Tienda("artesano")],
+        )]),
+        (id: "ar2", actor: "artesano", nodos: [(
+            lineas: ["¿Qué templamos hoy?"],
+            efectos: [Tienda("artesano")],
+        )]),
+    ],
+)

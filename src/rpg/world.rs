@@ -235,6 +235,8 @@ pub struct World {
     pub scene_sounds: Vec<String>,
     /// Misiones (ticket 050).
     pub quests: BTreeMap<String, super::quests::QuestState>,
+    /// Tienda abierta: tianguis o artesano (ticket 055). Mientras está abierta, el mundo espera.
+    pub shop: Option<super::shop::Shop>,
     /// Enemigos y muñecos de la zona.
     pub foes: Vec<Foe>,
     pub ftexts: Vec<fight::FText>,
@@ -381,6 +383,7 @@ impl World {
             queued_scene: None,
             scene_sounds: Vec::new(),
             quests: BTreeMap::new(),
+            shop: None,
             foes: Vec::new(),
             ftexts: Vec::new(),
             hitstop: 0.0,
@@ -581,6 +584,7 @@ impl World {
             cacao: h.cacao,
             bolsa: h.inv.bag.iter().map(|s| (s.id.clone(), s.count)).collect(),
             puesto: h.inv.worn.clone(),
+            mejoras: h.inv.mejoras.clone(),
             banderas: self.flags.clone(),
             dialogos_vistos: self.seen_dialogs.clone(),
             escenas_vistas: self.seen_scenes.clone(),
@@ -609,6 +613,7 @@ impl World {
         let h = &mut w.hero;
         h.level = Level { level: p.nivel.max(1), xp: p.xp };
         h.inv.bag = p.bolsa.iter().map(|(id, n)| super::inventory::Stack { id: id.clone(), count: *n }).collect();
+        h.inv.mejoras = p.mejoras.clone();
         if p.puesto.iter().any(|s| s.is_some()) {
             h.inv.worn = p.puesto.clone();
         }
@@ -645,12 +650,42 @@ impl World {
                 }
             }
         }
+        // las obras de la zona según la historia guardada (ticket 055)
+        let mut z = w.zone.clone();
+        w.apply_works(&mut z);
+        if z.cells != w.zone.cells {
+            w.ground = Ground::new(&z);
+            w.zone = z;
+        }
         if let Some(pos) = p.altar.and_then(|a| World::beside(&w.zone, a)) {
             w.hero.pos = pos;
             w.hero.last_safe = pos;
             w.snap_camera();
         }
         w
+    }
+
+    /// Aplica lo que se decide en la tienda (ticket 055) y deja el aviso del resultado.
+    pub fn shop_action(&mut self, a: super::shop::ShopAction) {
+        use super::economy as e;
+        use super::shop::ShopAction as S;
+        let acto = *self.flags.get("acto").unwrap_or(&1);
+        let name = |id: &str| super::inventory::name_of(id).unwrap_or(id).to_string();
+        let (inv, cacao) = (&mut self.hero.inv, &mut self.hero.cacao);
+        let r = match &a {
+            S::Buy(id) => e::buy(inv, cacao, id, acto).map(|_| format!("Compraste: {}", name(id))),
+            S::Sell(id) => e::sell(inv, cacao, id).map(|_| format!("Vendiste: {}", name(id))),
+            S::Upgrade(id) => e::upgrade(inv, cacao, id).map(|_| format!("{} quedó mejor.", name(id))),
+            S::Close => {
+                self.shop = None;
+                return;
+            }
+        };
+        let msg = r.unwrap_or_else(|no| no.text());
+        self.hero.recompute();
+        if let Some(s) = self.shop.as_mut() {
+            s.msg = Some((msg, 2.5));
+        }
     }
 
     /// Avanza las misiones abiertas que ya cumplen una salida y aplica sus efectos y recompensas (ticket 050).
@@ -817,6 +852,10 @@ impl World {
                     }
                 }
                 Efecto::Xp(n) => self.gain_xp(*n),
+                Efecto::Tienda(t) => {
+                    let kind = if t == "artesano" { super::shop::ShopKind::Artesano } else { super::shop::ShopKind::Tianguis };
+                    self.shop = Some(super::shop::Shop::new(kind));
+                }
                 Efecto::Final => {
                     let f = super::endings::ending(&self.flags);
                     self.flags.insert("final".into(), f as i32);
@@ -1935,7 +1974,8 @@ mod tests {
         assert!(!w.npcs().iter().any(|n| n.0 == b'm'));
         w.flags.insert("habitantes".into(), 1);
         assert!(w.npcs().iter().any(|n| n.0 == b'm'));
-        assert_eq!(w.npcs().len(), 4);
+        // Cihuacóatl, el eco de Ehécatl, los primeros humanos, el pochteca (055) y Xólotl, que va en el grupo
+        assert_eq!(w.npcs().len(), 5);
     }
 
     #[test]

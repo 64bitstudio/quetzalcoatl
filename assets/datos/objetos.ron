@@ -45,4 +45,18 @@
         (id: "cacao", nombre: "Cacao espumoso", efecto: Tonalli(40), precio: 20, desc: "Recupera 40 de tonalli."),
         (id: "copal", nombre: "Copal", efecto: Ambos(3, 20), precio: 30, desc: "Recupera 3 de vida y 20 de tonalli."),
     ],
+    // Materiales para mejorar el equipo con el artesano (ticket 055). Se apilan como los consumibles.
+    materiales: [
+        (id: "obsidiana", nombre: "Obsidiana", precio: 15, desc: "Vidrio de volcán. Templa armas y pectorales."),
+        (id: "pluma", nombre: "Pluma de quetzal", precio: 20, desc: "Verde y larga. Mejora tocados y capas."),
+        (id: "jade", nombre: "Jade", precio: 25, desc: "Chalchihuitl. Mejora las sandalias."),
+    ],
+    // Lo que vende el tianguis y desde qué acto (ticket 055). Lo demás solo se consigue en el Mictlán.
+    tianguis: [
+        (id: "tamal", desde: 1), (id: "atole", desde: 1), (id: "cacao", desde: 1), (id: "copal", desde: 1),
+        (id: "obsidiana", desde: 1), (id: "pluma", desde: 1), (id: "jade", desde: 2),
+        (id: "cactli", desde: 1), (id: "ehecacozcatl", desde: 1), (id: "tocado-ehecatl", desde: 1), (id: "capa-viento", desde: 1),
+        (id: "baston-ehecatl", desde: 2), (id: "mascara-jade", desde: 2), (id: "manto-jade", desde: 2), (id: "collar-jade", desde: 2),
+        (id: "lanza-jade", desde: 3), (id: "cactli-jade", desde: 3), (id: "yelmo-xiuhcoatl", desde: 3),
+    ],
 )

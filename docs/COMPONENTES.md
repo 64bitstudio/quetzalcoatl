@@ -45,6 +45,13 @@ Con el pivote a roguelite se agregan Tamoanchan, elección de puertas/bendicione
   - **Estado:** tabla de atributos por origen.
   - **Grupo (ticket 047):** los compañeros reclutados, cada uno en el grupo o en la aldea. Enter lleva o deja (a lo más 2; si ya hay 2, sale el primero). A la derecha: nivel, vida, daño, si ataca de cerca o de lejos, y sus habilidades.
   - **Diario (ticket 050):** misiones abiertas (`·`) y cumplidas (`+`). A la derecha, la marcada: quién la dio y dónde, si es secundaria, y su objetivo actual o la rama elegida. Captura: `docs/capturas/050-diario.png`.
+- **Tienda (ticket 055):**
+  - **Apertura:** al hablar con el pochteca (tianguis) o con el artesano.
+  - **Tianguis:** Comprar y Vender, con izquierda/derecha para cambiar.
+  - **Artesano:** la lista del equipo con su nivel (`+n`) y el costo de la siguiente mejora.
+  - **Detalle:** a la derecha, la descripción, cuántos se tienen y el material.
+  - **Avisos:** al pie sale el resultado ("Compraste…", "No te alcanza el cacao.").
+  - **Capturas:** `docs/capturas/055-*.png`.
 - **Retratos de diálogo (ticket 047):** 64×64 procedurales (la cabeza de la vista de frente, ampliada sobre el color del personaje, con marco dorado), a la izquierda de la caja de diálogo. Hay retrato de Cihuacóatl, el guerrero águila, Mictecacíhuatl, Xólotl, el eco de Ehécatl y los primeros humanos.
 - **HUD de grupo (ticket 046):** abajo a la izquierda; se oculta durante los diálogos.
 - Capturas de compañeros: `docs/capturas/047-*.png`.

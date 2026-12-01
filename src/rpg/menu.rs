@@ -286,7 +286,7 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
             for (i, s) in inv.bag.iter().enumerate().skip(start).take(11) {
                 let r = i - start;
                 sel(r, i == m.cursor, w * 0.47);
-                let name = inventory::equip_def(&s.id).map(|d| d.nombre.clone()).or_else(|| inventory::consum_def(&s.id).map(|d| d.nombre.clone())).unwrap_or_default();
+                let name = inventory::name_of(&s.id).unwrap_or_default().to_string();
                 font::draw(&name, lx, row(r), 1.0, hex(TEXT));
                 if s.count > 1 {
                     let c = format!("×{}", s.count);
@@ -304,6 +304,12 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
                         font::draw(l, detail_x, ly + 12.0 + k as f32 * 9.0, 1.0, hex(TEXT));
                     }
                     font::draw("Enter: usar", detail_x, ly + 40.0, 1.0, hex(DIM));
+                } else if let Some(d) = inventory::material_def(&s.id) {
+                    font::draw_s(&d.nombre, detail_x, ly, 1.0, hex(GOLD));
+                    for (k, l) in font::wrap(&d.desc, 32).iter().enumerate() {
+                        font::draw(l, detail_x, ly + 12.0 + k as f32 * 9.0, 1.0, hex(TEXT));
+                    }
+                    font::draw("Material: el artesano lo usa para mejorar.", detail_x, ly + 40.0, 1.0, hex(DIM));
                 }
             }
         }

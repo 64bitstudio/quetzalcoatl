@@ -23,6 +23,11 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Secundarias (054):** borrador para revisar en `docs/historia/secundarias.md`. Los habitantes nuevos (viejo tolteca, tlaloque, sacerdote) reusan la figura del macehual con tinte.
 - **Piloto contra Mictlantecuhtli (054):** con algunas semillas de mazmorra el piloto de pruebas no vence al guardián del nivel 9 en 10 minutos de juego. Pasó una vez en las pruebas de historia, que ahora fijan la semilla. Revisar en el balance (058): ¿es el piloto o la sala?
 - **Mejora (regla 10):** una prueba que entra a una mazmorra sin fijar `semilla` toma la del reloj y se vuelve aleatoria. Se puede vigilar con un `debug_assert` en `base_seed` cuando corre en pruebas, o con un grep en el gate de QA.
+- **Economía (055):**
+  - El "herrero" de la definición es un **artesano de obsidiana**, más fiel al mundo mexica; revisar el nombre.
+  - Las mejoras se guardan por id de pieza: dos copias de la misma pieza comparten nivel.
+  - Precios, stock por acto y costos de mejora en `objetos.ron` y `economy.rs`, para el balance (058).
+  - Los habitantes nuevos (pochteca y artesano) reusan la figura del macehual con tinte.
 - **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Las 15–20 secundarias llegan en el 054.
 - **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
 
