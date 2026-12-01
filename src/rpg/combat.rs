@@ -268,9 +268,17 @@ impl World {
             i.left = !i.right;
             return i;
         };
-        let d = target.center() - c;
+        let mut d = target.center() - c;
         let mut i = Input::default();
         let far = d.length() > 16.0;
+        if far {
+            // rodea muros y abismos con A* hacia el tile del enemigo
+            let tile = |p: Vec2| ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
+            let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t);
+            if let Some(next) = super::path::astar(&pass, tile(c), tile(target.center()), 800).and_then(|p| p.first().copied()) {
+                d = vec2(next.0 as f32 * TS + 8.0, next.1 as f32 * TS + 8.0) - c;
+            }
+        }
         let lean = if far { 4.0 } else { 0.5 };
         i.left = d.x < -lean;
         i.right = d.x > lean;
@@ -453,6 +461,11 @@ impl World {
         };
         bar(y, h.hp as f32 / h.max_hp as f32, hex(0xe0473c), &format!("{}/{}", h.hp, h.max_hp));
         bar(y + 8.0, h.tonalli / h.tonalli_max(), hex(0x3fc8e0), "tonalli");
+        // atajo de curación: qué se usaría con R y cuántos quedan
+        if let Some(id) = h.inv.first_healing() {
+            let name = super::inventory::consum_def(&id).map(|d| d.nombre.clone()).unwrap_or_default();
+            font::draw(&format!("R: {name} ×{}", h.inv.count(&id)), x, y + 34.0, 1.0, with_alpha(hex(0xf2e6c9), 0.85));
+        }
         // nivel y experiencia
         font::draw(&format!("Nv {}", h.level.level), x, y + 24.0, 1.0, hex(0xf2c14e));
         draw_rectangle(x + 22.0, y + 27.0, 48.0, 2.0, Color::new(0.03, 0.02, 0.05, 0.85));
@@ -560,8 +573,9 @@ mod tests {
         let mut w = World::at("sala5");
         assert_eq!(w.foes.len(), 5);
         // piloto aguantador: lo que se mide es que la sala se puede limpiar, no el balance
-        w.hero.max_hp = 9999;
-        w.hero.hp = 9999;
+        w.hero.boons.vida = 9999;
+        w.hero.recompute();
+        w.hero.hp = w.hero.max_hp;
         let mut frames = 0;
         while !w.foes.is_empty() && frames < 60 * 180 {
             let i = w.auto_fight(frames);
@@ -570,7 +584,7 @@ mod tests {
         }
         assert!(w.foes.is_empty(), "quedan {:?} tras {frames} cuadros", w.foes.iter().map(|f| f.kind).collect::<Vec<_>>());
         assert_eq!(w.kills, 5);
-        assert!(w.hero.hp < 9999, "los enemigos sí atacaron");
+        assert!(w.hero.hp < w.hero.max_hp, "los enemigos sí atacaron");
     }
 
     #[test]
