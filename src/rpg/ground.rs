@@ -101,7 +101,7 @@ pub enum Part {
 }
 
 fn is_wall(z: &Zone, tx: i32, ty: i32) -> bool {
-    matches!(z.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo)
+    matches!(z.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_))
 }
 
 /// Material de los muros que no dependen del bioma.
@@ -208,7 +208,7 @@ fn special_face(k: WallKind, wx: i32, wy: i32, fy: i32, seed: i32) -> Color {
 
 pub fn part(z: &Zone, tx: i32, ty: i32) -> Part {
     match z.at(tx, ty) {
-        Cell::Muro | Cell::Casa | Cell::Templo => {
+        Cell::Muro | Cell::Casa | Cell::Templo | Cell::Lanzador(_) => {
             if ty + 1 >= z.h as i32 || is_wall(z, tx, ty + 1) {
                 Part::Tapa
             } else {

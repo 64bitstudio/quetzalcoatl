@@ -13,6 +13,7 @@ pub mod hero_art;
 pub mod motion;
 pub mod npc_art;
 pub mod props;
+pub mod traps;
 pub mod world;
 pub mod zone;
 

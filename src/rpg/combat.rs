@@ -6,7 +6,9 @@ use macroquad::prelude::*;
 use super::fight::{self, Action, Dodge, FText};
 use super::foe::{Air, Event, Received};
 use super::motion::{self, Grid, TS};
+use super::traps::{Phase, TrapEvent, TrapKind};
 use super::world::{Input, Proj, World, FEET};
+use super::zone::Cell;
 use crate::art::{hex, with_alpha};
 use crate::font;
 
@@ -175,6 +177,33 @@ impl World {
         self.ftexts.retain(|t| t.t < 0.8);
     }
 
+    /// Trampas: avanza su ciclo, daña al héroe que esté en su zona (una vez por activación), dispara dardos y
+    /// hunde o repara el suelo quebradizo.
+    pub(super) fn update_traps(&mut self, dt: f32) {
+        let hc = self.hero_center();
+        let ht = ((hc.x / TS).floor() as usize, (hc.y / TS).floor() as usize);
+        let standing = self.hero.fall_t.is_none();
+        let mut hurts = Vec::new();
+        for (i, t) in self.traps.iter_mut().enumerate() {
+            match t.update(dt, standing && t.tile == ht) {
+                Some(TrapEvent::Dano { zone, dmg }) => {
+                    if !t.fired && zone.contains(hc) {
+                        t.fired = true;
+                        hurts.push((i, dmg));
+                    }
+                }
+                Some(TrapEvent::Dardo { pos, vel, dmg }) => self.projs.push(Proj { pos, vel, dmg, ttl: 2.0 }),
+                Some(TrapEvent::Hunde) => self.zone.set(t.tile.0, t.tile.1, Cell::Abismo),
+                Some(TrapEvent::Repara) => self.zone.set(t.tile.0, t.tile.1, Cell::Trampa(b'%')),
+                None => {}
+            }
+        }
+        for (i, dmg) in hurts {
+            let from = self.traps[i].center();
+            self.hurt_hero(dmg, from);
+        }
+    }
+
     /// Un golpe enemigo alcanza al héroe desde `from`. Devuelve qué pasó (para que el enemigo reaccione).
     pub fn hurt_hero(&mut self, dmg: i32, from: Vec2) -> Dodge {
         let h = &mut self.hero;
@@ -303,33 +332,20 @@ impl World {
         }
     }
 
-    /// Zonas marcadas en el suelo por los enemigos que preparan un golpe (antes de las entidades).
+    /// Zonas marcadas en el suelo por los enemigos que preparan un golpe y por las trampas que avisan (antes de
+    /// las entidades), y las trampas mismas.
     pub(super) fn draw_telegraphs(&self) {
+        self.draw_traps();
         for f in self.foes.iter().filter(|f| f.alive()) {
             if let super::foe::State::Prepara { t, zone } = f.state {
-                let k = (t / f.kind.stats().windup).clamp(0.0, 1.0);
-                let pulse = ((self.time * 14.0).sin() + 1.0) * 0.5;
-                let fill = Color::new(0.95, 0.15, 0.1, 0.12 + k * 0.22 + pulse * 0.05);
-                let edge = Color::new(1.0, 0.35, 0.25, 0.5 + k * 0.4);
-                match zone {
-                    super::foe::Telegraph::Circulo { c, r } => {
-                        draw_circle(c.x, c.y, r, fill);
-                        draw_circle_lines(c.x, c.y, r, 1.0, edge);
-                        // el círculo se llena conforme se acerca el golpe
-                        draw_circle_lines(c.x, c.y, r * k, 0.5, edge);
-                    }
-                    super::foe::Telegraph::Linea { a, b, w } => {
-                        let d = (b - a).normalize_or_zero();
-                        let n = vec2(-d.y, d.x) * w;
-                        let fill_to = a.lerp(b, k);
-                        draw_triangle(a + n, b + n, b - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
-                        draw_triangle(a + n, b - n, a - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
-                        draw_triangle(a + n, fill_to + n, fill_to - n, fill);
-                        draw_triangle(a + n, fill_to - n, a - n, fill);
-                        draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, 0.5, edge);
-                        draw_line(a.x - n.x, a.y - n.y, b.x - n.x, b.y - n.y, 0.5, edge);
-                    }
-                }
+                mark(zone, (t / f.kind.stats().windup).clamp(0.0, 1.0), self.time);
+            }
+        }
+        for t in &self.traps {
+            if t.phase() == Phase::Aviso && t.kind != TrapKind::Quebradizo {
+                let (p, w, a) = t.kind.timing();
+                let k = ((t.t.rem_euclid(p) - (p - a - w)) / w).clamp(0.0, 1.0);
+                mark(t.zone(), k, self.time);
             }
         }
         // flechas en vuelo
@@ -339,6 +355,71 @@ impl World {
             draw_line(tail.x, tail.y - 6.0, p.pos.x, p.pos.y - 6.0, 1.0, hex(0x8a5a2b));
             draw_line(p.pos.x - d.x * 2.0, p.pos.y - 6.0 - d.y * 2.0, p.pos.x, p.pos.y - 6.0, 1.5, hex(0x3a3250));
             draw_circle(p.pos.x, p.pos.y, 1.5, Color::new(0.0, 0.0, 0.0, 0.25));
+        }
+    }
+
+    /// Las trampas sobre el terreno horneado.
+    fn draw_traps(&self) {
+        for t in &self.traps {
+            let c = t.center();
+            let (x, y) = (c.x - 8.0, c.y - 8.0);
+            let ph = t.phase();
+            match t.kind {
+                TrapKind::Pinchos => {
+                    draw_rectangle(x + 1.5, y + 1.5, 13.0, 13.0, hex(0x2a2428));
+                    draw_rectangle_lines(x + 1.5, y + 1.5, 13.0, 13.0, 0.5, hex(0x5a5058));
+                    let h = match ph {
+                        Phase::Calma => 0.0,
+                        Phase::Aviso => 1.5 + ((self.time * 20.0).sin() > 0.0) as i32 as f32 * 0.5,
+                        Phase::Activo => 6.0,
+                    };
+                    for (dx, dy) in [(4.0, 5.0), (11.0, 5.0), (4.0, 12.0), (11.0, 12.0), (7.5, 8.5)] {
+                        let (px, py) = (x + dx, y + dy);
+                        draw_circle(px, py, 1.0, hex(0x0e0a0e));
+                        if h > 0.0 {
+                            draw_triangle(vec2(px - 1.2, py), vec2(px + 1.2, py), vec2(px, py - h), hex(0xc8c0c8));
+                            draw_line(px - 0.4, py - 0.2, px, py - h, 0.5, hex(0xffffff));
+                        }
+                    }
+                }
+                TrapKind::Fumarola => {
+                    draw_circle(c.x, c.y, 5.5, hex(0x1a0c0a));
+                    draw_circle(c.x, c.y, 3.0, if ph == Phase::Calma { hex(0x5a1a0a) } else { hex(0xff6a10) });
+                    if ph == Phase::Activo {
+                        for k in 0..7 {
+                            let f = k as f32 / 7.0;
+                            let wob = (self.time * 20.0 + k as f32).sin() * 1.5;
+                            let col = [hex(0xfff4a0), hex(0xffd23f), hex(0xffb020), hex(0xff6a10), hex(0xd8343a)][k.min(4)];
+                            draw_circle(c.x + wob, c.y - f * 26.0, 7.0 * (1.0 - f * 0.6), with_alpha(col, 0.9 - f * 0.5));
+                        }
+                    }
+                }
+                TrapKind::Lanzador(d) => {
+                    // boca de serpiente de piedra en la cara del muro
+                    let mx = c.x + d as f32 * 6.0;
+                    draw_circle(mx, c.y + 2.0, 3.0, hex(0x2a1a14));
+                    draw_circle(mx, c.y + 2.0, 1.6, if ph == Phase::Aviso { hex(0xffd23f) } else { hex(0x0a0606) });
+                    draw_rectangle(mx - 3.0, c.y - 2.0, 6.0, 1.0, hex(0x8a7a6a));
+                }
+                TrapKind::Quebradizo => {
+                    if let Some(s) = t.sunk {
+                        // hundido: el abismo con su borde
+                        let k = (s / 0.15).min(1.0);
+                        draw_rectangle(x, y, 16.0, 16.0, Color::new(0.02, 0.015, 0.03, k));
+                        draw_rectangle(x, y, 16.0, 3.0, Color::new(0.25, 0.15, 0.15, k));
+                    } else {
+                        let shake = t.crack.map(|cr| ((self.time * 50.0).sin() * cr * 1.5).round() * 0.5).unwrap_or(0.0);
+                        let col = if t.crack.is_some() { hex(0x0a0606) } else { Color::new(0.0, 0.0, 0.0, 0.7) };
+                        // borde de losa suelta, para que se distinga del suelo firme
+                        draw_rectangle_lines(x + 0.5, y + 0.5, 15.0, 15.0, 0.5, Color::new(0.0, 0.0, 0.0, 0.35));
+                        draw_line(x + 1.0, y + 1.0, x + 15.0, y + 1.0, 0.5, Color::new(1.0, 0.85, 0.75, 0.12));
+                        let k = t.crack.map(|cr| 1.0 + cr * 2.0).unwrap_or(1.0);
+                        draw_line(x + 3.0 + shake, y + 4.0, x + 8.0 + shake, y + 8.0 * k.min(1.6), 0.5, col);
+                        draw_line(x + 8.0 + shake, y + 8.0, x + 13.0 + shake, y + 6.0, 0.5, col);
+                        draw_line(x + 8.0 + shake, y + 8.0, x + 9.0 + shake, y + 13.0, 0.5, col);
+                    }
+                }
+            }
         }
     }
 
@@ -356,6 +437,31 @@ impl World {
         let fr = if h.frenzy_t > 0.0 { h.frenzy_t / fight::FRENZY_TIME } else { h.frenzy / 100.0 };
         let fcol = if h.frenzy_t > 0.0 || h.frenzy >= 100.0 { hex(0xff6a5a) } else { hex(0x8a5a5a) };
         bar(y + 16.0, fr, fcol, if h.frenzy >= 100.0 && h.frenzy_t <= 0.0 { "F: frenesí" } else { "frenesí" });
+    }
+}
+
+/// Marca roja en el suelo: la zona que va a dañar, que se llena conforme llega el golpe (`k` de 0 a 1).
+fn mark(zone: super::foe::Telegraph, k: f32, time: f32) {
+    let pulse = ((time * 14.0).sin() + 1.0) * 0.5;
+    let fill = Color::new(0.95, 0.15, 0.1, 0.12 + k * 0.22 + pulse * 0.05);
+    let edge = Color::new(1.0, 0.35, 0.25, 0.5 + k * 0.4);
+    match zone {
+        super::foe::Telegraph::Circulo { c, r } => {
+            draw_circle(c.x, c.y, r, fill);
+            draw_circle_lines(c.x, c.y, r, 1.0, edge);
+            draw_circle_lines(c.x, c.y, r * k, 0.5, edge);
+        }
+        super::foe::Telegraph::Linea { a, b, w } => {
+            let d = (b - a).normalize_or_zero();
+            let n = vec2(-d.y, d.x) * w;
+            let fill_to = a.lerp(b, k);
+            draw_triangle(a + n, b + n, b - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
+            draw_triangle(a + n, b - n, a - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
+            draw_triangle(a + n, fill_to + n, fill_to - n, fill);
+            draw_triangle(a + n, fill_to - n, a - n, fill);
+            draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, 0.5, edge);
+            draw_line(a.x - n.x, a.y - n.y, b.x - n.x, b.y - n.y, 0.5, edge);
+        }
     }
 }
 
@@ -442,6 +548,40 @@ mod tests {
         assert!(w.foes.is_empty(), "quedan {:?} tras {frames} cuadros", w.foes.iter().map(|f| f.kind).collect::<Vec<_>>());
         assert_eq!(w.kills, 5);
         assert!(w.hero.hp < 9999, "los enemigos sí atacaron");
+    }
+
+    #[test]
+    fn traps_in_the_world_hurt_once_per_activation_and_crumbling_floor_drops_you() {
+        let mut w = World::at("trampas");
+        assert!(w.traps.len() > 30);
+        // parado en un pincho: daña una vez por ciclo
+        w.hero.pos = zone::tile_center(5, 2);
+        w.hero.hp = 100;
+        w.hero.max_hp = 100;
+        let idle = Input::default();
+        let mut hits = 0;
+        let mut last = w.hero.hp;
+        for _ in 0..(60.0 * 3.0 * 2.0) as usize {
+            w.hero.safe_t = 0.0;
+            w.update(1.0 / 60.0, idle);
+            if w.hero.hp < last {
+                hits += 1;
+                last = w.hero.hp;
+            }
+        }
+        assert_eq!(hits, 2, "dos ciclos, dos pinchazos");
+        // sobre el suelo quebradizo: cruje, se hunde y caes
+        let mut w = World::at("trampas");
+        w.hero.pos = zone::tile_center(6, 7);
+        for _ in 0..120 {
+            w.update(1.0 / 60.0, idle);
+        }
+        assert!(w.hero.falls >= 1, "el suelo se hundió bajo los pies");
+        // y el tile se repara después
+        for _ in 0..(60.0 * 3.5) as usize {
+            w.update(1.0 / 60.0, idle);
+        }
+        assert_eq!(w.zone.at(6, 7), Cell::Trampa(b'%'));
     }
 
     #[test]

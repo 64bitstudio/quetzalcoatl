@@ -18,7 +18,8 @@
 //! habitantes: `c` Cihuacóatl, `x` Xólotl, `e` Eco de Ehécatl, `m` los primeros humanos, y enemigos que aparecen
 //! sobre suelo: `U` muñeco de práctica, `s` esqueleto lancero, `b` escudo, `a` arquero, `v` murciélago, `z`
 //! Tzitzimitl, `p` perro, `n` Itztli, `w` remolino, `j` jaguar y `h` Ahuízotl (ver `foe::FoeKind::from_char`). Cualquier otro
-//! carácter es un error. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
+//! carácter es un error. Trampas (ticket 035): `^` pinchos, `&` fumarola, `%` suelo quebradizo y lanzadardos en el
+//! muro `>` / `<`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
 
@@ -47,6 +48,10 @@ pub enum Cell {
     Arbol,
     /// Habitante de pie en ese tile (sólido): `c`, `x`, `e` o `m`.
     Npc(u8),
+    /// Trampa de suelo pisable (`^` pinchos, `&` fumarola, `%` suelo quebradizo), ver `traps.rs`.
+    Trampa(u8),
+    /// Lanzadardos en el muro (sólido): dispara a la derecha (`>`) o a la izquierda (`<`).
+    Lanzador(i8),
     /// Suelo que lleva a otra zona (letra `A`–`H`).
     Salida(u8),
     /// Suelo que dispara un evento al pisarlo (dígito `1`–`9`).
@@ -73,7 +78,8 @@ pub struct Zone {
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 6] = [
+pub const ZONAS: [(&str, &str); 7] = [
+    ("trampas", include_str!("../../assets/mapas/trampas.txt")),
     ("bestias", include_str!("../../assets/mapas/bestias.txt")),
     ("sala5", include_str!("../../assets/mapas/sala5.txt")),
     ("arena", include_str!("../../assets/mapas/arena.txt")),
@@ -146,6 +152,9 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'Y' => Cell::Templo,
                 'T' => Cell::Arbol,
                 'c' | 'x' | 'e' | 'm' => Cell::Npc(ch as u8),
+                '^' | '&' | '%' => Cell::Trampa(ch as u8),
+                '>' => Cell::Lanzador(1),
+                '<' => Cell::Lanzador(-1),
                 '@' => {
                     start = Some(tile_center(x, y));
                     Cell::Suelo
@@ -209,6 +218,12 @@ impl Zone {
     }
 
     /// Celda bajo el centro de los pies.
+    pub fn set(&mut self, tx: usize, ty: usize, c: Cell) {
+        if tx < self.w && ty < self.h {
+            self.cells[ty * self.w + tx] = c;
+        }
+    }
+
     pub fn cell_under(&self, feet_pos: Vec2) -> Cell {
         let c = feet_pos + FEET / 2.0;
         self.at((c.x / TS).floor() as i32, (c.y / TS).floor() as i32)
@@ -217,7 +232,7 @@ impl Zone {
 
 impl Grid for Zone {
     fn solid(&self, tx: i32, ty: i32) -> bool {
-        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_))
+        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_) | Cell::Lanzador(_))
     }
     fn pit(&self, tx: i32, ty: i32) -> bool {
         self.at(tx, ty) == Cell::Abismo
