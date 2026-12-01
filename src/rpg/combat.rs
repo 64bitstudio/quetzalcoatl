@@ -149,24 +149,34 @@ impl World {
         let foes: Vec<(Vec2, bool)> = self.foes.iter().map(|f| (f.center(), f.hittable() && f.kind != super::foe::FoeKind::Muneco)).collect();
         let fighting = foes.iter().any(|(p, alive)| *alive && (*p - leader).length() < 140.0);
         let busy = self.fade.busy();
-        let mut hits = Vec::new();
+        self.war_cry = (self.war_cry - dt).max(0.0);
+        // el grupo en pie, para que Cihuacóatl sepa a quién curar
+        let mut members: Vec<(super::party::Who, Vec2, i32, i32)> = Vec::new();
+        if !self.hero_down {
+            members.push((super::party::Who::Heroe, self.hero_center(), self.hero.hp, self.hero.max_hp));
+        }
+        for &i in &self.party.active {
+            let m = &self.party.members[i];
+            if !m.down() {
+                members.push((super::party::Who::Ally(i), m.center(), m.hp, m.max_hp));
+            }
+        }
+        let mut events = Vec::new();
         let mut slot = 0;
         for &i in &self.party.active.clone() {
             let a = &mut self.party.members[i];
             let ev = if self.leader == Some(i) {
                 // al mando: lo mueve el jugador
                 let dir = if busy { Vec2::ZERO } else { motion::input_dir(input.left, input.right, input.up, input.down) };
-                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot: 0 };
+                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot: 0, members: &members };
                 a.control(dir, input.attack && !busy, &v, dt)
             } else {
                 // los demás siguen al que lleve el mando (Quetzalcóatl incluido)
-                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot };
+                let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot, members: &members };
                 slot += 1;
                 a.think(&v, dt)
             };
-            if let Some(super::party::AllyEvent::Golpe { target, dmg }) = ev {
-                hits.push((a.center(), target, dmg));
-            }
+            events.extend(ev.into_iter().map(|e| (a.center(), e)));
             // tras el combate, los caídos se levantan
             if a.down() && !fighting {
                 a.get_up();
@@ -190,17 +200,92 @@ impl World {
                 }
             }
         }
-        for (from, t, dmg) in hits {
-            self.ally_swing += 1;
-            let swing = 50_000 + self.ally_swing;
-            let f = &mut self.foes[t];
-            if !f.hittable() {
-                continue;
+        for (from, e) in events {
+            self.apply_ally_event(from, e);
+        }
+    }
+
+    /// Multiplicador de daño del grito de guerra (1 si no está activo).
+    pub fn war_cry_mult(&self) -> f32 {
+        if self.war_cry > 0.0 {
+            1.0 + self.war_cry_pct as f32 / 100.0
+        } else {
+            1.0
+        }
+    }
+
+    /// Aplica lo que pide un compañero (golpes, dardos y habilidades, ticket 047).
+    pub(super) fn apply_ally_event(&mut self, from: Vec2, e: super::party::AllyEvent) {
+        use super::party::{AllyEvent as E, Who};
+        let mult = self.war_cry_mult();
+        match e {
+            E::Golpe { target, dmg } => {
+                self.ally_swing += 1;
+                let swing = 50_000 + self.ally_swing;
+                let Some(f) = self.foes.get_mut(target) else { return };
+                if !f.hittable() {
+                    return;
+                }
+                let push = (f.center() - from).normalize_or_zero() * 50.0;
+                let dmg = fight::damage(dmg, 0, mult, f.kind.defense());
+                if f.receive(dmg, push, swing, false, from) == Received::Dano {
+                    let shown = f.cursed(dmg);
+                    self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: shown.to_string(), t: 0.0, big: false });
+                }
             }
-            let push = (f.center() - from).normalize_or_zero() * 50.0;
-            let dmg = fight::damage(dmg, 0, 1.0, f.kind.defense());
-            if f.receive(dmg, push, swing, false, from) == Received::Dano {
-                self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: dmg.to_string(), t: 0.0, big: false });
+            E::Dardo { from, to, dmg } => {
+                self.ally_swing += 1;
+                let d = (to - from).normalize_or(vec2(1.0, 0.0));
+                let dmg = ((dmg as f32) * mult).round() as i32;
+                self.hero_projs.push(super::gift_fx::HeroProj { pos: from + vec2(0.0, -6.0), vel: d * 200.0, dmg, ttl: 0.6, burn: false, swing: 60_000 + self.ally_swing });
+            }
+            E::Aturde { c, r, secs } => {
+                for f in self.foes.iter_mut().filter(|f| f.hittable() && (f.center() - c).length() <= r) {
+                    f.stun(secs);
+                }
+                self.fx.push((super::gift_fx::Fx::Explosion(c, r), 0.3));
+            }
+            E::Onda { c, r, dmg } => {
+                let dmg = ((dmg as f32) * mult).round() as i32;
+                let mut texts = Vec::new();
+                for f in self.foes.iter_mut().filter(|f| f.hittable() && (f.center() - c).length() <= r) {
+                    texts.push((f.body(), f.cursed(dmg)));
+                    f.hurt_by_effect(dmg);
+                }
+                for (p, d) in texts {
+                    self.ftexts.push(FText { pos: p + vec2(0.0, -8.0), text: d.to_string(), t: 0.0, big: false });
+                }
+                self.fx.push((super::gift_fx::Fx::Explosion(c, r), 0.3));
+            }
+            E::Cura { who, pct } => {
+                let (pos, n) = match who {
+                    Who::Heroe => {
+                        let n = (self.hero.max_hp * pct / 100).max(1);
+                        let before = self.hero.hp;
+                        self.heal(n);
+                        (self.hero_center(), self.hero.hp - before)
+                    }
+                    Who::Ally(i) => {
+                        let m = &mut self.party.members[i];
+                        let n = (m.max_hp * pct / 100).max(1);
+                        let before = m.hp;
+                        m.hp = (m.hp + n).min(m.max_hp);
+                        (m.center(), m.hp - before)
+                    }
+                };
+                self.ftexts.push(FText { pos: pos + vec2(-4.0, -30.0), text: format!("+{n}"), t: 0.0, big: false });
+            }
+            E::Grito { pct, secs } => {
+                self.war_cry = secs;
+                self.war_cry_pct = pct;
+                self.notice = Some((format!("¡Grito de guerra! +{pct}% de daño"), super::world::NOTICE_TIME));
+            }
+            E::Maldice { target, pct, secs } => {
+                if let Some(f) = self.foes.get_mut(target) {
+                    f.curse_for(pct, secs);
+                    let p = f.body();
+                    self.ftexts.push(FText { pos: p + vec2(0.0, -12.0), text: "maldito".into(), t: 0.0, big: false });
+                }
             }
         }
     }
@@ -337,14 +422,10 @@ impl World {
         self.hero.cacao += cacao;
         self.room_xp += xp;
         self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp  +{cacao} cacao"), t: 0.0, big: false });
-        // los compañeros activos ganan la misma experiencia (los inactivos, en el ticket 047)
-        for &i in &self.party.active.clone() {
-            let m = &mut self.party.members[i];
-            if m.level.gain(xp) > 0 {
-                let (hp, ..) = m.kind.base();
-                m.max_hp = hp + (m.level.level as i32 - 1) * 2;
-                m.hp = m.max_hp;
-            }
+        // los compañeros activos ganan la misma experiencia; los que esperan en la aldea, una parte (datos)
+        for i in 0..self.party.members.len() {
+            let gain = if self.party.active.contains(&i) { xp } else { super::party::inactive_xp(xp) };
+            self.party.members[i].gain(gain);
         }
         let ups = self.hero.level.gain(xp);
         if ups > 0 {
@@ -666,7 +747,7 @@ impl World {
     /// HUD de grupo (ticket 046): abajo a la izquierda, una fila por miembro con su vida; marca quién lleva el
     /// mando y quién está caído.
     fn draw_party_hud(&self) {
-        if self.party.active.is_empty() {
+        if self.party.active.is_empty() || self.talk.is_some() {
             return;
         }
         let mut rows: Vec<(&str, i32, i32, bool, bool)> = vec![("Quetzalcóatl", self.hero.hp, self.hero.max_hp, self.leader.is_none(), self.hero_down)];
@@ -968,6 +1049,41 @@ mod tests {
         // en la aldea no hay enemigos: el combate ya terminó y se levanta
         w.update(1.0 / 60.0, Input::default());
         assert!(!w.hero_down && w.hero.hp > 0 && w.dead.is_none());
+    }
+
+    #[test]
+    fn ally_abilities_take_effect_in_the_world() {
+        use super::super::party::{AllyEvent as E, Who};
+        let mut w = World::at("sala5");
+        let i = 0;
+        let c = w.foes[i].center();
+        // maldición: el mismo golpe hace 50 % más
+        let hp0 = w.foes[i].hp;
+        w.apply_ally_event(c, E::Golpe { target: i, dmg: 4 });
+        let plain = hp0 - w.foes[i].hp;
+        w.apply_ally_event(c, E::Maldice { target: i, pct: 50, secs: 5.0 });
+        assert!(w.foes[i].curse > 0.0);
+        let hp1 = w.foes[i].hp;
+        w.apply_ally_event(c, E::Golpe { target: i, dmg: 4 });
+        assert!(hp1 - w.foes[i].hp > plain, "maldito recibe más: {} vs {plain}", hp1 - w.foes[i].hp);
+        // grito de guerra: el héroe pega más
+        let f = w.foes[i].clone();
+        let base = w.gift_damage(4, &f).0;
+        w.apply_ally_event(c, E::Grito { pct: 25, secs: 5.0 });
+        assert!(w.gift_damage(4, &f).0 > base);
+        // curación del héroe
+        w.hero.hp = 2;
+        w.apply_ally_event(c, E::Cura { who: Who::Heroe, pct: 35 });
+        assert_eq!(w.hero.hp, 2 + w.hero.max_hp * 35 / 100);
+        // aturdir y onda
+        w.apply_ally_event(c, E::Aturde { c, r: 20.0, secs: 1.5 });
+        assert!(w.foes[i].stunned());
+        let hp2 = w.foes[i].hp;
+        w.apply_ally_event(c, E::Onda { c, r: 20.0, dmg: 2 });
+        assert!(w.foes[i].hp < hp2);
+        // dardo: sale un proyectil
+        w.apply_ally_event(c, E::Dardo { from: c - vec2(40.0, 0.0), to: c, dmg: 2 });
+        assert_eq!(w.hero_projs.len(), 1);
     }
 
     #[test]

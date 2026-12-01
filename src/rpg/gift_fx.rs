@@ -95,6 +95,8 @@ impl World {
         if g.codices.has(CodexId::Luna) && f.stunned() {
             mult *= 2.0;
         }
+        // grito de guerra del águila
+        mult *= self.war_cry_mult();
         let flat = m.melee_flat + if m.melee_burn { 1 } else { 0 };
         (fight::damage(base + flat, self.hero.fuerza, mult, f.kind.defense()), crit)
     }

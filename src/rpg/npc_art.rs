@@ -181,39 +181,6 @@ impl NpcSprites {
 /// Los cuatro habitantes, en el orden de `KINDS`.
 pub const KINDS: [u8; 4] = *b"cxem";
 
-/// Compañeros que ya tienen arte de grupo (los demás llegan en el ticket 047).
-pub const ALLY_KINDS: [super::party::AllyKind; 1] = [super::party::AllyKind::Xolotl];
-
-/// Sprites de un compañero en el grupo: caminar, quieto, golpe y caído.
-pub struct AllySprites {
-    pub walk: Vec<Spr>,
-    pub idle: Spr,
-    pub strike: Spr,
-    pub down: Spr,
-}
-
-impl AllySprites {
-    pub fn new(kind: super::party::AllyKind) -> AllySprites {
-        match kind {
-            // Xólotl: el xoloitzcuintle del juego anterior (de lado; mira a donde va)
-            super::party::AllyKind::Xolotl => {
-                let s = |i: usize| Spr::new(&crate::sprites::xolotl_canvas(i), 15.0, 22.0);
-                AllySprites { walk: (0..4).map(s).collect(), idle: s(6), strike: s(5), down: s(6) }
-            }
-            // los demás compañeros tienen su arte de grupo en el ticket 047; mientras, el de habitante
-            k => {
-                let letter = match k {
-                    super::party::AllyKind::Cihuacoatl => b'c',
-                    _ => b'm',
-                };
-                let (cvs, a) = canvases(letter);
-                let s = |c: &Canvas| Spr::new(c, a.x, a.y);
-                AllySprites { walk: cvs.iter().map(s).collect(), idle: s(&cvs[0]), strike: s(&cvs[1]), down: s(&cvs[0]) }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

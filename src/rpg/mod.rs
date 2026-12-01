@@ -4,6 +4,7 @@
 //! 027–058). Mientras tanto se entra con `QZ_SCENE=cenital cargo run`.
 
 pub mod blocks;
+pub mod ally_art;
 pub mod combat;
 pub mod delve;
 pub mod fight;
@@ -38,13 +39,15 @@ pub struct Art {
     pub hero: hero_art::HeroSprites,
     pub foes: Vec<(foe::FoeKind, foe_art::FoeSprites)>,
     pub npcs: Vec<(u8, npc_art::NpcSprites)>,
-    pub allies: Vec<(party::AllyKind, npc_art::AllySprites)>,
+    pub allies: Vec<(party::AllyKind, ally_art::AllySprites)>,
+    /// Retratos de diálogo por nombre (ticket 047).
+    pub portraits: Vec<(&'static str, crate::canvas::Spr)>,
     pub props: props::Props,
 }
 
 impl Art {
     pub fn new(eq: &crate::items::Equip) -> Art {
-        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro, foe::FoeKind::Tezcatlipoca, foe::FoeKind::Itzpapalotl, foe::FoeKind::Mictlantecuhtli].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), allies: npc_art::ALLY_KINDS.iter().map(|k| (*k, npc_art::AllySprites::new(*k))).collect(), props: props::Props::new() }
+        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro, foe::FoeKind::Tezcatlipoca, foe::FoeKind::Itzpapalotl, foe::FoeKind::Mictlantecuhtli].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), allies: party::ALL.iter().map(|k| (*k, ally_art::AllySprites::new(*k))).collect(), portraits: ally_art::portraits().iter().map(|(n, c)| (*n, crate::canvas::Spr::new(c, 0.0, 0.0))).collect(), props: props::Props::new() }
     }
 }
 
@@ -58,6 +61,8 @@ pub async fn run() {
     if let Ok(h) = std::env::var("QZ_HOJA") {
         if h.starts_with("enemigos") {
             foe_sheet(&art, if h == "enemigos2" { 1 } else { 0 }).await;
+        } else if h == "companeros" {
+            ally_sheet(&art).await;
         } else {
             sheet(&art.hero, &h, &equip).await;
         }
@@ -132,6 +137,16 @@ pub async fn run() {
         w.hero.hp = v;
     }
     // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
+    // QZ_GRUPO=cihuacoatl,aguila: recluta y lleva a esos compañeros (los demás quedan en la aldea)
+    if let Ok(g) = std::env::var("QZ_GRUPO") {
+        let kinds: Vec<party::AllyKind> = g.split(',').filter_map(party::AllyKind::from_id).collect();
+        for k in &kinds {
+            w.party.recruit(*k, w.hero.pos);
+        }
+        w.party.active = kinds.iter().filter_map(|k| w.party.members.iter().position(|m| m.kind == *k)).take(2).collect();
+        let (c, z) = (w.hero_center(), w.zone.clone());
+        w.party.gather(c, &z);
+    }
     if std::env::var("QZ_LIDER").is_ok() {
         w.switch_leader();
     }
@@ -154,6 +169,7 @@ pub async fn run() {
         let tab = match m.as_str() {
             "bolsa" => menu::Tab::Bolsa,
             "estado" => menu::Tab::Estado,
+            "grupo" => menu::Tab::Grupo,
             "opciones" => menu::Tab::Opciones,
             _ => menu::Tab::Equipo,
         };
@@ -218,6 +234,7 @@ pub async fn run() {
         } else if menu.open {
             // el mundo se detiene mientras el menú está abierto
             if let Some(i) = menu::read_input() {
+                menu.party_n = w.party.members.len();
                 match menu.navigate(i, &w.hero.inv) {
                     Some(menu::MenuAction::Equip(id)) => {
                         w.hero.inv.equip(&id);
@@ -229,6 +246,11 @@ pub async fn run() {
                     }
                     Some(menu::MenuAction::Use(id)) => {
                         w.use_consumable(&id);
+                    }
+                    Some(menu::MenuAction::ToggleMember(i)) => {
+                        w.party.toggle_active(i);
+                        let (c, z) = (w.hero_center(), w.zone.clone());
+                        w.party.gather(c, &z);
                     }
                     Some(menu::MenuAction::ToggleFullscreen) => {
                         fullscreen = !fullscreen;
@@ -271,7 +293,7 @@ pub async fn run() {
         cam.render_target = Some(rt.clone());
         set_camera(&cam);
         light.composite();
-        w.draw_hud();
+        w.draw_hud(&art);
         if menu.open {
             menu::draw(&menu, &w.hero, &w.party, w.time + frames as f32 / 60.0);
         }
@@ -389,6 +411,54 @@ async fn foe_sheet(art: &Art, page: usize) {
                     s.draw(78.0 + c as f32 * 104.0 + k as f32 * 24.0, y - kind.hover() * 0.5, false, 0.5, WHITE, false);
                 }
             }
+        }
+        set_default_camera();
+        clear_background(BLACK);
+        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
+        draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        frames += 1;
+        if let Some(p) = &shot {
+            if frames >= 3 {
+                get_screen_data().export_png(p);
+                break;
+            }
+        }
+        if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
+            break;
+        }
+        next_frame().await;
+    }
+}
+
+/// Hoja de los compañeros (ticket 047): frente, espaldas y lado (reposo, dos pasos y golpe) y los retratos.
+async fn ally_sheet(art: &Art) {
+    let rt = render_target(RW, RH);
+    rt.texture.set_filter(FilterMode::Nearest);
+    let shot = std::env::var("QZ_SHOT").ok();
+    let mut frames = 0;
+    loop {
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(rt.clone());
+        set_camera(&cam);
+        clear_background(crate::art::hex(0x2a2630));
+        crate::font::draw("Compañeros: frente · espaldas · lado (reposo, pasos, golpe)", 6.0, 4.0, 1.0, crate::art::hex(0xf2e6c9));
+        for (r, (kind, set)) in art.allies.iter().filter(|a| !a.1.side_only).enumerate() {
+            let y = 50.0 + r as f32 * 38.0;
+            for (k, word) in kind.name().split(' ').enumerate() {
+                crate::font::draw(word, 4.0, y - 12.0 + k as f32 * 9.0, 1.0, crate::art::hex(0xb8aa90));
+            }
+            for (c, d) in [&set.frente, &set.espaldas, &set.lado].iter().enumerate() {
+                for (k, s) in [&d.idle[0], &d.walk[0], &d.walk[2], &d.strike].iter().enumerate() {
+                    s.draw(80.0 + c as f32 * 100.0 + k as f32 * 22.0, y + 4.0, false, 0.5, WHITE, false);
+                }
+            }
+        }
+        // retratos
+        for (i, (name, p)) in art.portraits.iter().enumerate() {
+            let x = 6.0 + i as f32 * 62.0;
+            p.draw(x, 168.0, false, 0.5, WHITE, false);
+            crate::font::draw(name.split(' ').next().unwrap_or(name), x, 203.0, 1.0, crate::art::hex(0xb8aa90));
         }
         set_default_camera();
         clear_background(BLACK);

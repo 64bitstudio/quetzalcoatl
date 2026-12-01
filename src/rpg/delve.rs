@@ -472,6 +472,35 @@ mod tests {
     }
 
     #[test]
+    fn standing_on_a_sealed_door_never_traps_the_hero() {
+        // hallazgo del ticket 047: la puerta contaba como punto seguro y la sala sellada regresaba al héroe a la
+        // misma puerta en cada cuadro
+        let mut w = guardian_room(1, false);
+        let d = w.delve.as_ref().unwrap().d.clone();
+        let dir = d.rooms[d.guardian].doors.iter().position(|x| x.is_some()).unwrap();
+        let (x, y) = rooms::door_tiles(dir)[0];
+        w.hero.pos = zone::tile_center(x, y) - crate::rpg::world::FEET / 2.0;
+        w.hero.last_safe = w.hero.pos;
+        // el guardián sigue vivo (la sala sellada) pero quieto y escondido, para que no estorbe
+        w.foes.retain(|f| f.boss.is_some());
+        for f in w.foes.iter_mut() {
+            f.hidden = true;
+            f.stun(99.0);
+        }
+        w.party = crate::rpg::party::Party::default();
+        assert!(w.sealed());
+        let start = w.hero_center();
+        let inward = (zone::tile_center(12, 7) - start).normalize();
+        let input = Input { left: inward.x < -0.3, right: inward.x > 0.3, up: inward.y < -0.3, down: inward.y > 0.3, ..Default::default() };
+        for _ in 0..60 {
+            w.hero.hp = w.hero.max_hp;
+            w.update(1.0 / 60.0, input);
+        }
+        assert!((w.hero_center() - start).length() > 20.0, "se aleja de la puerta: {start:?} -> {:?}", w.hero_center());
+        assert!(!matches!(w.zone.cell_under(w.hero.last_safe), crate::rpg::zone::Cell::Salida(_)));
+    }
+
+    #[test]
     fn a_repeated_dungeon_brings_the_review_version_of_its_guardian() {
         let w = guardian_room(4, true);
         let g = w.foes.iter().find(|f| f.boss.is_some()).unwrap();
