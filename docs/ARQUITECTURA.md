@@ -661,6 +661,30 @@ flowchart LR
 - `World::isometrica()` = mundo abierto o mazmorra: decide el dibujo, las flechas isométricas y la interfaz.
 - `QZ_BOCA=1` pone al héroe frente a la boca; `QZ_MAZMORRA=n:sala` sigue sirviendo para entrar directo.
 
+## Prólogo mítico: los huesos preciosos (ticket 073)
+
+- **Arranque:** una aventura nueva (ranura vacía) empieza con `World::prologo(semilla)`: el mundo abierto se crea y
+  queda en espera (`mundo_vuelta`) y el héroe entra a la zona `huesos` (`assets/mapas/huesos.txt`, mazmorra en
+  isométrico). La escena `prologo` (disparador `Inicio`) abre la misión `huesos`. El despertar en la cuenca (`inicio`)
+  pasó a dispararse al entrar al mundo (`EntrarZona("mundo")`, si no se ha visto).
+- **El mapa:** Apanohuaya (el río con su vado, escena de Xólotl), Tepeme Monamictlan (pinchos y esqueletos),
+  la casa de Mictlantecuhtli (`d`, habitante, no enemigo) y la huida por el viento de obsidiana (lanzadardos,
+  remolino, murciélago) hasta el hoyo (`2`). No hay salida: se sale con la escena.
+- **El caracol** (`assets/historia/prologo.ron`, diálogo `caracol`): soplar o romperlo no sirve y la conversación
+  vuelve al reto; los gusanos (`gusanos`) habilitan las abejas, que dan `huesos`. Las opciones usan condiciones `si`.
+- **La huida:** al pisar el hoyo con los huesos corre `codornices` (el hoyo, las codornices, los huesos rotos,
+  Cihuacóatl en Tamoanchan, la sangre, los macehualtin) y termina con `Pon("prologo", 1)` e `Ir("mundo")`.
+- **Efecto `Ir(zona)`:** cambia de zona con el fundido, empezando en negro (la escena ya lo está). El validador de
+  escenas acepta que una escena termine a oscuras solo si ella misma cambia de zona.
+- **Modo dios** (`World::dios`, `QZ_DIOS=1`): nada daña al héroe. **Piloto del prólogo** (`World::auto_prologo`,
+  `QZ_AUTO=prologo`): pelea lo que estorba, resuelve el caracol con astucia y huye. Los pilotos no pasan por el giro
+  isométrico de las flechas.
+- **Arreglos de paso:**
+  - el texto de las escenas se dibuja encima del fundido, así que se lee en las escenas a oscuras;
+  - los compañeros del grupo ceden el turno de "hablar" a otros habitantes;
+  - en las salas la cámara sigue al héroe sin el tope del cuadro cenital.
+- `QZ_PROLOGO=1` empieza en el prólogo como una aventura nueva.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

@@ -172,6 +172,8 @@ fn tipo_de_habitante(k: u8) -> i32 {
         b't' => 0,
         b'x' => model::XOLOTL,
         b'g' => 101,
+        // Mictlantecuhtli en su casa (073), en escala de dios
+        b'd' => 210 + GRANDE,
         _ => 1,
     }
 }
@@ -239,7 +241,9 @@ impl Vista {
         let a_vox = |p: Vec2| [p.x / 2.0, p.y / 2.0];
         let hc = a_vox(w.hero_center());
         // la cámara del mundo (la mueven las escenas), en vóxeles
-        let foco = a_vox(w.cam + vec2(crate::art::VW, crate::art::VH) / 2.0);
+        // en las salas la cámara sigue al héroe sin el tope del cuadro cenital, salvo que una escena la mueva (073)
+        let escena_cam = w.scene.as_ref().is_some_and(|r| r.cam.is_some());
+        let foco = if matches!(self.fuente, Fuente::Sala(_)) && !escena_cam { hc } else { a_vox(w.cam + vec2(crate::art::VW, crate::art::VH) / 2.0) };
         let fz = self.fuente.suelo_en(foco[0], foco[1]);
         let (cx, cy) = project(foco[0], foco[1], fz + 6.0);
         let cam = ((cx - IW as f32 / 2.0).round() as i32, (cy - IH as f32 / 2.0).round() as i32);
@@ -437,7 +441,7 @@ impl Vista {
                 let veintena = crate::calendar::veintena(jdn).map(|(v, _)| v).unwrap_or("nemontemi");
                 (crate::calendar::Tonalli::of(jdn).name(), format!("{veintena} · {}", crate::calendar::anio_nombre(w.anio as i64)), w.hora())
             },
-            mision: activa.map(|_| (titulo.as_str(), "Era I", pasos.as_slice(), linea)),
+            mision: activa.map(|e| (titulo.as_str(), if e.nombre == "Los huesos preciosos" { "Prólogo" } else { "Era I" }, pasos.as_slice(), linea)),
             habilidades: &habilidades,
             etiqueta,
             heroe: hc,

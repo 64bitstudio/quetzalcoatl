@@ -103,8 +103,10 @@ pub type Work = ((usize, usize, usize, usize), Cell, Vec<super::script::Cond>);
 /// Las zonas de la historia por zonas (Tamoanchan, Tollan, Tlalocan, Teotihuacan, sala 5) se retiraron en el 067 y
 /// quedan en la etiqueta `v-zonas`; quedan las salas de prueba del combate y las trampas (`sala5`, con los cinco
 /// tipos de enemigo, es una sala de prueba del combate y se conserva).
-pub const ZONAS: [(&str, &str); 6] = [
+pub const ZONAS: [(&str, &str); 7] = [
     ("sala5", include_str!("../../assets/mapas/sala5.txt")),
+    // el prólogo mítico (073)
+    ("huesos", include_str!("../../assets/mapas/huesos.txt")),
     ("trampas", include_str!("../../assets/mapas/trampas.txt")),
     ("bestias", include_str!("../../assets/mapas/bestias.txt")),
     ("arena", include_str!("../../assets/mapas/arena.txt")),
@@ -202,7 +204,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'K' => Cell::Casa,
                 'Y' => Cell::Templo,
                 'T' => Cell::Arbol,
-                'c' | 'x' | 'e' | 'm' | 'g' | 'q' | 'l' | 'y' | 'r' | 'i' | 'k' => Cell::Npc(ch as u8),
+                'c' | 'x' | 'e' | 'm' | 'g' | 'q' | 'l' | 'y' | 'r' | 'i' | 'k' | 'd' => Cell::Npc(ch as u8),
                 '^' | '&' | '%' => Cell::Trampa(ch as u8),
                 '>' => Cell::Lanzador(1),
                 'X' => Cell::Altar,

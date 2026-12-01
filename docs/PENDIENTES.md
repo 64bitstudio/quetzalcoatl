@@ -111,8 +111,13 @@ personajes de vóxeles finos, cuando ya haya animación:
   cenital, proyectada al piso isométrico a la altura del héroe. En terreno con desnivel pueden verse un poco
   desplazados, y los números de daño quedan inclinados. Revisar al jugar (076).
 - **Etiqueta "Xólotl · Hablar" (072):** como Xólotl acompaña siempre al héroe, su etiqueta aparece casi todo el
-  tiempo en el mundo abierto y en las salas. Viene de antes del 072. Propuesta: no mostrarla para los compañeros del
-  grupo, salvo que tengan algo nuevo que decir.
+  tiempo en el mundo abierto y en las salas. Viene de antes del 072. Desde el 073 los compañeros ceden el turno a
+  cualquier otro habitante al alcance (antes Xólotl tapaba a Mictlantecuhtli). Propuesta: no mostrar la etiqueta de
+  los compañeros salvo que tengan algo nuevo que decir.
+- **Guion del prólogo (073), revisión del PO pendiente:** `assets/historia/prologo.ron` y las escenas `prologo`,
+  `apanohuaya` y `codornices` de `escenas.ron`. Sigue la Leyenda de los Soles. El autosacrificio de la creación se
+  cuenta sin detalle ("me punzo y dejo caer mi sangre"). Los pasos del Mictlán del mapa (Apanohuaya, Tepeme
+  Monamictlan, Itzehecayan) son una selección de los nueve. Revisar el texto, el tono y si se quieren más pasos.
 
 - ~~**Pregunta del QA (HU-10)**~~ **resuelta por el PO (2026-11-30): la partida diaria ignora la aldea** (ticket 014). Texto original: la partida diaria tiene la misma semilla para todos, pero las mejoras de la aldea (3 puertas, más Códices, más duales, +1 vida, revivir extra de Xólotl) la cambian entre jugadores. ¿El Tonalli del día debe ignorar la aldea? Y "mejor resultado del día": hoy se guarda el oficial completo y de las prácticas solo el mejor nivel.
 - **Numerales (012):** el criterio pide "puntos y barras"; las unidades usan barras de 5 y puntos (convención maya/mixteca), aunque en las fuentes mexicas suelen ser solo puntos. Banderas (20), plumas (400) y bolsas (8000) sí son mexicas. Revisar con el riesgo cultural P4.

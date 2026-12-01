@@ -345,6 +345,8 @@ pub struct World {
     pub zone: Zone,
     /// Al salir del mundo abierto (a una mazmorra), su zona y dónde estaba el héroe, para volver ahí (067).
     pub mundo_vuelta: Option<(Zone, Vec2)>,
+    /// Modo dios (073): nada daña al héroe. Para los pilotos (`QZ_DIOS=1`).
+    pub dios: bool,
     /// Lo explorado del mundo abierto, una casilla por bit (se guarda, 068).
     pub explorado: crate::iso::hud::Explorado,
     /// Era (1 = la fundación) y año de la historia (068; los mueve el reloj y la era, 069 y 074).
@@ -582,6 +584,15 @@ impl World {
         w
     }
 
+    /// Una aventura nueva (073): el mundo abierto queda en espera y se empieza en el prólogo del Mictlán. Al terminar,
+    /// la escena lleva de vuelta al mundo, al punto de inicio de la cuenca.
+    pub fn prologo(semilla: u64) -> World {
+        let mut w = World::abierto(semilla);
+        w.enter("huesos", 0);
+        w.respawn = ("huesos".into(), None);
+        w
+    }
+
     /// Empieza en la zona `id`, en su `@`.
     pub fn at(id: &str) -> World {
         World::con_zona(zone::load(id).unwrap_or_else(|e| panic!("{e}")))
@@ -595,6 +606,7 @@ impl World {
         let mut w = World {
             zone,
             mundo_vuelta: None,
+            dios: false,
             explorado: Default::default(),
             era: 1,
             anio: 1325,
@@ -753,6 +765,56 @@ impl World {
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
+    }
+
+    /// Piloto del prólogo (073): cruza los pasos, pelea lo que le estorba, resuelve el caracol con astucia (gusanos y
+    /// abejas) y huye hasta el hoyo. Para la prueba de punta a punta y `QZ_AUTO=prologo`.
+    pub fn auto_prologo(&self, frame: u32) -> Input {
+        let mut i = Input::default();
+        let pulsa = frame.is_multiple_of(6);
+        if self.fade.busy() {
+            return i;
+        }
+        if let Some(conv) = self.talk {
+            if self.with_facts(|f| conv.choosing(f)) {
+                let opts: Vec<String> = self.with_facts(|f| conv.options(f).iter().map(|(_, o)| o.texto.clone()).collect());
+                let quiere = opts.iter().position(|t| t.contains("abejas")).or_else(|| opts.iter().position(|t| t.contains("gusanos"))).unwrap_or(0);
+                if conv.cursor != quiere {
+                    i.nav_down = pulsa;
+                } else {
+                    i.talk = pulsa;
+                }
+            } else {
+                i.talk = pulsa;
+            }
+            return i;
+        }
+        if self.scene.is_some() {
+            i.talk = pulsa;
+            return i;
+        }
+        let c = self.hero_center();
+        if self.foes.iter().any(|f| f.hittable() && (f.center() - c).length() < 56.0) {
+            return self.auto_fight(frame);
+        }
+        let con_huesos = self.flags.get("huesos").is_some_and(|&v| v >= 1);
+        if !con_huesos && self.npc_in_reach() == Some(b'd') {
+            i.talk = pulsa;
+            return i;
+        }
+        let meta = if con_huesos { self.zone.tiles_of(Cell::Disparador(b'2')).first().copied() } else { self.zone.tiles_of(Cell::Npc(b'd')).first().map(|&(x, y)| (x, y + 1)) };
+        let Some(meta) = meta else { return i };
+        let tile = |p: Vec2| ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
+        let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t);
+        let mut d = vec2(meta.0 as f32 * TS + 8.0, meta.1 as f32 * TS + 8.0) - c;
+        if let Some(next) = super::path::astar(&pass, tile(c), (meta.0 as i32, meta.1 as i32), 2000).and_then(|p| p.first().copied()) {
+            d = vec2(next.0 as f32 * TS + 8.0, next.1 as f32 * TS + 8.0) - c;
+        }
+        i.left = d.x < -3.0;
+        i.right = d.x > 3.0;
+        i.up = d.y < -3.0;
+        i.down = d.y > 3.0;
+        i
     }
 
     /// ¿Se dibuja en isométrico? El mundo abierto y las dimensiones (067, 072).
@@ -1220,6 +1282,8 @@ impl World {
                 Efecto::Xp(n) => self.gain_xp(*n),
                 Efecto::FuegoNuevo => self.fuego_nuevo(),
                 Efecto::Anio(a) => self.anio = *a,
+                // la escena que lo pide ya está a oscuras: el fundido de salida empieza en negro
+                Efecto::Ir(z) => self.fade = Fade::Sale(zone::FADE_TIME, z.clone(), b'A'),
                 Efecto::Tonalli => {
                     let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
                     self.talk = None;
@@ -1727,12 +1791,14 @@ impl World {
             Facing::Izquierda => vec2(-1.0, 0.0),
             Facing::Derecha => vec2(1.0, 0.0),
         };
+        // los compañeros del grupo van pegados al héroe: ceden el turno a cualquier otro habitante al alcance (073)
+        let del_grupo = |k: u8| self.party.members.iter().any(|m| ally_npc(m.kind) == Some(k));
         self.npcs()
             .into_iter()
             .filter(|(_, p)| (*p - c).length() <= TALK_REACH)
             .min_by(|a, b| {
-                let score = |p: Vec2| (p - c).length() - (p - c).normalize_or_zero().dot(f) * 8.0;
-                score(a.1).total_cmp(&score(b.1))
+                let score = |(k, p): (u8, Vec2)| (p - c).length() - (p - c).normalize_or_zero().dot(f) * 8.0 + if del_grupo(k) { 1000.0 } else { 0.0 };
+                score(*a).total_cmp(&score(*b))
             })
             .map(|(k, _)| k)
     }
@@ -1974,18 +2040,19 @@ impl World {
     /// HUD (cámara de pantalla activa): nombre de la zona, vida, avisos y fundido.
     pub fn draw_hud(&self, art: &Art) {
         if let Some(run) = &self.scene {
-            // escena: franjas de cine, lo que se dice, el fundido y "X: saltar" si ya se vio
+            // escena: franjas de cine, el fundido, lo que se dice (encima del negro: en las escenas a oscuras también
+            // se lee, 073) y "X: saltar" si ya se vio
             draw_rectangle(0.0, 0.0, VW, 14.0, BLACK);
             draw_rectangle(0.0, VH - 8.0, VW, 8.0, BLACK);
+            if run.fade > 0.0 {
+                draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, run.fade));
+            }
             if let Some(conv) = self.talk {
                 let opts: Vec<&str> = if self.with_facts(|f| conv.choosing(f)) { self.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.as_str()).collect() } else { Vec::new() };
                 self.draw_speech(art, conv.speaker(), conv.text(), &opts, conv.cursor, true);
             } else if let Some((who, text, typed)) = run.speech() {
                 let shown: String = text.chars().take(typed).collect();
                 self.draw_speech(art, who, &shown, &[], 0, typed >= text.chars().count());
-            }
-            if run.fade > 0.0 {
-                draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.0, 0.0, 0.0, run.fade));
             }
             if self.seen_scenes.contains(&run.escena().id) {
                 font::draw("X: saltar", VW - 50.0, 3.0, 1.0, hex(0xc8b8a0));
@@ -2449,7 +2516,9 @@ mod tests {
         use super::super::scene::Disparador;
         let mut w = World::new();
         let hero0 = w.hero.pos;
-        assert!(w.try_trigger(&Disparador::Inicio));
+        // el despertar corre al llegar al mundo abierto (después del prólogo, 073)
+        let entrar = Disparador::EntrarZona(zone::MUNDO.into());
+        assert!(w.try_trigger(&entrar));
         // mientras corre, moverse no mueve al héroe
         w.update(1.0 / 60.0, Input { left: true, ..Default::default() });
         assert_eq!(w.hero.pos, hero0);
@@ -2463,7 +2532,7 @@ mod tests {
         assert_eq!(w.flags.get("despertar_visto"), Some(&1));
         assert!(w.quests.contains_key("fundacion"), "abre la misión de la fundación");
         assert!(w.seen_scenes.contains("inicio"));
-        assert!(!w.try_trigger(&Disparador::Inicio), "no se repite");
+        assert!(!w.try_trigger(&entrar), "no se repite");
         // y se guarda
         assert!(World::from_partida(&w.to_partida()).seen_scenes.contains("inicio"));
     }
@@ -2863,6 +2932,85 @@ mod tests {
         let d = (w.hero_center() - zone::tile_center(boca.0 as usize, boca.1 as usize)).length();
         assert!(d < 2.0 * TS, "vuelve junto a la boca ({d})");
         assert!((w.hero.pos - antes).length() < 2.0 * TS);
+    }
+
+    /// Lleva la conversación hasta las opciones y elige la que contiene `texto` (falla si no está a la vista).
+    fn elegir(w: &mut World, texto: &str) {
+        for _ in 0..40 {
+            let conv = w.talk.expect("hay conversación");
+            if w.with_facts(|f| conv.choosing(f)) {
+                break;
+            }
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        }
+        let conv = w.talk.expect("hay conversación");
+        let opts: Vec<String> = w.with_facts(|f| conv.options(f).iter().map(|(_, o)| o.texto.clone()).collect());
+        let i = opts.iter().position(|t| t.contains(texto)).unwrap_or_else(|| panic!("no está `{texto}` en {opts:?}"));
+        while w.talk.expect("hay conversación").cursor != i {
+            w.update(1.0 / 60.0, Input { nav_down: true, ..Default::default() });
+        }
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+    }
+
+    #[test]
+    fn the_conch_without_holes_is_won_with_cunning_not_by_force() {
+        let mut w = World::prologo(21);
+        assert_eq!(w.zone.id, "huesos");
+        assert!(w.zone.dungeon && w.isometrica());
+        // Mictlantecuhtli no es un enemigo: no se le puede pelear
+        assert!(!w.foes.iter().any(|f| f.kind == super::super::foe::FoeKind::Mictlantecuhtli));
+        let d = w.zone.tiles_of(Cell::Npc(b'd'))[0];
+        w.place(d.0, d.1 + 1);
+        // aunque Xólotl venga pegado al héroe, se habla con Mictlantecuhtli
+        let x = w.party.members.iter().position(|m| m.kind == super::super::party::AllyKind::Xolotl).expect("Xólotl en el grupo");
+        w.party.members[x].pos = w.hero.pos + vec2(6.0, 0.0);
+        assert_eq!(w.npc_in_reach(), Some(b'd'));
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        // las abejas no sirven sin los gusanos: la opción ni se ve
+        let conv = w.talk.expect("habla Mictlantecuhtli");
+        while !w.with_facts(|f| conv.choosing(f)) && w.talk.is_some() {
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+            if w.talk.is_some_and(|c| w.with_facts(|f| c.choosing(f))) {
+                break;
+            }
+        }
+        let c = w.talk.unwrap();
+        assert!(!w.with_facts(|f| c.options(f).iter().any(|(_, o)| o.texto.contains("abejas"))));
+        // a golpes o soplando no suena: no hay huesos
+        elegir(&mut w, "golpes");
+        elegir(&mut w, "tal como está");
+        assert!(w.flags.get("huesos").is_none_or(|&v| v == 0), "a golpes no se gana");
+        // con astucia: los gusanos lo horadan y las abejas lo hacen sonar
+        elegir(&mut w, "gusanos");
+        assert!(w.flags.get("huesos").is_none_or(|&v| v == 0));
+        elegir(&mut w, "abejas");
+        assert_eq!(w.flags.get("huesos"), Some(&1));
+    }
+
+    #[test]
+    fn the_god_mode_pilot_completes_the_prologue_and_wakes_in_the_basin() {
+        use super::super::scene::Disparador;
+        let mut w = World::prologo(21);
+        w.dios = true;
+        assert!(w.try_trigger(&Disparador::Inicio), "una aventura nueva empieza con el prólogo");
+        let mut frames = 0u32;
+        while frames < 60 * 60 * 8 {
+            let i = w.auto_prologo(frames);
+            w.update(1.0 / 60.0, i);
+            frames += 1;
+            if w.zone.abierto.is_some() && w.seen_scenes.contains("inicio") && w.scene.is_none() {
+                break;
+            }
+        }
+        assert_eq!(w.flags.get("huesos"), Some(&1), "consiguió los huesos ({} cuadros, zona {})", frames, w.zone.id);
+        assert_eq!(w.flags.get("prologo"), Some(&1), "terminó el prólogo");
+        assert!(w.quests.contains_key("huesos"), "la misión del prólogo se abrió");
+        assert!(w.zone.abierto.is_some(), "despierta en el mundo abierto");
+        assert!(w.seen_scenes.contains("codornices") && w.seen_scenes.contains("inicio"));
+        assert!(w.quests.contains_key("fundacion"), "la era empieza");
+        // despierta en la cuenca, frente al templo de tule (el inicio del mundo)
+        let inicio = World::abierto(21).hero.pos;
+        assert!((w.hero.pos - inicio).length() < 2.0 * TS);
     }
 
     #[test]
