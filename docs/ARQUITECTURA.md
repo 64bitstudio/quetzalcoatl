@@ -549,6 +549,18 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Tamoanchan crece:** los mapas declaran obras (`obra x,y anchoxalto CELDA: [condiciones]`). `World::apply_works` las levanta al cargar la zona, también al cargar una partida. Hoy son el taller del artesano en el acto 2 y casas para la gente nueva según `habitantes`.
   - **Habitantes nuevos:** el pochteca del tianguis (`r`, desde el principio) y el artesano de obsidiana (`i`, desde el acto 2).
 
+- **Audio por región y jefe (ticket 056):**
+  - **`rpg/music.rs` (puro):**
+    - 11 temas procedurales: Tamoanchan, Tollan, Tlalocan, Teotihuacan, tres para la hondura del Mictlán (niveles 1–3, 4–6 y 7–9), guardianes, Tezcatlipoca, Itzpapálotl y Mictlantecuhtli;
+    - cada uno con escala pentatónica, tempo, instrumento principal (flauta, ocarina o marimba), caracol, huéhuetl, teponaztli y ayoyotes;
+    - `theme_for(zona)` asigna el tema;
+    - `Mixer` hace el fundido cruzado de 1.2 s (los volúmenes suman 1: sin silencio al cambiar de zona);
+    - 13 efectos, incluidos los cuatro que piden las escenas.
+  - **`rpg/sound.rs`:** sintetiza todo al arrancar (unos 0.1 s), lo toca con macroquad y aplica los volúmenes del fundido.
+  - **Silencio:** M; se guarda en las opciones (`silencio`).
+  - **Efectos:** `World::update` compara el antes y el después de cada cuadro (golpe dado, daño recibido, esquiva, perfecta, nivel, rugido de jefe, altar, objeto) y deja los efectos en `World::sfx`. Así la lógica de combate no sabe de sonido.
+  - **Capturas:** con `QZ_SHOT` no se carga el audio.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

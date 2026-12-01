@@ -88,6 +88,6 @@ crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de l
 enfriamiento, potencia, radio y duración). `xp_inactivos` es la fracción de experiencia que reciben los que esperan
 en la aldea (hoy 0.4).
 
-`opciones.json` guarda `pantalla_completa` y `ultima_ranura`. El `save.json` del juego de plataformas (v1) se copia a
+`opciones.json` guarda `pantalla_completa`, `silencio` (tecla M, ticket 056) y `ultima_ranura`. El `save.json` del juego de plataformas (v1) se copia a
 `save.v1.bak` y no se migra.
 

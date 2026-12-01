@@ -109,6 +109,9 @@ impl Default for Partida {
 #[serde(default)]
 pub struct Opciones {
     pub pantalla_completa: bool,
+    /// Audio silenciado (tecla M, ticket 056).
+    #[serde(default)]
+    pub silencio: bool,
     /// Última ranura usada (para "continuar").
     pub ultima_ranura: Option<usize>,
 }
@@ -305,7 +308,7 @@ mod tests {
     fn options_round_trip() {
         let d = tmp("opciones");
         assert_eq!(load_options(&d), Opciones::default());
-        let o = Opciones { pantalla_completa: true, ultima_ranura: Some(2) };
+        let o = Opciones { pantalla_completa: true, silencio: true, ultima_ranura: Some(2) };
         save_options(&d, &o).unwrap();
         assert_eq!(load_options(&d), o);
     }

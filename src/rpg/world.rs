@@ -235,6 +235,8 @@ pub struct World {
     pub scene_sounds: Vec<String>,
     /// Misiones (ticket 050).
     pub quests: BTreeMap<String, super::quests::QuestState>,
+    /// Efectos de sonido pedidos en este cuadro (los toca `sound.rs` y vacía la lista, ticket 056).
+    pub sfx: Vec<super::music::Sfx>,
     /// Tienda abierta: tianguis o artesano (ticket 055). Mientras está abierta, el mundo espera.
     pub shop: Option<super::shop::Shop>,
     /// Enemigos y muñecos de la zona.
@@ -343,6 +345,20 @@ pub fn ally_npc(k: super::party::AllyKind) -> Option<u8> {
     }
 }
 
+/// Estado que se compara entre cuadros para decidir los efectos de sonido.
+struct SoundSnap {
+    swing: u32,
+    foes_hp: i32,
+    zone: String,
+    hp: i32,
+    perfects: u32,
+    dodging: bool,
+    level: u32,
+    boss_intro: f32,
+    altar: Option<(usize, usize)>,
+    bag: u32,
+}
+
 /// Id de actor del guion de cada letra del mapa.
 pub fn actor_id(kind: u8) -> &'static str {
     script::actor_of_letter(kind).map(|a| a.id.as_str()).unwrap_or("macehualtin")
@@ -383,6 +399,7 @@ impl World {
             queued_scene: None,
             scene_sounds: Vec::new(),
             quests: BTreeMap::new(),
+            sfx: Vec::new(),
             shop: None,
             foes: Vec::new(),
             ftexts: Vec::new(),
@@ -942,7 +959,57 @@ impl World {
         self.hero.pos + FEET / 2.0
     }
 
+    /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
+        let before = self.sound_snapshot();
+        self.step_world(dt, input);
+        self.emit_sfx(before);
+    }
+
+    /// Lo que se compara para saber qué sonó en el cuadro.
+    fn sound_snapshot(&self) -> SoundSnap {
+        SoundSnap {
+            swing: self.hero.swing,
+            foes_hp: self.foes.iter().map(|f| f.hp.max(0)).sum(),
+            zone: self.zone.id.clone(),
+            hp: self.hero.hp,
+            perfects: self.hero.perfects,
+            dodging: matches!(self.hero.action, fight::Action::Esquiva { .. }),
+            level: self.hero.level.level,
+            boss_intro: self.boss_intro,
+            altar: self.respawn.1,
+            bag: self.hero.inv.bag.iter().map(|s| s.count).sum(),
+        }
+    }
+
+    fn emit_sfx(&mut self, b: SoundSnap) {
+        use super::music::Sfx;
+        let now = self.sound_snapshot();
+        let mut push = |cond: bool, s: Sfx| {
+            if cond && !self.sfx.contains(&s) {
+                self.sfx.push(s);
+            }
+        };
+        push(now.swing != b.swing, Sfx::Swing);
+        push(now.zone == b.zone && now.foes_hp < b.foes_hp, Sfx::Hit);
+        push(now.hp < b.hp, Sfx::Hurt);
+        push(now.perfects > b.perfects, Sfx::Perfect);
+        push(now.dodging && !b.dodging, Sfx::Dodge);
+        push(now.level > b.level, Sfx::LevelUp);
+        push(now.boss_intro > 0.0 && b.boss_intro <= 0.0, Sfx::Roar);
+        push(now.altar != b.altar && now.altar.is_some(), Sfx::Altar);
+        push(now.zone == b.zone && now.bag > b.bag, Sfx::Pickup);
+        // lo que piden las escenas
+        for s in std::mem::take(&mut self.scene_sounds) {
+            if let Some(x) = Sfx::of_scene(&s) {
+                if !self.sfx.contains(&x) {
+                    self.sfx.push(x);
+                }
+            }
+        }
+    }
+
+    fn step_world(&mut self, dt: f32, input: Input) {
         self.time += dt;
         self.play_time += dt as f64;
         // caído: la pantalla de "Caíste" y luego se reaparece en el último altar
@@ -1966,6 +2033,35 @@ mod tests {
         assert_ne!((w.hero.level.level, w.hero.level.xp), xp0, "experiencia de la misión");
         // y se guarda
         assert_eq!(World::from_partida(&w.to_partida()).quests, w.quests);
+    }
+
+    #[test]
+    fn the_world_asks_for_the_sounds_of_what_happens() {
+        use super::super::music::Sfx;
+        let mut w = World::at("sala5");
+        w.hero.boons.vida = 9999;
+        w.hero.recompute();
+        w.hero.hp = w.hero.max_hp;
+        let mut heard = std::collections::BTreeSet::new();
+        for f in 0..60 * 30 {
+            let i = w.auto_fight(f);
+            w.update(1.0 / 60.0, i);
+            heard.extend(w.sfx.drain(..));
+        }
+        for s in [Sfx::Swing, Sfx::Hit, Sfx::Hurt] {
+            assert!(heard.contains(&s), "{s:?}: {heard:?}");
+        }
+        // la escena pide su sonido y el mundo lo traduce
+        w.scene_sounds.push("caracol".into());
+        w.update(1.0 / 60.0, Input::default());
+        assert!(w.sfx.contains(&Sfx::Caracol));
+        // un altar
+        let mut w = World::at("sala5");
+        let altar = w.zone.tiles_of(Cell::Altar)[0];
+        w.hero.pos = zone::tile_center(altar.0, altar.1 + 1);
+        w.hero.facing = Facing::Arriba;
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        assert!(w.sfx.contains(&Sfx::Altar));
     }
 
     #[test]

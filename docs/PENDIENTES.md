@@ -5,7 +5,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 ## Vigente tras el pivote a RPG (2026-11-30)
 
 - **Tianguis:** ahora entra en el ticket 055; Mictecacíhuatl entra como compañera condicional (047/053).
-- **Audio:** nunca se escuchó en una sesión de prueba; revisar en el 056.
+- **Audio (056):** los 11 temas y los efectos del RPG están hechos y probados por código (cobertura, que no sean mudos ni iguales, fundido sin cortes), pero **nadie los ha escuchado**. Claude no puede oírlos: falta que el PO los escuche y diga si suenan bien.
 - **Balance de dones:** pasa al 042 (adaptación cenital) y al 058 (balance del RPG).
 - **Visual del rediseño por revisar jugando** (sección "Rediseño visual"): sigue aplicando a la fuente, la luz y los marcos. Los biomas laterales se rehacen en cenital (029/041).
 - **Narrativa de Tamoanchan (007):** se migra al motor de guion (048) y se revisa junto con el acto 1 (051).
