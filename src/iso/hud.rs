@@ -42,8 +42,7 @@ impl Explorado {
     pub fn cuantas(&self) -> u32 {
         self.bits.iter().map(|b| b.count_ones()).sum()
     }
-    /// Bytes compactos (pares de palabras repetidas: cuántas y cuál), para el guardado v3 (068; mientras, las pruebas).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Bytes compactos (pares de palabras repetidas: cuántas y cuál), para el guardado v3 (068).
     pub fn a_bytes(&self) -> Vec<u8> {
         let mut out = vec![];
         let mut i = 0;
@@ -60,6 +59,17 @@ impl Explorado {
         out
     }
     #[cfg_attr(not(test), allow(dead_code))]
+    /// En hexadecimal, para el guardado (JSON).
+    pub fn a_hex(&self) -> String {
+        self.a_bytes().iter().map(|b| format!("{b:02x}")).collect()
+    }
+    pub fn de_hex(h: &str) -> Option<Explorado> {
+        if !h.len().is_multiple_of(2) {
+            return None;
+        }
+        let b: Option<Vec<u8>> = (0..h.len()).step_by(2).map(|i| u8::from_str_radix(h.get(i..i + 2)?, 16).ok()).collect();
+        Explorado::de_bytes(&b?)
+    }
     pub fn de_bytes(b: &[u8]) -> Option<Explorado> {
         let mut e = Explorado::default();
         let (mut i, mut k) = (0usize, 0usize);
@@ -146,7 +156,6 @@ const JADE: Color = Color::new(0.25, 0.70, 0.55, 1.0);
 
 /// Estado de la interfaz entre cuadros: texturas de los mapas, letrero y avisos.
 pub struct Hud {
-    pub explorado: Explorado,
     minimapa: Option<Texture2D>,
     centro_minimapa: (i32, i32),
     mapa: Option<Texture2D>,
@@ -163,7 +172,7 @@ const MK: f32 = 0.55;
 
 impl Hud {
     pub fn new() -> Hud {
-        Hud { explorado: Explorado::default(), minimapa: None, centro_minimapa: (-999, -999), mapa: None, mapa_abierto: false, retrato: None, letrero: None, ultimo_lugar: None, avisos: vec![] }
+        Hud { minimapa: None, centro_minimapa: (-999, -999), mapa: None, mapa_abierto: false, retrato: None, letrero: None, ultimo_lugar: None, avisos: vec![] }
     }
 
     pub fn retrato(&mut self, s: &super::model::Sprite) {
@@ -198,8 +207,8 @@ impl Hud {
     }
 
     /// Avanza el tiempo, marca lo explorado y rehace el minimapa si el héroe se movió.
-    pub fn actualizar(&mut self, m: &Mundo, heroe: (i32, i32), dt: f32) {
-        self.explorado.marcar(heroe.0, heroe.1, 14);
+    /// Lo explorado lo lleva la partida (se guarda, 068); aquí solo se lee.
+    pub fn actualizar(&mut self, m: &Mundo, heroe: (i32, i32), dt: f32, explorado: &Explorado) {
         if let Some((_, t)) = &mut self.letrero {
             *t -= dt;
             if *t <= 0.0 {
@@ -213,14 +222,14 @@ impl Hud {
         let (cx, cy) = self.centro_minimapa;
         if (heroe.0 - cx).abs() + (heroe.1 - cy).abs() >= 2 || self.minimapa.is_none() {
             self.centro_minimapa = heroe;
-            self.minimapa = Some(self.hacer_minimapa(m, heroe));
+            self.minimapa = Some(Self::hacer_minimapa(m, heroe, explorado));
         }
         // QZ_MAPA_ABIERTO=1: el mapa completo abierto desde el inicio (capturas)
         let pedido = self.mapa.is_none() && std::env::var("QZ_MAPA_ABIERTO").is_ok();
         if is_key_pressed(KeyCode::M) || pedido {
             self.mapa_abierto = !self.mapa_abierto;
             if self.mapa_abierto {
-                self.mapa = Some(self.hacer_mapa(m));
+                self.mapa = Some(Self::hacer_mapa(m, explorado));
             }
         }
     }
@@ -230,7 +239,7 @@ impl Hud {
         [92 + n, 80 + n, 62 + n]
     }
 
-    fn hacer_minimapa(&self, m: &Mundo, c: (i32, i32)) -> Texture2D {
+    fn hacer_minimapa(m: &Mundo, c: (i32, i32), explorado: &Explorado) -> Texture2D {
         let n = (2 * MR) as u16;
         let mut img = Image::gen_image_color(n, n, Color::new(0.0, 0.0, 0.0, 0.0));
         let s2 = std::f32::consts::FRAC_1_SQRT_2;
@@ -244,7 +253,7 @@ impl Hud {
                 let wx = c.0 as f32 + (dx + dy) * s2 * MK;
                 let wy = c.1 as f32 + (dy - dx) * s2 * MK;
                 let (tx, ty) = (wx.floor() as i32, wy.floor() as i32);
-                let col = if self.explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) };
+                let col = if explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) };
                 img.set_pixel(i as u32, j as u32, Color::from_rgba(col[0], col[1], col[2], 255));
             }
         }
@@ -253,13 +262,13 @@ impl Hud {
         t
     }
 
-    fn hacer_mapa(&self, m: &Mundo) -> Texture2D {
+    fn hacer_mapa(m: &Mundo, explorado: &Explorado) -> Texture2D {
         let (n, k) = (512u16, LADO / 512);
         let mut img = Image::gen_image_color(n, n, BLACK);
         for j in 0..n as i32 {
             for i in 0..n as i32 {
                 let (tx, ty) = (i * k, j * k);
-                let col = if self.explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) };
+                let col = if explorado.visto(tx, ty) { color_casilla(m, tx, ty) } else { Self::niebla(tx, ty) };
                 img.set_pixel(i as u32, j as u32, Color::from_rgba(col[0], col[1], col[2], 255));
             }
         }
@@ -478,6 +487,7 @@ mod tests {
         assert!(b.len() < 4000, "lo explorado se guarda compacto: {} bytes", b.len());
         assert_eq!(Explorado::de_bytes(&b), Some(e.clone()));
         assert_eq!(Explorado::de_bytes(&b[..b.len() - 3]), None, "bytes cortados no se aceptan");
+        assert_eq!(Explorado::de_hex(&e.a_hex()), Some(e.clone()), "y en hexadecimal");
         assert!(e.cuantas() > 600);
     }
 

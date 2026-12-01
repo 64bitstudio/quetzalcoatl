@@ -404,6 +404,7 @@ pub async fn run_demo() {
     let mut frame = compose::Frame::new(IW, IH);
     // interfaz del mundo abierto (066)
     let mut ui = hud::Hud::new();
+    let mut explorado = hud::Explorado::default();
     ui.retrato(hero_pj.sprite(model::Anim::Quieto, 0.0, 1));
     let mut aviso_tenoch = false;
     let mut img = Image::gen_image_color(IW as u16, IH as u16, BLACK);
@@ -521,7 +522,8 @@ pub async fn run_demo() {
         if let Some(m) = &scene.mundo {
             let vx = crate::mundo::VOX as f32;
             let hc = ((hero[0] / vx) as i32, (hero[1] / vx) as i32);
-            ui.actualizar(m, hc, dt);
+            explorado.marcar(hc.0, hc.1, 14);
+            ui.actualizar(m, hc, dt, &explorado);
             // el lugar más cercano (cuenca o ancla) a menos de 10 casillas
             let cu = crate::mundo::cuenca::cuenca();
             let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
@@ -543,7 +545,7 @@ pub async fn run_demo() {
                 }
             }
             // en los mapas, solo los lugares ya explorados
-            let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| ui.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
+            let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
             if let Some(tc) = tenoch {
                 marcas.push((tc, true));
             }

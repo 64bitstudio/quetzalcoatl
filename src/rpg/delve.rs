@@ -140,6 +140,10 @@ impl World {
             if let Some((z, _)) = &self.mundo_vuelta {
                 return Ok(z.clone());
             }
+            // ya en el mundo abierto (reaparecer tras caer): el mismo, con sus habitantes y cambios
+            if self.zone.abierto.is_some() {
+                return Ok(self.zone.clone());
+            }
             let semilla = self.flags.get("semilla").map(|&s| s as u64).unwrap_or(21);
             return Ok(Zone::abierta(std::sync::Arc::new(crate::mundo::Mundo::new(semilla))));
         }

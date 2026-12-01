@@ -11,14 +11,24 @@ un temporal y se renombra), y las opciones van aparte.
 
 `QZ_SAVE_DIR=<carpeta>` la cambia; las pruebas y capturas la usan para no tocar el progreso real.
 
-## Aventuras (guardado v2, ticket 039)
+## Aventuras (guardado v3, ticket 068; antes v2, ticket 039)
 
-No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalcoatl/rpg-N.json` (N = 1..3), versión 2.
+No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalcoatl/rpg-N.json` (N = 1..3), versión 3.
+
+**Cambio que rompe compatibilidad** (regla 9, VoBo dedicado del PO, 2026-12-01): las aventuras v2 (el RPG por zonas)
+**no se migran**. Al cargar una ranura v2 se renombra a `rpg-N.v2.bak` (una sola vez; no se borra después) y la
+ranura queda libre para una aventura nueva en el mundo abierto. La versión anterior del juego, que sí las abre, está
+en la etiqueta git `v-zonas`.
 
 | Campo | Para qué |
 |---|---|
-| `version` | Siempre 2. Otra versión, o un archivo dañado, se respalda como `.json.bak` y la ranura queda vacía. |
-| `zona`, `nombre_zona`, `altar` | Dónde se continúa y se reaparece: zona y tile del último altar. |
+| `version` | Siempre 3. Un v2 se respalda como `.v2.bak`; otra versión o un archivo dañado, como `.json.bak`; en ambos casos la ranura queda vacía. |
+| `semilla` | Semilla del mundo abierto (cada aventura, un mundo; la cuenca es la misma). |
+| `era`, `anio` | Era de la historia (1 = la fundación) y año (1325...). |
+| `explorado` | Casillas exploradas del mundo abierto, un bit por casilla, comprimido (pares cantidad/palabra) y en hexadecimal. |
+| `cambios` | Cambios del jugador al mundo: `[x, y, altura, suelo]` por casilla. |
+| `posicion` | Dónde está el héroe en el mundo abierto (píxeles cenitales, 16 por casilla); si se guardó dentro de una mazmorra, el punto al que se vuelve. |
+| `zona`, `nombre_zona`, `altar` | Dónde se continúa y se reaparece: `mundo` (el mundo abierto) o una sala; tile del último altar. |
 | `nivel`, `xp`, `vida`, `tonalli` | Progreso del héroe. |
 | `cacao` | Moneda. Al caer se pierde la mitad. |
 | `bolsa` | Lista de `[id, cantidad]` del catálogo `assets/datos/objetos.ron`. |
@@ -33,9 +43,8 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 | `misiones` | Por misión (ticket 050): `paso` actual, `rama` elegida (si la hubo) y `terminada`. |
 | `grupo` | Compañeros reclutados (tickets 045–047): `tipo` (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`), `nivel`, `xp`, `activo` (a lo más 2) y `orden`. Si falta (guardados anteriores), empieza solo Xólotl. |
 
-**Mundo abierto** (ticket 067): una partida nueva guarda `zona: "mundo"`, la semilla del mundo en
-`banderas.semilla` y la casilla donde está el héroe en `altar` (hasta los altares del viento, 070, y el guardado v3,
-068). Una partida guardada en una zona retirada (Tamoanchan, Tollan...) se abre en el mundo abierto.
+**Mundo abierto** (tickets 067 y 068): `zona: "mundo"`; la semilla va en `semilla` (y en `banderas.semilla`, que usan
+las mazmorras); la posición, en `posicion`.
 
 **Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos
 (`fundacion.ron`, 067). La historia en 3 actos y Tamoanchan se retiraron en el 067 (etiqueta git `v-zonas`). Lo que el

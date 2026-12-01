@@ -182,7 +182,7 @@ impl Vista {
         let ts = crate::rpg::motion::TS;
         let casilla = |p: Vec2| ((p.x / ts) as i32, (p.y / ts) as i32);
         let hc = casilla(w.hero_center());
-        self.hud.actualizar(&self.mundo, hc, dt);
+        self.hud.actualizar(&self.mundo, hc, dt, &w.explorado);
         let cu = crate::mundo::cuenca::cuenca();
         let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
         lugares.extend(self.mundo.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
@@ -196,7 +196,7 @@ impl Vista {
             let quien = e.origen.split(" · ").next().unwrap_or("");
             npcs.iter().find(|(l, _)| crate::rpg::script::actor_of_letter(*l).is_some_and(|a| a.nombre == quien)).map(|(_, p)| (quien.to_string(), casilla(*p)))
         });
-        let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| self.hud.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
+        let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| w.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
         if let Some((_, t)) = &objetivo {
             marcas.push((*t, true));
         }

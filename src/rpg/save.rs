@@ -7,7 +7,11 @@
 //! - **Cambio que rompe compatibilidad** (VoBo de la regla 9, 2026-11-30): el progreso del plataformas
 //!   (`save.json`, versión 1) no se migra; se copia a `save.v1.bak` sin borrar el original y se empieza una
 //!   aventura nueva.
-//! - Todos los campos tienen valor por defecto: agregar campos después no rompe guardados v2.
+//! - Todos los campos tienen valor por defecto: agregar campos después no rompe guardados de la misma versión.
+//! - **Guardado v3** (ticket 068, `docs/definiciones/mundo-abierto-mexica.md` D9; **rompe compatibilidad**, VoBo
+//!   dedicado del PO del 2026-12-01): agrega la semilla del mundo, la era y el año, lo explorado, los cambios del
+//!   jugador y la posición en el mundo abierto. Las ranuras v2 (el RPG por zonas) **no se migran**: se renombran a
+//!   `rpg-N.v2.bak` una sola vez y la ranura queda libre; el respaldo no se borra.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -16,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 pub const SLOTS: usize = 3;
 
 /// Progreso de una mazmorra del Mictlán.
@@ -90,14 +94,26 @@ pub struct Partida {
     pub registro: Registro,
     /// Récords de la mazmorra del día por fecha (ticket 057).
     pub mazmorra_del_dia: BTreeMap<String, super::delve::DailyRecord>,
+    // ---- v3: el mundo abierto (ticket 068)
+    /// Semilla del mundo abierto.
+    pub semilla: u64,
+    /// Era (1 = la fundación) y año del calendario cristiano en que va la historia.
+    pub era: u32,
+    pub anio: i32,
+    /// Casillas exploradas (`Explorado::a_bytes`, en hexadecimal).
+    pub explorado: String,
+    /// Cambios del jugador al mundo: casilla, altura y suelo (`Debug` de `mundo::Suelo`).
+    pub cambios: Vec<(i32, i32, u8, String)>,
+    /// Posición del héroe en el mundo abierto (píxeles cenitales).
+    pub posicion: Option<(f32, f32)>,
 }
 
 impl Default for Partida {
     fn default() -> Self {
         Partida {
             version: VERSION,
-            zona: "tamoanchan".into(),
-            nombre_zona: "Tamoanchan".into(),
+            zona: "mundo".into(),
+            nombre_zona: "México-Tenochtitlan".into(),
             altar: None,
             nivel: 1,
             xp: 0,
@@ -120,6 +136,12 @@ impl Default for Partida {
             misiones: BTreeMap::new(),
             mazmorra_del_dia: BTreeMap::new(),
             registro: Registro::default(),
+            semilla: 0,
+            era: 1,
+            anio: 1325,
+            explorado: String::new(),
+            cambios: Vec::new(),
+            posicion: None,
         }
     }
 }
@@ -200,6 +222,16 @@ pub fn load_slot(dir: &Path, slot: usize) -> (Option<Partida>, Status) {
     };
     match value.get("version").and_then(|v| v.as_u64()) {
         Some(v) if v == VERSION as u64 => {}
+        // el RPG por zonas (v2): no se migra; se respalda como `rpg-N.v2.bak` y la ranura queda libre (068)
+        Some(2) => {
+            let base = path.with_extension("v2.bak");
+            let backup = if base.exists() { (1..).map(|n| PathBuf::from(format!("{}.{n}", base.display()))).find(|p| !p.exists()).expect("nombre libre") } else { base };
+            if fs::rename(&path, &backup).is_err() {
+                let _ = fs::copy(&path, &backup);
+                let _ = fs::remove_file(&path);
+            }
+            return (None, Status::Recovered { backup, reason: "aventura del RPG por zonas (v2): no se migra al mundo abierto".into() });
+        }
         Some(v) => return recover(&path, format!("versión {v} desconocida (se esperaba {VERSION})")),
         None => return recover(&path, "falta el número de versión".into()),
     }
@@ -272,7 +304,31 @@ mod tests {
         p.dialogos_vistos.insert("c01".into());
         p.avisos_vistos.push(("prueba".into(), b'1'));
         p.mazmorras.insert(1, Mazmorra { superada: true, visitas: 3 });
+        p.semilla = 4242;
+        p.era = 1;
+        p.anio = 1337;
+        p.explorado = "0a0b".into();
+        p.cambios.push((500, 501, 20, "Pasto".into()));
+        p.posicion = Some((7900.5, 8100.0));
         p
+    }
+
+    #[test]
+    fn a_v2_slot_is_backed_up_once_and_the_slot_becomes_free() {
+        let d = tmp("v2");
+        let v2 = r#"{"version":2,"zona":"tamoanchan","nivel":5}"#;
+        fs::write(slot_path(&d, 0), v2).unwrap();
+        let (p, st) = load_slot(&d, 0);
+        assert!(p.is_none());
+        let Status::Recovered { backup, .. } = st else { panic!("se respalda: {st:?}") };
+        assert_eq!(backup, d.join("rpg-1.v2.bak"));
+        assert_eq!(fs::read_to_string(&backup).unwrap(), v2, "el respaldo es el original");
+        assert!(!slot_path(&d, 0).exists(), "la ranura queda libre");
+        assert_eq!(load_slot(&d, 0).1, Status::Empty, "y vacía en la siguiente carga");
+        // una partida nueva en esa ranura no toca el respaldo
+        save_slot(&d, 0, &sample()).unwrap();
+        assert_eq!(load_slot(&d, 0).1, Status::Loaded);
+        assert_eq!(fs::read_to_string(&backup).unwrap(), v2);
     }
 
     #[test]
@@ -317,8 +373,8 @@ mod tests {
         assert!(d.join("rpg-1.json.bak").exists());
         fs::write(slot_path(&d, 2), r#"{"version":9}"#).unwrap();
         assert!(matches!(load_slot(&d, 2).1, Status::Recovered { .. }));
-        // un campo nuevo que falta no rompe un v2
-        fs::write(slot_path(&d, 1), r#"{"version":2,"nivel":4}"#).unwrap();
+        // un campo nuevo que falta no rompe un v3
+        fs::write(slot_path(&d, 1), r#"{"version":3,"nivel":4}"#).unwrap();
         let (p, st) = load_slot(&d, 1);
         assert_eq!(st, Status::Loaded);
         assert_eq!(p.unwrap().nivel, 4);
