@@ -149,6 +149,7 @@ fn fuegos_de(m: &Mundo) -> Vec<[f32; 3]> {
         .chain(&m.red.dibujos)
         .flat_map(|d| match *d {
             D::Templo { cx, cy, z0 } => vec![[(cx - 6) as f32, (cy + 8) as f32, (z0 + 31) as f32], [(cx + 6) as f32, (cy + 8) as f32, (z0 + 31) as f32]],
+            D::TemploEtapa { cx, cy, z0 } => vec![[(cx - 6) as f32, (cy + 8) as f32, (z0 + 24) as f32], [(cx + 6) as f32, (cy + 8) as f32, (z0 + 24) as f32]],
             D::TemploTule { cx, cy, z0 } => vec![[cx as f32, (cy + 7) as f32, (z0 + 6) as f32]],
             _ => vec![],
         })
@@ -174,6 +175,10 @@ fn tipo_de_habitante(k: u8) -> i32 {
         b'g' => 101,
         // Mictlantecuhtli en su casa (073), en escala de dios
         b'd' => 210 + GRANDE,
+        // la era de la fundación (074): señores y guerreros
+        b'f' | b'O' => 0,
+        b'+' => 100,
+        b'=' => 101,
         _ => 1,
     }
 }
@@ -380,9 +385,13 @@ impl Vista {
         let journal = crate::rpg::quests::journal(&w.quests);
         let activa = journal.iter().find(|e| e.objetivo.is_some());
         let npcs = w.npcs();
+        // el rastreador apunta a quien diga el paso (074) o, si no dice, a quien dio la misión
         let objetivo = activa.and_then(|e| {
-            let quien = e.origen.split(" · ").next().unwrap_or("");
-            npcs.iter().find(|(l, _)| crate::rpg::script::actor_of_letter(*l).is_some_and(|a| a.nombre == quien)).map(|(_, p)| (quien.to_string(), casilla(*p)))
+            let quien = match &e.hacia {
+                Some(id) => crate::rpg::script::actor(id).map(|a| a.nombre.clone()).unwrap_or_default(),
+                None => e.origen.split(" · ").next().unwrap_or("").to_string(),
+            };
+            npcs.iter().find(|(l, _)| crate::rpg::script::actor_of_letter(*l).is_some_and(|a| a.nombre == quien)).map(|(_, p)| (quien.clone(), casilla(*p)))
         });
         let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| w.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
         if let Some((_, t)) = &objetivo {

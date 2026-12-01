@@ -105,6 +105,8 @@ pub enum Efecto {
     FuegoNuevo,
     /// Lleva la historia a ese año (los hitos de la era, ticket 069).
     Anio(i32),
+    /// Aparecen `n` guerreros humanos alrededor del héroe y se cuentan sus capturas en `capturas_mision` (074).
+    Guerreros(u32),
     /// Lleva al héroe a esa zona con un fundido (`mundo`: de vuelta al mundo abierto, al punto que dejó; 073).
     Ir(String),
 }
@@ -173,7 +175,9 @@ pub const FILES: [(&str, &str); 2] = [("fundacion.ron", include_str!("../../asse
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
 /// escritas.
 #[cfg(test)]
-pub const ENGINE_FLAGS: [(&str, &str); 4] = [
+pub const ENGINE_FLAGS: [(&str, &str); 6] = [
+    ("cautivos", "world.rs: `capturar` cuenta los cautivos (071)"),
+    ("capturas_mision", "world.rs: `capturar` y el efecto `Guerreros` (074)"),
     ("final", "world.rs: el efecto `Final` aplica la regla de endings.rs"),
     ("semilla", "delve.rs: semilla de las mazmorras"),
     ("codices_hallados", "delve.rs: Códices encontrados en cofres y salas de reto"),

@@ -1,0 +1,13 @@
+// Habitantes del mundo abierto (ticket 074): quién está de pie en cada lugar de la cuenca y desde cuándo. `cerca` es
+// el desplazamiento (en casillas) desde el centro del lugar; se busca la casilla pisable más cercana. `si`: cuándo está
+// (sin condiciones, siempre). Tenoch se coloca aparte, frente al templo (067).
+(
+    habitantes: [
+        (actor: "xochimilca", lugar: "Xochimilco", cerca: (-6, -6)),
+        (actor: "recaudador", lugar: "Azcapotzalco", cerca: (10, 8)),
+        (actor: "tlatelolca", lugar: "Tlatelolco", cerca: (3, 3)),
+        (actor: "acamapichtli", lugar: "Culhuacan", cerca: (-8, -8)),
+        (actor: "itzcoatl", lugar: "Tenochtitlan", cerca: (4, 6), si: [Bandera("maxtla", 1)]),
+        (actor: "nezahualcoyotl", lugar: "Texcoco", cerca: (-10, 6), si: [Bandera("maxtla", 1)]),
+    ],
+)

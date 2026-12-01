@@ -12,6 +12,7 @@ pub mod foe;
 pub mod foe_art;
 pub mod party;
 pub mod path;
+pub mod piloto;
 pub mod quests;
 pub mod dungeon;
 pub mod economy;
@@ -286,6 +287,8 @@ pub async fn run() {
     // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea; QZ_AUTO=prologo: el piloto del prólogo (073)
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let prologo_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "prologo");
+    // QZ_AUTO=era: el piloto de las misiones de la era (074)
+    let era_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "era");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
     let advance_every: Option<u32> = std::env::var("QZ_AVANZA").ok().and_then(|v| v.parse().ok());
@@ -297,7 +300,9 @@ pub async fn run() {
     let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let mut input = if prologo_pilot {
+        let mut input = if era_pilot {
+            w.auto_era(frames)
+        } else if prologo_pilot {
             w.auto_prologo(frames)
         } else if fight_pilot {
             w.auto_fight(frames)

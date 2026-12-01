@@ -56,7 +56,45 @@
                 CamaraHeroe(1.0),
             ],
         ),
-        // el Fuego Nuevo (ticket 069): cierra una era y abre la siguiente. Borrador para el PO.
+        // la era de la fundación (074): el salto a 1376
+        (
+            id: "acamapichtli",
+            disparador: Ninguno,
+            comandos: [
+                Fundido(1.0, 1.0),
+                Decir("xolotl", "Pasan los años, hermano. Tenoch murió, y los mexicas no tienen quién los gobierne."),
+                Decir("xolotl", "Quieren un señor de linaje tolteca. En Culhuacan vive uno: Acamapichtli."),
+                Fundido(0.0, 1.0),
+            ],
+        ),
+        // la era de la fundación (074): la muerte de Chimalpopoca abre la guerra tepaneca (sin detalle de la muerte)
+        (
+            id: "chimalpopoca",
+            disparador: Ninguno,
+            comandos: [
+                Fundido(1.0, 1.0),
+                Decir("xolotl", "Pasan los años, hermano. A Acamapichtli lo siguió Huitzilíhuitl, y a él, Chimalpopoca."),
+                Decir("maxtla", "Tezozómoc murió. Azcapotzalco es mío, y el tlatoani de los mexicas me estorba."),
+                Decir("quetzalcoatl", "Maxtla manda matar a Chimalpopoca. Los mexicas eligen a Itzcóatl, y los tepanecas les cierran el lago."),
+                Efectos([Anio(1427)]),
+                Fundido(0.0, 1.0),
+            ],
+        ),
+        // el cierre de la era (074): la Triple Alianza, y Quetzalcóatl duerme hasta el Fuego Nuevo
+        (
+            id: "fin_era",
+            disparador: Ninguno,
+            comandos: [
+                Fundido(1.0, 1.0),
+                Decir("quetzalcoatl", "Azcapotzalco cayó. Tenochtitlan, Texcoco y Tlacopan se juran alianza: es 1428."),
+                Decir("xolotl", "Los que llegaron sin nada ahora mandan en el lago, hermano."),
+                Decir("quetzalcoatl", "Los vi fundar, pagar tributo, separarse, elegir señores y vencer. Ahora duermo hasta el próximo Fuego Nuevo."),
+                Fundido(0.0, 1.0),
+                Efectos([FuegoNuevo]),
+            ],
+        ),
+        // el Fuego Nuevo (ticket 069): cierra una era y abre la siguiente. Al cerrar la de la fundación, despierta en
+        // 1455, el siguiente año 2 Ácatl (074). Borrador para el PO.
         (
             id: "fuego_nuevo",
             disparador: FuegoNuevo,
@@ -64,7 +102,9 @@
                 Fundido(1.0, 1.0),
                 Decir("xolotl", "Se apagan todos los fuegos, hermano. Si el Sol no sale, las tzitzimime bajarán a comernos."),
                 Decir("quetzalcoatl", "En el cerro de la Estrella encienden el fuego en el pecho de un cautivo. El Sol camina otra vez."),
-                Decir("quetzalcoatl", "Duermo, y despertaré cuando se cumpla otra atadura de años."),
+                Efectos([Anio(1455), Pon("fin_tramo", 1)]),
+                Decir("xolotl", "Despierta, hermano: es 1455. La alianza de los tres señoríos ya manda más allá del lago."),
+                Decir("quetzalcoatl", "Otra atadura de años. Veamos qué han hecho con ella."),
                 Fundido(0.0, 1.5),
             ],
         ),

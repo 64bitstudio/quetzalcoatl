@@ -114,6 +114,20 @@ personajes de vóxeles finos, cuando ya haya animación:
   tiempo en el mundo abierto y en las salas. Viene de antes del 072. Desde el 073 los compañeros ceden el turno a
   cualquier otro habitante al alcance (antes Xólotl tapaba a Mictlantecuhtli). Propuesta: no mostrar la etiqueta de
   los compañeros salvo que tengan algo nuevo que decir.
+- **Guion de la era de la fundación (074), revisión del PO pendiente:** `assets/historia/fundacion.ron`,
+  `misiones.ron` (seis misiones), `escenas.ron` (`acamapichtli`, `chimalpopoca`, `fin_era`, `fuego_nuevo`) y
+  `habitantes.ron`. Decisiones tomadas para revisar:
+  - **Las tres decisiones mayores son creativas:**
+    - el tributo: cumplir o desafiar; desafiar trae una pelea y suma al guerrero águila;
+    - Tlatelolco: hermanos, con mercado y chinampas, o rivales;
+    - Acamapichtli: revelarse o callar; callar suma a Cihuacóatl, patrona de Culhuacan.
+  - **El tributo imposible** (la chinampa que flota y la garza que empolla) es la leyenda que recoge Durán; en el juego se cuenta como lo que "cuentan los viejos".
+  - **Saltos de tiempo:** de 1337 se pasa a 1376, y Tenoch "ya murió" (c. 1363). Huitzilíhuitl solo se menciona.
+  - **Nezahualcóyotl** espera "en las afueras de Texcoco". En la crónica andaba exiliado; es una licencia.
+  - **El cierre** (1428) duerme a Quetzalcóatl hasta el Fuego Nuevo de 1455, siguiente año 2 Ácatl, y no hay contenido de la era II: termina el tramo.
+- **Templo de Tenochtitlan en 1376 (074):** el templo doble de cuatro cuerpos (063) no cabía en el islote y lo
+  dejaba sin paso de tierra; ahora la etapa de 1376 es de tres cuerpos (`TemploEtapa`). El grande queda para las
+  eras siguientes, cuando el islote crezca con chinampas y calzadas.
 - **Guion del prólogo (073), revisión del PO pendiente:** `assets/historia/prologo.ron` y las escenas `prologo`,
   `apanohuaya` y `codornices` de `escenas.ron`. Sigue la Leyenda de los Soles. El autosacrificio de la creación se
   cuenta sin detalle ("me punzo y dejo caer mi sangre"). Los pasos del Mictlán del mapa (Apanohuaya, Tepeme
