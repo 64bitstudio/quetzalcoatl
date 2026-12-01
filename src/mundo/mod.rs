@@ -517,37 +517,35 @@ impl Mundo {
 impl Mundo {
     /// Vista cenital del mundo, un píxel por casilla (revisión del mapa; base del minimapa del 066).
     pub fn vista_cenital(&self) -> Vec<[u8; 3]> {
-        let mut out = Vec::with_capacity((LADO * LADO) as usize);
-        for ty in 0..LADO {
-            for tx in 0..LADO {
-                let c = self.casilla(tx, ty);
-                let col = if self.obras.ocupadas.contains(&(tx, ty)) {
-                    [190, 60, 40]
-                } else if c.agua() {
-                    let k = c.alt as f32 / NIVEL_AGUA as f32;
-                    [(30.0 + 60.0 * k) as u8, (90.0 + 80.0 * k) as u8, (140.0 + 50.0 * k) as u8]
-                } else {
-                    let b: [f32; 3] = match c.suelo {
-                        Suelo::Pasto => [100.0, 160.0, 60.0],
-                        Suelo::Seco => [190.0, 170.0, 110.0],
-                        Suelo::Hojarasca => [70.0, 110.0, 50.0],
-                        Suelo::Selva => [40.0, 130.0, 50.0],
-                        Suelo::Roca => [140.0, 135.0, 125.0],
-                        Suelo::Arena => [220.0, 200.0, 150.0],
-                        Suelo::Lodo => [120.0, 100.0, 80.0],
-                        Suelo::Nieve => [245.0, 248.0, 255.0],
-                        Suelo::Chinampa => [90.0, 70.0, 40.0],
-                        Suelo::Calzada | Suelo::Camino => [210.0, 190.0, 160.0],
-                        Suelo::Puente => [120.0, 80.0, 40.0],
-                        Suelo::Rio => [70.0, 140.0, 190.0],
-                    };
-                    let k = 0.7 + (c.alt as f32 / 90.0) * 0.6;
-                    [(b[0] * k).min(255.0) as u8, (b[1] * k).min(255.0) as u8, (b[2] * k).min(255.0) as u8]
-                };
-                out.push(col);
-            }
+        (0..LADO * LADO).map(|i| self.color_cenital(i % LADO, i / LADO)).collect()
+    }
+
+    /// Color de una casilla vista desde arriba (mapas y minimapa).
+    pub fn color_cenital(&self, tx: i32, ty: i32) -> [u8; 3] {
+        let c = self.casilla(tx, ty);
+        if self.obras.ocupadas.contains(&(tx, ty)) || self.red.ocupadas.contains(&(tx, ty)) {
+            return [190, 60, 40];
         }
-        out
+        if c.agua() {
+            let k = (c.alt as f32 / NIVEL_AGUA as f32).min(1.0);
+            return [(30.0 + 60.0 * k) as u8, (90.0 + 80.0 * k) as u8, (140.0 + 50.0 * k) as u8];
+        }
+        let b: [f32; 3] = match c.suelo {
+            Suelo::Pasto => [100.0, 160.0, 60.0],
+            Suelo::Seco => [190.0, 170.0, 110.0],
+            Suelo::Hojarasca => [70.0, 110.0, 50.0],
+            Suelo::Selva => [40.0, 130.0, 50.0],
+            Suelo::Roca => [140.0, 135.0, 125.0],
+            Suelo::Arena => [220.0, 200.0, 150.0],
+            Suelo::Lodo => [120.0, 100.0, 80.0],
+            Suelo::Nieve => [245.0, 248.0, 255.0],
+            Suelo::Chinampa => [90.0, 70.0, 40.0],
+            Suelo::Calzada | Suelo::Camino => [210.0, 190.0, 160.0],
+            Suelo::Puente => [120.0, 80.0, 40.0],
+            Suelo::Rio => [70.0, 140.0, 190.0],
+        };
+        let k = 0.7 + (c.alt as f32 / 90.0) * 0.6;
+        [(b[0] * k).min(255.0) as u8, (b[1] * k).min(255.0) as u8, (b[2] * k).min(255.0) as u8]
     }
 }
 

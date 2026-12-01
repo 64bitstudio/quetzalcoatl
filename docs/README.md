@@ -94,6 +94,7 @@ QZ_ISO=piezas|obras|agua cargo run --release      # láminas de piezas para revi
 QZ_ISO=mundo QZ_BANDERAS=templo_de_piedra,chinampas_tenochtitlan,calzada_iztapalapa cargo run --release   # obras de la era (063)
 QZ_MAPA=mundo.png QZ_SEED=21 cargo run --release   # vista cenital del mundo abierto, una casilla por píxel
 QZ_ISO=mundo QZ_LUGAR=Tula cargo run --release     # aparecer junto a un lugar o ancla (Teotihuacan, Tula, Xochicalco, Cholula...)
+QZ_ISO=mundo QZ_MAPA_ABIERTO=1 cargo run --release # con el mapa del mundo abierto (en el juego: tecla M)
 ```
 
 ## El juego de plataformas anterior
