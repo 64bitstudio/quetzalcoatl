@@ -417,6 +417,64 @@ fn remolino(back: bool, action: u8, i: usize) -> Canvas {
     cv
 }
 
+/// Tepetl, el cerro que choca (guardián del nivel 2): gólem de peñascos con ojos de jade. 64×64, ancla en los pies.
+/// `action`: 0 caminar, 1 preparar (brazos arriba), 2 golpear (brazos al suelo), 3 daño.
+fn golem(back: bool, side: bool, action: u8, i: usize) -> Canvas {
+    let mut cv = Canvas::new(64, 64);
+    let base = vec2(32.0, 61.0);
+    let rock = Ramp::hex4(0x2a2026, 0x4a3a40, 0x6e5a5e, 0x9a8486);
+    let moss = Ramp::hex4(0x1a2a1a, 0x2e4a2a, 0x4a6e3a, 0x7a9a5a);
+    let sway = if action == 0 { (i as f32 / 4.0 * TAU).sin() * 1.2 } else { 0.0 };
+    let lift = match action {
+        1 => -12.0,
+        2 => 8.0,
+        _ => 0.0,
+    };
+    let boulder = |cv: &mut Canvas, c: Vec2, rx: f32, ry: f32, r: &Ramp| {
+        let mut b = Canvas::new(64, 64);
+        b.ellipse(c.x, c.y, rx, ry, r.m());
+        volume(&mut b, c.x - rx * 0.3, c.y - ry * 0.4, rx * 1.2, ry * 1.2, r);
+        // grietas
+        b.recolor(|x, y, col| if (x * 3 + y * 5) % 11 == 0 { r.d() } else { col });
+        cv.blit(&b, 0, 0, true);
+    };
+    // piernas
+    for s in [-1.0f32, 1.0] {
+        let step = if action == 0 && ((s > 0.0) == i.is_multiple_of(2)) { 1.5 } else { 0.0 };
+        boulder(&mut cv, base + vec2(s * 9.0, -6.0 - step), 6.0, 6.5, &rock);
+    }
+    // torso
+    let body = base + vec2(sway, -24.0);
+    boulder(&mut cv, body, 16.0, 13.0, &rock);
+    // musgo encima
+    let mut m = Canvas::new(64, 64);
+    m.ellipse(body.x - 2.0, body.y - 9.0, 11.0, 4.0, moss.m());
+    volume(&mut m, body.x - 4.0, body.y - 11.0, 12.0, 5.0, &moss);
+    cv.blit(&m, 0, 0, true);
+    // brazos
+    for s in [-1.0f32, 1.0] {
+        let sh = body + vec2(s * 15.0, -4.0);
+        let hand = if side { sh + vec2(s * 4.0 + 6.0, 14.0 + lift) } else { sh + vec2(s * 6.0, 14.0 + lift) };
+        boulder(&mut cv, sh.lerp(hand, 0.5), 5.0, 6.0, &rock);
+        boulder(&mut cv, hand, 6.5, 6.0, &rock);
+    }
+    // cabeza
+    let head = body + vec2(if side { 6.0 } else { 0.0 }, -15.0);
+    boulder(&mut cv, head, 8.0, 7.0, &rock);
+    if !back {
+        let eye = if action == 1 { hex(0xffe040) } else { hex(0x3ef0a0) };
+        for dx in [-3.0f32, 3.0] {
+            if side && dx < 0.0 {
+                continue;
+            }
+            cv.ellipse(head.x + dx, head.y, 1.6, 1.3, eye);
+        }
+        cv.line(head + vec2(-3.0, 3.5), head + vec2(3.0, 3.5), hex(0x140c10));
+    }
+    sprites::finish(&mut cv, hex(0xe0f0d0));
+    cv
+}
+
 /// Lienzos de un tipo para una vista: (caminar ×4, preparar, golpear, daño) y su ancla.
 pub fn canvases(kind: FoeKind, v: Option<View>) -> (Vec<Canvas>, Canvas, Canvas, Canvas, Vec2) {
     let variant = match kind {
@@ -425,6 +483,10 @@ pub fn canvases(kind: FoeKind, v: Option<View>) -> (Vec<Canvas>, Canvas, Canvas,
         _ => 0,
     };
     match kind {
+        FoeKind::GuardianCerro => {
+            let (back, side) = (v == Some(View::Espaldas), v.is_none());
+            ((0..4).map(|i| golem(back, side, 0, i)).collect(), golem(back, side, 1, 0), golem(back, side, 2, 0), golem(back, side, 3, 1), vec2(32.0, 61.0))
+        }
         FoeKind::Perro | FoeKind::Jaguar | FoeKind::Ahuizotl => ((0..4).map(|i| beast(kind, v, 0, i)).collect(), beast(kind, v, 1, 0), beast(kind, v, 2, 0), beast(kind, v, 3, 1), vec2(AX, AY)),
         FoeKind::Itztli => ((0..4).map(|i| itztli(0, i)).collect(), itztli(1, 0), itztli(2, 2), itztli(3, 1), vec2(AX, AY)),
         FoeKind::Remolino => {
@@ -504,6 +566,18 @@ mod tests {
             }
             // los cuadros de caminar cambian
             assert_ne!(f[0].data, f[1].data, "{k:?}: no se anima");
+        }
+    }
+
+    #[test]
+    fn the_hill_guardian_has_its_own_art() {
+        for v in [Some(View::Frente), Some(View::Espaldas), None] {
+            let (walk, w, st, h, a) = canvases(FoeKind::GuardianCerro, v);
+            assert_eq!(a, vec2(32.0, 61.0));
+            for c in walk.iter().chain([&w, &st, &h]) {
+                assert!(c.data.iter().filter(|p| p.a > 0.5).count() > 600);
+            }
+            assert_ne!(walk[0].data, walk[1].data);
         }
     }
 

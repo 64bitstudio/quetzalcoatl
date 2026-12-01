@@ -38,7 +38,17 @@ pub enum FoeKind {
     /// `h` Ahuízotl de las aguas negras: nada bajo tierra sin poder ser golpeado, marca dónde va a salir y
     /// muerde; al salir queda expuesto un momento.
     Ahuizotl,
+    // ---- guardianes (ticket 043): `R` nivel 1, `S` 2, `V` 4, `W` 5, `Z` 7, `I` 8
+    GuardianPerro,
+    GuardianCerro,
+    GuardianViento,
+    GuardianBandera,
+    GuardianJaguar,
+    GuardianAhuizotl,
 }
+
+/// Guardianes de los niveles (ver `guardian.rs`).
+pub const GUARDIAN_KINDS: [FoeKind; 6] = [FoeKind::GuardianPerro, FoeKind::GuardianCerro, FoeKind::GuardianViento, FoeKind::GuardianBandera, FoeKind::GuardianJaguar, FoeKind::GuardianAhuizotl];
 
 pub const ENEMY_KINDS: [FoeKind; 10] = [
     FoeKind::Esqueleto,
@@ -107,6 +117,12 @@ impl FoeKind {
             b'w' => Some(FoeKind::Remolino),
             b'j' => Some(FoeKind::Jaguar),
             b'h' => Some(FoeKind::Ahuizotl),
+            b'R' => Some(FoeKind::GuardianPerro),
+            b'S' => Some(FoeKind::GuardianCerro),
+            b'V' => Some(FoeKind::GuardianViento),
+            b'W' => Some(FoeKind::GuardianBandera),
+            b'Z' => Some(FoeKind::GuardianJaguar),
+            b'I' => Some(FoeKind::GuardianAhuizotl),
             _ => None,
         }
     }
@@ -125,6 +141,13 @@ impl FoeKind {
             FoeKind::Remolino => Stats { hp: 12, speed: 30.0, aggro: 150.0, reach: 92.0, windup: 0.7, strike: 0.2, recover: 1.0, dmg: 1, flies: true, keep: 60.0, xp: 10, ..s },
             FoeKind::Jaguar => Stats { hp: 24, speed: 46.0, aggro: 150.0, reach: 64.0, windup: 0.5, strike: 0.3, recover: 0.8, dmg: 3, xp: 18, ..s },
             FoeKind::Ahuizotl => Stats { hp: 18, speed: 34.0, aggro: 150.0, reach: 70.0, windup: 0.75, strike: 0.2, recover: 1.3, dmg: 3, xp: 16, ..s },
+            // guardianes: mucha vida, alcance de pelea de jefe; los tiempos se ajustan por ataque y fase
+            FoeKind::GuardianPerro => Stats { hp: 150, speed: 48.0, aggro: 400.0, reach: 120.0, windup: 0.6, strike: 0.35, recover: 0.7, dmg: 3, xp: 120, ..s },
+            FoeKind::GuardianCerro => Stats { hp: 200, defense: 2, speed: 18.0, aggro: 400.0, reach: 140.0, windup: 0.9, strike: 0.2, recover: 1.0, dmg: 4, xp: 150, ..s },
+            FoeKind::GuardianViento => Stats { hp: 170, speed: 26.0, aggro: 400.0, reach: 150.0, windup: 0.8, strike: 0.2, recover: 0.9, dmg: 3, flies: true, keep: 70.0, xp: 170, ..s },
+            FoeKind::GuardianBandera => Stats { hp: 200, defense: 2, speed: 30.0, aggro: 400.0, reach: 130.0, windup: 0.7, strike: 0.45, recover: 0.9, dmg: 4, xp: 190, ..s },
+            FoeKind::GuardianJaguar => Stats { hp: 230, speed: 50.0, aggro: 400.0, reach: 110.0, windup: 0.55, strike: 0.32, recover: 0.6, dmg: 4, xp: 240, ..s },
+            FoeKind::GuardianAhuizotl => Stats { hp: 190, speed: 40.0, aggro: 400.0, reach: 150.0, windup: 0.9, strike: 0.25, recover: 1.4, dmg: 4, xp: 260, ..s },
         }
     }
 
@@ -136,9 +159,30 @@ impl FoeKind {
         self.stats().defense
     }
 
-    /// Caja de colisión (pies).
+    /// Caja de colisión (pies): los guardianes son más anchos.
     pub fn size(self) -> Vec2 {
-        vec2(10.0, 6.0)
+        if self.is_guardian() {
+            vec2(16.0, 10.0)
+        } else {
+            vec2(10.0, 6.0)
+        }
+    }
+
+    pub fn is_guardian(self) -> bool {
+        GUARDIAN_KINDS.contains(&self)
+    }
+
+    /// Arte que usa y a qué escala se dibuja (los guardianes reutilizan el de su especie, más grande).
+    pub fn art(self) -> (FoeKind, f32) {
+        match self {
+            FoeKind::GuardianPerro => (FoeKind::Perro, 1.7),
+            FoeKind::GuardianCerro => (FoeKind::GuardianCerro, 1.0),
+            FoeKind::GuardianViento => (FoeKind::Remolino, 2.0),
+            FoeKind::GuardianBandera => (FoeKind::Escudo, 1.7),
+            FoeKind::GuardianJaguar => (FoeKind::Jaguar, 1.6),
+            FoeKind::GuardianAhuizotl => (FoeKind::Ahuizotl, 1.7),
+            k => (k, 1.0),
+        }
     }
 
     /// Altura a la que flota (los voladores se dibujan más arriba que su sombra).
@@ -147,6 +191,7 @@ impl FoeKind {
             FoeKind::Murcielago => 14.0,
             FoeKind::Tzitzimitl => 10.0,
             FoeKind::Remolino => 8.0,
+            FoeKind::GuardianViento => 14.0,
             _ => 0.0,
         }
     }
@@ -158,6 +203,12 @@ pub enum Telegraph {
     Circulo { c: Vec2, r: f32 },
     /// Banda de `a` a `b` con medio ancho `w`.
     Linea { a: Vec2, b: Vec2, w: f32 },
+    /// Onda de choque: anillo de `r_in` a `r` alrededor de `c` (ticket 043).
+    Anillo { c: Vec2, r_in: f32, r: f32 },
+    /// Navajas en cruz (4 líneas) o en estrella (8) desde `c`.
+    Cruz { c: Vec2, len: f32, w: f32, diag: bool },
+    /// Varios círculos (rocas que caen, lugares donde emerge): los primeros `n` de `c`.
+    Rocas { c: [Vec2; 4], n: u8, r: f32 },
 }
 
 impl Telegraph {
@@ -169,8 +220,23 @@ impl Telegraph {
                 let t = ((p - a).dot(ab) / ab.length_squared().max(1e-4)).clamp(0.0, 1.0);
                 (p - (a + ab * t)).length() <= w
             }
+            Telegraph::Anillo { c, r_in, r } => {
+                let d = (p - c).length();
+                d >= r_in && d <= r
+            }
+            Telegraph::Cruz { c, len, w, diag } => cross_dirs(diag).iter().any(|d| Telegraph::Linea { a: c, b: c + *d * len, w }.contains(p)),
+            Telegraph::Rocas { c, n, r } => c.iter().take(n as usize).any(|q| (p - *q).length() <= r),
         }
     }
+}
+
+/// Direcciones de las navajas en cruz (o en estrella).
+pub fn cross_dirs(diag: bool) -> Vec<Vec2> {
+    let n = if diag { 8 } else { 4 };
+    (0..n).map(|k| {
+        let a = k as f32 * std::f32::consts::TAU / n as f32;
+        vec2(a.cos(), a.sin())
+    }).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -190,6 +256,8 @@ pub enum Event {
     Golpe { zone: Telegraph, dmg: i32, push: f32 },
     /// Proyectil (flecha).
     Disparo { pos: Vec2, vel: Vec2, dmg: i32 },
+    /// Un guardián invoca enemigos a su alrededor.
+    Invoca { kind: FoeKind, n: u8, at: Vec2 },
 }
 
 /// Resultado de que el héroe golpee a un enemigo.
@@ -244,6 +312,8 @@ pub struct Foe {
     pub wet: f32,
     /// Su caída ya se contó para los efectos de los dones.
     pub reported: bool,
+    /// Guardián: su patrón y fase (ticket 043).
+    pub boss: Option<super::guardian::Boss>,
 }
 
 /// La cuadrícula vista por un volador: solo los muros y objetos altos lo detienen.
@@ -280,7 +350,7 @@ impl Foe {
             repath: 0.0,
             hit_done: false,
             walk: 0.0,
-            hidden: kind == FoeKind::Ahuizotl,
+            hidden: matches!(kind, FoeKind::Ahuizotl | FoeKind::GuardianAhuizotl),
             max_hp: kind.max_hp(),
             elite: false,
             burn: 0.0,
@@ -288,6 +358,16 @@ impl Foe {
             burn_tick: 0.0,
             wet: 0.0,
             reported: false,
+            boss: kind.is_guardian().then(super::guardian::Boss::default),
+        }
+    }
+
+    /// Versión de repaso de un guardián (la mazmorra ya estaba superada): 70% de vida.
+    pub fn make_review(&mut self) {
+        if let Some(b) = self.boss.as_mut() {
+            b.review = true;
+            self.max_hp = super::guardian::review_hp(self.kind.max_hp());
+            self.hp = self.max_hp;
         }
     }
 
@@ -331,7 +411,7 @@ impl Foe {
         if self.hidden {
             return Received::Bloqueo;
         }
-        if self.kind == FoeKind::Escudo && !matches!(self.state, State::Aturdido { .. }) {
+        if matches!(self.kind, FoeKind::Escudo | FoeKind::GuardianBandera) && !matches!(self.state, State::Aturdido { .. }) {
             let toward = (from - self.center()).normalize_or_zero();
             let front = toward.dot(super::fight::facing_vec(self.facing)) > 0.3;
             if front && !heavy {
@@ -438,6 +518,9 @@ impl Foe {
             }
             return None;
         }
+        if self.boss.is_some() {
+            return self.update_guardian(z, hero, dt, st);
+        }
         let c = self.center();
         let to_hero = hero - c;
         let dist = to_hero.length();
@@ -494,7 +577,7 @@ impl Foe {
                         FoeKind::Arquero => {
                             let (a, b) = match zone {
                                 Telegraph::Linea { a, b, .. } => (a, b),
-                                Telegraph::Circulo { c, .. } => (c, hero),
+                                _ => (self.center(), hero),
                             };
                             Event::Disparo { pos: a, vel: (b - a).normalize_or_zero() * 170.0, dmg: st.dmg }
                         }
@@ -507,6 +590,7 @@ impl Foe {
                     let target = match zone {
                         Telegraph::Linea { a, b, .. } => (b - a).normalize_or_zero() * speed,
                         Telegraph::Circulo { c: cc, .. } => (cc - self.center()).normalize_or_zero() * speed.min((cc - self.center()).length() / dt.max(1e-4)),
+                        _ => Vec2::ZERO,
                     };
                     let before = self.pos;
                     self.pos = if st.flies { motion::move_and_slide(&Air(z), self.pos, size, target * dt).0 } else { motion::move_and_slide(z, self.pos, size, target * dt).0 };
@@ -545,6 +629,99 @@ impl Foe {
         event
     }
 
+    /// Un cuadro de un guardián: elige el siguiente ataque de su patrón, lo telegrafía y lo ejecuta (ticket 043).
+    fn update_guardian(&mut self, z: &Zone, hero: Vec2, dt: f32, st: Stats) -> Option<Event> {
+        use super::guardian::{self, Attack};
+        let size = self.kind.size();
+        let c = self.center();
+        let to_hero = hero - c;
+        let dist = to_hero.length();
+        let mut boss = self.boss.unwrap();
+        boss.check_phase(self.hp, self.max_hp);
+        let wm = guardian::windup_mult(boss.phase2);
+        let mut event = None;
+        self.state = match self.state {
+            State::Vaga { .. } | State::Persigue => {
+                self.facing = Facing::from_dir(snap4(to_hero.normalize_or_zero()), self.facing);
+                if dist <= st.reach && self.sees(z, hero) {
+                    let a = boss.next(self.kind);
+                    let seed = (self.t * 1000.0) as u32 ^ self.hp as u32;
+                    State::Prepara { t: 0.0, zone: guardian::telegraph(a, c, hero, seed) }
+                } else {
+                    let v = if st.keep > 0.0 && dist < st.keep { -to_hero.normalize_or_zero() * st.speed } else { self.chase(z, hero, dt) * st.speed };
+                    self.step_move(z, v, dt);
+                    State::Persigue
+                }
+            }
+            State::Prepara { t, zone } => {
+                if t + dt >= st.windup * wm {
+                    self.hit_done = false;
+                    State::Golpea { t: 0.0, zone }
+                } else {
+                    State::Prepara { t: t + dt, zone }
+                }
+            }
+            State::Golpea { t, zone } => {
+                let a = boss.current.unwrap_or(Attack::Zarpazo);
+                if t == 0.0 {
+                    match a {
+                        Attack::Invoca(kind, n) => event = Some(Event::Invoca { kind, n, at: c }),
+                        Attack::Emergen(_) => {
+                            // sale de la tierra en el primer círculo y todos los círculos dañan
+                            if let Telegraph::Rocas { c: cs, .. } = zone {
+                                self.pos = cs[0] - size / 2.0;
+                            }
+                            self.hidden = false;
+                            event = Some(Event::Golpe { zone, dmg: st.dmg, push: 0.0 });
+                        }
+                        Attack::Embestida(_) | Attack::Salto => {}
+                        _ => event = Some(Event::Golpe { zone, dmg: st.dmg, push: if matches!(a, Attack::Rafaga | Attack::Anillo(_)) { 60.0 } else { 0.0 } }),
+                    }
+                }
+                // embestida y salto: se mueve por lo marcado y daña al tocar
+                if matches!(a, Attack::Embestida(_) | Attack::Salto) {
+                    let target = match zone {
+                        Telegraph::Linea { a, b, .. } => (b - a).normalize_or_zero() * 240.0,
+                        Telegraph::Circulo { c: cc, .. } => (cc - self.center()) / (st.strike - t).max(dt),
+                        _ => Vec2::ZERO,
+                    };
+                    let before = self.pos;
+                    self.pos = if st.flies { motion::move_and_slide(&Air(z), self.pos, size, target * dt).0 } else { motion::move_and_slide(z, self.pos, size, target * dt).0 };
+                    if !st.flies && motion::over_pit(z, self.pos, size) {
+                        self.pos = before;
+                    }
+                    if !self.hit_done {
+                        event = Some(Event::Golpe { zone: Telegraph::Circulo { c: self.center(), r: 13.0 }, dmg: st.dmg, push: 40.0 });
+                    }
+                }
+                if t + dt >= st.strike {
+                    State::Recupera { t: 0.0 }
+                } else {
+                    State::Golpea { t: t + dt, zone }
+                }
+            }
+            State::Recupera { t } => {
+                if t + dt >= st.recover * wm {
+                    if self.kind == FoeKind::GuardianAhuizotl {
+                        self.hidden = true;
+                    }
+                    State::Persigue
+                } else {
+                    State::Recupera { t: t + dt }
+                }
+            }
+            State::Aturdido { t } => {
+                if t + dt >= 1.0 {
+                    State::Persigue
+                } else {
+                    State::Aturdido { t: t + dt }
+                }
+            }
+        };
+        self.boss = Some(boss);
+        event
+    }
+
     /// Zona que va a golpear, fijada al empezar a preparar (no persigue al héroe mientras se marca).
     fn aim(&self, hero: Vec2, dir: Vec2) -> Telegraph {
         let c = self.center();
@@ -559,7 +736,7 @@ impl Foe {
             FoeKind::Remolino => Telegraph::Linea { a: c, b: c + dir * 100.0, w: 15.0 },
             FoeKind::Jaguar => Telegraph::Linea { a: c, b: c + dir * 76.0, w: 9.0 },
             FoeKind::Ahuizotl => Telegraph::Circulo { c: hero, r: 14.0 },
-            FoeKind::Muneco => Telegraph::Circulo { c, r: 0.0 },
+            _ => Telegraph::Circulo { c, r: 0.0 },
         }
     }
 
@@ -689,9 +866,7 @@ mod tests {
                 if ev.is_some() {
                     let zone = prepared.unwrap_or_else(|| panic!("{kind:?} golpeó sin preparar"));
                     // la zona marcada alcanza al héroe o apunta hacia él
-                    match zone {
-                        Telegraph::Circulo { .. } | Telegraph::Linea { .. } => assert!(zone.contains(hero), "{kind:?}: la zona no cubre al héroe"),
-                    }
+                    assert!(zone.contains(hero), "{kind:?}: la zona no cubre al héroe");
                     struck = true;
                     break;
                 }

@@ -350,10 +350,10 @@ mod tests {
         w.foes.clear();
         w.update(1.0 / 60.0, Input::default());
         assert!(matches!(w.zone.at(x as i32, y as i32), Cell::Salida(_)), "el candado se abrió");
-        // el guardián: élite; al vencerlo el nivel queda superado
+        // el guardián del nivel 2 (Tepetl); al vencerlo el nivel queda superado
         go(&mut w, d.guardian);
         assert!(w.zone.guardian);
-        assert!(!w.foes.is_empty() && w.foes.iter().all(|f| f.elite));
+        assert!(w.foes.iter().any(|f| f.kind == crate::rpg::foe::FoeKind::GuardianCerro));
         for f in w.foes.iter_mut() {
             f.receive(9999, Vec2::ZERO, 777, true, Vec2::ZERO);
         }
@@ -363,6 +363,53 @@ mod tests {
         assert!(w.dungeons[&2].superada, "nivel 2 superado");
         assert_eq!(w.next_level(), 1, "el 1 sigue pendiente");
         assert!(w.want_save);
+    }
+
+    /// Lleva al héroe a la sala del guardián del nivel con vida de sobra.
+    fn guardian_room(level: u8, review: bool) -> World {
+        let mut w = World::new();
+        w.flags.insert("semilla".into(), 21);
+        if review {
+            w.dungeons.entry(level).or_default().superada = true;
+        }
+        w.enter_dungeon(level);
+        let d = w.delve.as_ref().unwrap().d.clone();
+        go(&mut w, d.guardian);
+        w.traps.clear();
+        w.hero.boons.vida = 9999;
+        w.hero.recompute();
+        w.hero.hp = w.hero.max_hp;
+        w
+    }
+
+    #[test]
+    fn the_autopilot_beats_every_guardian_going_through_phase_two() {
+        for level in [1u8, 2, 4, 5, 7, 8] {
+            let mut w = guardian_room(level, false);
+            let kind = crate::rpg::guardian::of_level(level).unwrap();
+            assert!(w.foes.iter().any(|f| f.kind == kind), "nivel {level}: falta su guardián");
+            assert!(w.boss_intro > 0.0, "presentación la primera vez");
+            let mut phase2 = false;
+            let mut frames = 0u32;
+            while !w.dungeons[&level].superada && frames < 60 * 240 {
+                let i = w.auto_fight(frames);
+                w.update(1.0 / 60.0, i);
+                phase2 |= w.foes.iter().any(|f| f.boss.is_some_and(|b| b.phase2));
+                frames += 1;
+            }
+            assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció a {kind:?} en {frames} cuadros");
+            assert!(phase2, "nivel {level}: nunca entró en fase 2");
+            assert!(w.hero.hp < w.hero.max_hp, "nivel {level}: el guardián sí atacó");
+        }
+    }
+
+    #[test]
+    fn a_repeated_dungeon_brings_the_review_version_of_its_guardian() {
+        let w = guardian_room(4, true);
+        let g = w.foes.iter().find(|f| f.boss.is_some()).unwrap();
+        assert!(g.boss.unwrap().review);
+        assert_eq!(g.max_hp, crate::rpg::guardian::review_hp(g.kind.max_hp()));
+        assert_eq!(w.boss_intro, 0.0, "sin presentación");
     }
 
     #[test]

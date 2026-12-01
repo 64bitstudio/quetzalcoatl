@@ -162,6 +162,25 @@ impl World {
                     }
                 }
                 Event::Disparo { pos, vel, dmg } => self.projs.push(Proj { pos, vel, dmg, ttl: 1.6 }),
+                Event::Invoca { kind, n, at } => {
+                    // aparecen alrededor del guardián, en tiles pisables
+                    let mut placed = 0;
+                    for k in 0..16 {
+                        if placed >= n {
+                            break;
+                        }
+                        let a = k as f32 * 0.9;
+                        let p = at + vec2(a.cos(), a.sin()) * (28.0 + (k / 6) as f32 * 12.0);
+                        let t = ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
+                        if super::path::walkable(&self.zone, t) {
+                            let mut f = super::foe::Foe::new(kind, p - kind.size() / 2.0);
+                            f.state = super::foe::State::Persigue;
+                            self.foes.push(f);
+                            placed += 1;
+                        }
+                    }
+                    self.notice = Some(("¡El guardián llama a los suyos!".into(), super::world::NOTICE_TIME));
+                }
             }
         }
         // flechas
@@ -532,6 +551,25 @@ fn mark(zone: super::foe::Telegraph, k: f32, time: f32) {
             draw_triangle(a + n, fill_to - n, a - n, fill);
             draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, 0.5, edge);
             draw_line(a.x - n.x, a.y - n.y, b.x - n.x, b.y - n.y, 0.5, edge);
+        }
+        super::foe::Telegraph::Anillo { c, r_in, r } => {
+            // onda de choque: anillo que se llena desde dentro
+            let rr = r_in + (r - r_in) * k;
+            draw_circle_lines(c.x, c.y, r, 1.0, edge);
+            draw_circle_lines(c.x, c.y, r_in, 0.5, edge);
+            for q in 0..4 {
+                draw_circle_lines(c.x, c.y, r_in + (rr - r_in) * q as f32 / 3.0, 1.5, fill);
+            }
+        }
+        super::foe::Telegraph::Cruz { c, len, w, diag } => {
+            for d in super::foe::cross_dirs(diag) {
+                mark(super::foe::Telegraph::Linea { a: c, b: c + d * len, w }, k, time);
+            }
+        }
+        super::foe::Telegraph::Rocas { c, n, r } => {
+            for q in c.iter().take(n as usize) {
+                mark(super::foe::Telegraph::Circulo { c: *q, r }, k, time);
+            }
         }
     }
 }
