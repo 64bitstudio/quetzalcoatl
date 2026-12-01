@@ -12,6 +12,7 @@
 pub mod bake;
 pub mod compose;
 pub mod demo;
+pub mod hud;
 pub mod lamina;
 pub mod model;
 
@@ -187,6 +188,9 @@ impl Baker {
     }
 }
 
+/// Un día de 1325 (20 de junio, calendario juliano) para el reloj de la escena hasta que llegue el del mundo (069).
+const JDN_1325: i64 = 2_205_185;
+
 /// Mueve los pies de `pos` por `delta` (vóxeles) con la colisión del mundo.
 pub type Mover = Box<dyn Fn([f32; 2], [f32; 2]) -> [f32; 2]>;
 
@@ -257,6 +261,8 @@ pub struct Escena {
     pub rotulos: Vec<(String, [f32; 3])>,
     /// Cámara fija (láminas); si no, sigue al héroe.
     pub camara: Option<[f32; 3]>,
+    /// El mundo abierto, si la escena es del mundo (activa la interfaz, 066).
+    pub mundo: Option<Arc<crate::mundo::Mundo>>,
 }
 
 fn escena_demo() -> Escena {
@@ -272,6 +278,7 @@ fn escena_demo() -> Escena {
         prefetch: Box::new(|_| {}),
         rotulos: vec![],
         camara: None,
+        mundo: None,
     }
 }
 
@@ -317,10 +324,12 @@ fn escena_mundo(semilla: u64) -> Escena {
             [c.x / px, c.y / px]
         }),
         start: [(start.0 * VOX + VOX / 2) as f32, (start.1 * VOX + VOX / 2) as f32],
-        people: vec![],
+        // Tenoch espera frente al templo de 1325
+        people: vec![((t.0 - 3) * VOX + VOX / 2, (t.1 + 4) * VOX + VOX / 2, 0, false)],
         units: LADO * VOX / UNIT,
         rotulos: vec![],
         camara: None,
+        mundo: Some(m.clone()),
         // al cambiar de trozo, un hilo genera los vecinos (radio 2) para que ni la colisión ni el horneado esperen
         prefetch: Box::new(move |p| {
             use crate::mundo::{TROZO, TROZOS};
@@ -360,6 +369,7 @@ fn escena_lamina(d: lamina::Denso) -> Escena {
         prefetch: Box::new(|_| {}),
         rotulos: d.rotulos.clone(),
         camara: Some([c, c, 8.0]),
+        mundo: None,
     }
 }
 
@@ -391,6 +401,10 @@ pub async fn run_demo() {
     }
     let mut hero = scene.start;
     let mut frame = compose::Frame::new(IW, IH);
+    // interfaz del mundo abierto (066)
+    let mut ui = hud::Hud::new();
+    ui.retrato(hero_pj.sprite(model::Anim::Quieto, 0.0, 1));
+    let mut aviso_tenoch = false;
     let mut img = Image::gen_image_color(IW as u16, IH as u16, BLACK);
     let tex = Texture2D::from_image(&img);
     tex.set_filter(FilterMode::Nearest);
@@ -503,6 +517,54 @@ pub async fn run_demo() {
         let (w, h) = (IW as f32 * s, IH as f32 * s);
         let (ox, oy) = ((screen_width() - w) / 2.0, (screen_height() - h) / 2.0);
         draw_texture_ex(&tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        if let Some(m) = &scene.mundo {
+            let vx = crate::mundo::VOX as f32;
+            let hc = ((hero[0] / vx) as i32, (hero[1] / vx) as i32);
+            ui.actualizar(m, hc, dt);
+            // el lugar más cercano (cuenca o ancla) a menos de 10 casillas
+            let cu = crate::mundo::cuenca::cuenca();
+            let mut lugares: Vec<(String, (i32, i32))> = cu.lugares.iter().filter(|l| !matches!(l.tipo, crate::mundo::cuenca::TipoLugar::Puerta)).map(|l| (l.nombre.clone(), crate::mundo::cuenca::Cuenca::en_mundo(l))).collect();
+            lugares.extend(m.red.anclas.iter().map(|a| (a.nombre.clone(), (a.tx, a.ty))));
+            let cerca = lugares.iter().filter(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2) < 100).min_by_key(|(_, p)| (p.0 - hc.0).pow(2) + (p.1 - hc.1).pow(2));
+            ui.lugar(cerca.map(|(n, _)| n.as_str()));
+            // Tenoch: objetivo del rastreador y etiqueta cuando está cerca
+            let tenoch = scene.people.first().map(|&(x, y, ..)| (x / crate::mundo::VOX, y / crate::mundo::VOX));
+            let mut etiqueta = None;
+            if let Some(tc) = tenoch {
+                if (tc.0 - hc.0).pow(2) + (tc.1 - hc.1).pow(2) <= 16 {
+                    let (tx, ty) = ((tc.0 * crate::mundo::VOX) as f32 + 4.0, (tc.1 * crate::mundo::VOX) as f32 + 4.0);
+                    let (px, py) = project(tx, ty, (scene.ground)(tx, ty) + 22.0);
+                    etiqueta = Some(("Tenoch", vec2(ox + (px - cam.0 as f32) * s, oy + (py - cam.1 as f32) * s)));
+                    if !aviso_tenoch {
+                        ui.aviso("Nueva entrada: Tenoch, guía de los mexicas.");
+                        aviso_tenoch = true;
+                    }
+                }
+            }
+            // en los mapas, solo los lugares ya explorados
+            let mut marcas: Vec<((i32, i32), bool)> = lugares.iter().filter(|(_, p)| ui.explorado.visto(p.0, p.1)).map(|(_, p)| (*p, false)).collect();
+            if let Some(tc) = tenoch {
+                marcas.push((tc, true));
+            }
+            let dia = crate::calendar::Tonalli::of(JDN_1325).name();
+            let pasos = [("Llega al islote del águila y el nopal", true), ("Habla con Tenoch frente al templo", false), ("Ofrenda al brasero de Huitzilopochtli 0/1", false)];
+            let grupo = [("Xólotl", 0.9, Color::new(0.30, 0.28, 0.34, 1.0)), ("Sacerdote", 0.55, Color::new(0.10, 0.10, 0.12, 1.0))];
+            let habilidades = [("Z", "Ráfaga", 0.0), ("X", "Planeo", 0.0), ("C", "Remolino", 0.6), ("F", "Capturar", 0.0), ("R", "Atole", 0.0)];
+            ui.dibujar(&hud::Datos {
+                nombre: "Ehécatl-Quetzalcóatl",
+                vida: (78, 100),
+                tonalli: (37, 60),
+                cautivos: 1,
+                grupo: &grupo,
+                // la veintena y el año los da el reloj del mundo (069); por ahora, fijos en 1325
+                reloj: (dia, "Tóxcatl · 2 Calli (1325)".into(), 10.0),
+                mision: Some(("La fundación", "Era I", &pasos, tenoch.map(|tc| hud::rastreo(hc, tc, "Tenoch")))),
+                habilidades: &habilidades,
+                etiqueta,
+                heroe: hc,
+                marcas: &marcas,
+            });
+        }
         for (t, p) in &scene.rotulos {
             let (px, py) = project(p[0], p[1], p[2]);
             let (sx, sy) = (ox + (px - cam.0 as f32) * s, oy + (py - cam.1 as f32) * s);

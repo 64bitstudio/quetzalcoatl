@@ -570,6 +570,21 @@ flowchart LR
 - **`Personaje`**: hornea los 88 sprites de un tipo (11 cuadros × 8 direcciones) y da el de cada momento.
 - **Hoja de revisión:** `QZ_HOJA=iso` (`iso::hoja`).
 
+## Interfaz del mundo abierto (`src/iso/hud.rs`, ticket 066)
+
+- Según la maqueta aprobada, dibujada con macroquad sobre la imagen isométrica, en coordenadas de una pantalla de 1080p
+  escaladas: retrato (del sprite del héroe), vida, tonalli y cautivos; grupo; letrero de lugar (3.5 s al llegar);
+  minimapa redondo orientado como la cámara, con niebla y los cuatro rumbos de color (oriente rojo, norte negro,
+  poniente blanco, sur azul); reloj (arco del sol y día del tonalpohualli); rastreador con objetivos y distancia;
+  barra de habilidades con recarga; avisos del códice; etiqueta "E · Hablar" sobre el personaje cercano; mapa
+  completo con la tecla M.
+- **Explorado:** un bit por casilla (radio 14 alrededor del héroe); se guarda compacto (`a_bytes`/`de_bytes`, para el
+  guardado v3).
+- **Rastreador:** `rastreo` dice la distancia con la escala de la cuenca (2.6 casillas por km) y el rumbo como se dice
+  en México (norponiente, suroriente...); a menos de 5 casillas, "a unos pasos".
+- Los datos de la escena son de prueba (vida, cautivos, misión); la veintena y el año llegan con el reloj (069) y el
+  resto cuando el mundo abierto sea la partida (067).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
