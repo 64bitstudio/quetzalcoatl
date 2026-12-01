@@ -101,12 +101,114 @@ pub enum Part {
 }
 
 fn is_wall(z: &Zone, tx: i32, ty: i32) -> bool {
-    z.at(tx, ty) == Cell::Muro
+    matches!(z.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo)
+}
+
+/// Material de los muros que no dependen del bioma.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum WallKind {
+    Roca,
+    /// Casa: techo de paja visto desde arriba y pared de estuco blanco.
+    Casa,
+    /// Templo: plataforma de estuco rojo con greca escalonada en el frente.
+    Templo,
+}
+
+fn wall_kind(c: Cell) -> WallKind {
+    match c {
+        Cell::Casa => WallKind::Casa,
+        Cell::Templo => WallKind::Templo,
+        _ => WallKind::Roca,
+    }
+}
+
+const PAJA: [u32; 4] = [0x5a3e1a, 0x8a6428, 0xb8903c, 0xe0c070];
+const ESTUCO: [u32; 4] = [0x8a7a6a, 0xb8a894, 0xdcd0bc, 0xf4ecdc];
+const TEMPLO_TAPA: [u32; 4] = [0x5a1e16, 0x8a2e20, 0xb04430, 0xd8704a];
+const TEMPLO_CARA: [u32; 4] = [0x3e120e, 0x6a1e16, 0x92301e, 0xb84a2e];
+
+/// Color de una tapa de casa o templo en el píxel de mundo (wx, wy).
+fn special_top(k: WallKind, wx: i32, wy: i32, seed: i32) -> Color {
+    match k {
+        WallKind::Casa => {
+            // paja en hileras diagonales con fibras sueltas
+            let r = ramp(PAJA);
+            let stripe = (wx + wy * 2).rem_euclid(6);
+            let n = fbm(wx as f32 / 3.0, wy as f32 / 9.0, seed + 41, 4096);
+            if stripe == 0 {
+                r[0]
+            } else {
+                pick4(&r, 0.25 + n * 0.55 + if stripe == 1 { 0.2 } else { 0.0 }, wx, wy)
+            }
+        }
+        _ => {
+            // estuco rojo con losas grandes
+            let r = ramp(TEMPLO_TAPA);
+            let (lx, ly) = (wx.rem_euclid(24), wy.rem_euclid(24));
+            if lx == 0 || ly == 0 {
+                return r[0];
+            }
+            pick4(&r, 0.4 + fbm(wx as f32 / 8.0, wy as f32 / 8.0, seed + 43, 4096) * 0.35, wx, wy)
+        }
+    }
+}
+
+/// Distancia en arte desde el píxel (px, py) del tile (tx, ty) hasta el borde de la mole del templo en cada
+/// dirección: (arriba, abajo, izquierda, derecha). Mira hasta 6 tiles.
+fn temple_dist(z: &Zone, tx: i32, ty: i32, px: i32, py: i32) -> [i32; 4] {
+    let run = |dx: i32, dy: i32| (1..=6).take_while(|k| z.at(tx + dx * k, ty + dy * k) == Cell::Templo).count() as i32;
+    [run(0, -1) * N + py, run(0, 1) * N + (N - 1 - py), run(-1, 0) * N + px, run(1, 0) * N + (N - 1 - px)]
+}
+
+/// Tapa del templo vista desde arriba: gradas concéntricas. Cada grada sube un tono y muestra su peralte
+/// (el escalón visto de frente) del lado de abajo.
+#[allow(clippy::too_many_arguments)]
+fn temple_top(z: &Zone, tx: i32, ty: i32, px: i32, py: i32, wx: i32, wy: i32, seed: i32) -> Color {
+    const STEP: i32 = 14;
+    let d = temple_dist(z, tx, ty, px, py);
+    let min = *d.iter().min().unwrap_or(&0);
+    let tier = (min / STEP).min(4);
+    let within = min % STEP;
+    let south = d[1] == min;
+    let top = ramp(TEMPLO_TAPA);
+    let face = ramp(TEMPLO_CARA);
+    if south && within < 5 && tier > 0 {
+        // peralte de la grada: cara roja con línea de luz arriba
+        return if within == 4 { mix(top[3], WHITE, 0.2) } else { face[1 + (within as usize % 2)] };
+    }
+    if within == 0 && tier > 0 {
+        return mix(top[3], WHITE, 0.1);
+    }
+    let base = special_top(WallKind::Templo, wx, wy, seed);
+    // las gradas altas, más claras
+    mix(base, top[3], tier as f32 * 0.09)
+}
+
+/// Color de una cara de casa o templo; `fy` es la altura dentro de la cara (0 arriba).
+fn special_face(k: WallKind, wx: i32, wy: i32, fy: i32, seed: i32) -> Color {
+    match k {
+        WallKind::Casa => {
+            let r = ramp(ESTUCO);
+            pick4(&r, 0.45 + fbm(wx as f32 / 6.0, wy as f32 / 6.0, seed + 47, 4096) * 0.3, wx, wy)
+        }
+        _ => {
+            let r = ramp(TEMPLO_CARA);
+            // greca escalonada (xicalcoliuhqui) en una banda clara
+            if (5..13).contains(&fy) {
+                let band = ramp(ESTUCO);
+                let (lx, ly) = (wx.rem_euclid(16), fy - 5);
+                let step = if lx < 8 { lx / 2 } else { (15 - lx) / 2 };
+                let on = ly == 0 || ly == 7 || (ly == step.min(6) + 1 && lx % 8 != 0);
+                return if on { r[0] } else { band[2] };
+            }
+            pick4(&r, 0.35 + fbm(wx as f32 / 7.0, wy as f32 / 5.0, seed + 53, 4096) * 0.4, wx, wy)
+        }
+    }
 }
 
 pub fn part(z: &Zone, tx: i32, ty: i32) -> Part {
     match z.at(tx, ty) {
-        Cell::Muro => {
+        Cell::Muro | Cell::Casa | Cell::Templo => {
             if ty + 1 >= z.h as i32 || is_wall(z, tx, ty + 1) {
                 Part::Tapa
             } else {
@@ -320,6 +422,8 @@ pub fn bake_canvas(z: &Zone, l: &Look, variants: &[Option<usize>], area: (i32, i
                     let w_open = !is_wall(z, tx - 1, ty) && tx > 0;
                     let e_open = !is_wall(z, tx + 1, ty) && tx + 1 < z.w as i32;
                     let face = p == Part::Cara;
+                    let kind = wall_kind(z.at(tx, ty));
+                    let portal = face && matches!(z.at(tx, ty + 1), Cell::Salida(_));
                     for py in 0..N {
                         for px in 0..N {
                             let (wx, wy) = (tx * N + px, ty * N + py);
@@ -344,17 +448,25 @@ pub fn bake_canvas(z: &Zone, l: &Look, variants: &[Option<usize>], area: (i32, i
                                 let fy = py - CAP;
                                 if fy == 0 {
                                     // ceja: el canto de la tapa recibe luz
-                                    mix(l.top[3], WHITE, 0.15)
-                                } else if fy == 1 {
-                                    l.face[0]
-                                } else if py >= N - 2 {
-                                    // base oscura donde la cara toca el suelo
-                                    l.face[0]
-                                } else {
+                                    mix(if kind == WallKind::Roca { l.top[3] } else { WHITE }, WHITE, 0.15)
+                                } else if fy == 1 || py >= N - 2 {
+                                    // sombra bajo la ceja y base oscura donde la cara toca el suelo
+                                    if kind == WallKind::Roca { l.face[0] } else { mix(special_face(kind, wx, wy, 99, seed), BLACK, 0.45) }
+                                } else if portal && (3..N - 3).contains(&px) && fy >= 3 {
+                                    // entrada del portal: oscuridad con brillo del bioma al fondo
+                                    let k = (fy - 3) as f32 / (N - CAP - 5) as f32;
+                                    mix(Color::new(0.02, 0.01, 0.03, 1.0), l.accent, (k * 0.5).min(0.45) * if bayer(wx, wy) < k { 1.0 } else { 0.4 })
+                                } else if kind == WallKind::Roca {
                                     rock_at(&face_src, wx, wy, seed + 17)
+                                } else {
+                                    special_face(kind, wx, wy, fy, seed)
                                 }
-                            } else {
+                            } else if kind == WallKind::Roca {
                                 rock_at(&top_src, wx, wy, seed + 29)
+                            } else if kind == WallKind::Templo {
+                                temple_top(z, tx, ty, px, py, wx, wy, seed)
+                            } else {
+                                special_top(kind, wx, wy, seed)
                             };
                             walls.set(ox + px, oy + py, c);
                         }

@@ -31,3 +31,11 @@ Con el pivote a roguelite se agregan Tamoanchan, elección de puertas/bendicione
 | Placa del HUD | `ui.rs::HUD_PLATE` | Placa casi opaca detrás de la vida, el tonalli, los huesos y el frenesí, y del letrero de nivel. La prueba `hud_text_reads_over_the_brightest_and_darkest_biome` exige contraste ≥ 4.5 (WCAG AA) sobre fondo blanco, negro y naranja. |
 | Avisos | `ui.rs::draw_hud` | Llevan placa propia y se ocultan detrás de la elección de bendición o puerta. |
 | Barra del jefe | `ui.rs::draw_hud` | Centrada en la vista de 384 y con cráneos a los lados. |
+
+## Modo cenital (pivote a RPG, en construcción)
+
+- **Zona:** el terreno 3/4 ocupa toda la pantalla. Arriba a la izquierda va el nombre de la zona y debajo la vida (cuadros rojos).
+- **Avisos de disparadores:** placa centrada abajo durante 3 s.
+- **Diálogo** (ticket 031): marco ornamental del color del habitante al pie de la pantalla, con su nombre y la línea actual. Una "E" parpadea para avanzar. Si hay alguien al alcance sin diálogo abierto, abajo se lee "E: hablar". Un "!" amarillo flota sobre quien tiene algo nuevo que decir.
+- **Fundido negro** de 0.25 s al cambiar de zona.
+

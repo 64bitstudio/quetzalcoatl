@@ -13,8 +13,10 @@
 //! ##########
 //! ```
 //!
-//! Leyenda: `#` muro, `.` suelo, `~` agua profunda, `o` abismo, `J` vasija, `P` pilar, `@` inicio de la zona,
-//! `A`–`H` salidas (suelo), `1`–`9` disparadores (suelo). Cualquier otro carácter es un error.
+//! Leyenda: `#` muro de roca, `K` muro de casa, `Y` templo, `.` suelo, `~` agua profunda, `o` abismo, `J` vasija,
+//! `P` pilar o estela, `T` árbol, `@` inicio de la zona, `A`–`H` salidas (suelo), `1`–`9` disparadores (suelo),
+//! y habitantes: `c` Cihuacóatl, `x` Xólotl, `e` Eco de Ehécatl, `m` los primeros humanos. Cualquier otro
+//! carácter es un error. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
 
@@ -35,6 +37,14 @@ pub enum Cell {
     Vasija,
     /// Pilar: sólido en su base y alto (se dibuja con y-sort).
     Pilar,
+    /// Muro de casa (estuco con techo de paja).
+    Casa,
+    /// Muro del templo (estuco rojo con greca).
+    Templo,
+    /// Árbol: tronco sólido y copa alta (y-sort).
+    Arbol,
+    /// Habitante de pie en ese tile (sólido): `c`, `x`, `e` o `m`.
+    Npc(u8),
     /// Suelo que lleva a otra zona (letra `A`–`H`).
     Salida(u8),
     /// Suelo que dispara un evento al pisarlo (dígito `1`–`9`).
@@ -59,7 +69,8 @@ pub struct Zone {
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 2] = [
+pub const ZONAS: [(&str, &str); 3] = [
+    ("tamoanchan", include_str!("../../assets/mapas/tamoanchan.txt")),
     ("prueba", include_str!("../../assets/mapas/prueba.txt")),
     ("patio", include_str!("../../assets/mapas/patio.txt")),
 ];
@@ -123,6 +134,10 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'o' => Cell::Abismo,
                 'J' => Cell::Vasija,
                 'P' => Cell::Pilar,
+                'K' => Cell::Casa,
+                'Y' => Cell::Templo,
+                'T' => Cell::Arbol,
+                'c' | 'x' | 'e' | 'm' => Cell::Npc(ch as u8),
                 '@' => {
                     start = Some(tile_center(x, y));
                     Cell::Suelo
@@ -190,7 +205,7 @@ impl Zone {
 
 impl Grid for Zone {
     fn solid(&self, tx: i32, ty: i32) -> bool {
-        matches!(self.at(tx, ty), Cell::Muro | Cell::Agua | Cell::Vasija | Cell::Pilar)
+        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_))
     }
     fn pit(&self, tx: i32, ty: i32) -> bool {
         self.at(tx, ty) == Cell::Abismo
