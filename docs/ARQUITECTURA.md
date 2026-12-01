@@ -397,6 +397,28 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Arte:** las figuras grandes del juego anterior (`sprites::boss_canvas`, `itzpapalotl_canvas` y `mictlantecuhtli_canvas`), con un aura de su color.
   - **Sala sellada:** las puertas se cierran con sellos de obsidiana mientras viva el guardián o el jefe (`World::sealed`).
 
+- **Grupo e IA de compañeros (ticket 045, `rpg/party.rs`):**
+  - **`Party`:** reclutados y hasta 2 activos.
+  - **`Ally`:** máquina de pensamiento (`Mind`) según la orden (`Order`):
+    - seguir en formación detrás del líder;
+    - atacar al enemigo más cercano al líder;
+    - defender lo que se acerque al líder;
+    - mantener distancia.
+  - **Movimiento:** recto si hay línea libre; si no, A* cada 0.25 s.
+  - **Atascos:** si un compañero quiere moverse y no avanza durante 2 s, o queda a más de 220 px, aparece junto al líder.
+  - **Caídos:** quedan en el suelo y se levantan con 30% de vida al terminar el combate.
+  - **En el mundo (`combat::update_allies`):**
+    - sus golpes dañan a los enemigos;
+    - las zonas de golpe enemigas también los dañan;
+    - la tecla G cambia la orden de los activos;
+    - ganan la misma experiencia que el héroe.
+  - **Xólotl:** acompaña desde el principio y deja su lugar en la aldea. A un compañero se le habla con E.
+  - **Guardado:** el grupo va en `Partida::grupo`.
+- **Reglas que salieron de las pruebas del grupo:**
+  - Atacar solo abre diálogos en calma (sin enemigos vivos).
+  - Las salidas solo se cruzan caminando a propósito: un empujón no saca de la sala.
+  - El piloto de pelea evita las salidas.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

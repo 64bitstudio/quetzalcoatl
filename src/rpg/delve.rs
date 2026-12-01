@@ -413,15 +413,17 @@ mod tests {
             assert!(w.boss_intro > 0.0, "presentación la primera vez");
             let mut phase2 = false;
             let mut frames = 0u32;
+            let mut hurt = false;
             while !w.dungeons[&level].superada && frames < 60 * 240 {
                 let i = w.auto_fight(frames);
                 w.update(1.0 / 60.0, i);
+                hurt |= w.hero.hp < w.hero.max_hp;
                 phase2 |= w.foes.iter().any(|f| f.boss.is_some_and(|b| b.phase2));
                 frames += 1;
             }
             assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció a {kind:?} en {frames} cuadros");
             assert!(phase2, "nivel {level}: nunca entró en fase 2");
-            assert!(w.hero.hp < w.hero.max_hp, "nivel {level}: el guardián sí atacó");
+            assert!(hurt, "nivel {level}: el guardián sí atacó");
         }
     }
 

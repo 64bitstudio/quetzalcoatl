@@ -203,7 +203,7 @@ fn attr_rows(a: Attrs) -> [(&'static str, i32); 5] {
 }
 
 /// Dibuja el menú abierto (cámara de pantalla activa).
-pub fn draw(m: &Menu, hero: &Hero, time: f32) {
+pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, time: f32) {
     let (x, y, w, h) = (14.0, 12.0, crate::art::VW - 28.0, crate::art::VH - 24.0);
     draw_rectangle(0.0, 0.0, crate::art::VW, crate::art::VH, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_rectangle(x, y, w, h, PANEL);
@@ -315,6 +315,11 @@ pub fn draw(m: &Menu, hero: &Hero, time: f32) {
                 }
             }
             font::draw(&format!("Esquivas perfectas: {}", hero.perfects), lx, row(11), 1.0, hex(DIM));
+            // el grupo (ticket 045)
+            let names: Vec<String> = party.members.iter().enumerate().map(|(i, m)| format!("{}{} nv {}", m.kind.name(), if party.active.contains(&i) { "" } else { " (en la aldea)" }, m.level.level)).collect();
+            if !names.is_empty() {
+                font::draw(&format!("Grupo: {}", names.join(" · ")), lx, row(12), 1.0, hex(DIM));
+            }
             // dones y Códices de la mazmorra (ticket 042)
             let dx = x + w * 0.6;
             font::draw_s("Dones de la mazmorra", dx, row(0), 1.0, hex(GOLD));
