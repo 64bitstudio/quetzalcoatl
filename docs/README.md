@@ -85,6 +85,8 @@ QZ_VIDA=0 cargo run                              # vida inicial (captura de "Ca�
 QZ_SEED=7 cargo run                              # semilla de las mazmorras de la partida
 QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
 QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
+QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla
+QZ_ISO=mundo QZ_AUTO=recto QZ_SEGUNDOS=30 cargo run --release   # caminata recta que cruza trozos (medición)
 ```
 
 ## El juego de plataformas anterior

@@ -477,6 +477,27 @@ flowchart LR
   visibles listas a los 1.4 s; composición 3–5 ms por cuadro; **60 fps** caminando (peor cuadro 18.8 ms, ninguno
   sobre 20 ms). En el perfil de desarrollo también 60 fps (composición ~6 ms).
 
+## Mundo por trozos (`src/mundo/`, ticket 061)
+
+- **Tamaño:** 1024×1024 casillas en trozos de 32×32 (32×32 trozos). Una casilla mide 8 vóxeles de lado en el motor
+  isométrico.
+- **Plan de región** (`Plan`, una celda por trozo, puro de la semilla): bioma y altura base. La cuenca va al centro (lago,
+  llano y sierras en el borde); alrededor, por rumbo, el semidesierto chichimeca (norte, −y), la tierra caliente (sur,
+  +y), los pinares (poniente, −x) y las tierras altas (oriente, +x). La semilla tuerce los límites y varía las alturas.
+- **Detalle puro:** `Mundo::casilla_pura(tx, ty)` depende solo de la semilla y las coordenadas (altura = base interpolada
+  + ruido suave; suelo por bioma, orilla y pendiente). Un trozo (`Trozo`) guarda sus casillas y la altura de cada
+  columna de vóxeles: bilineal entre casillas, salvo hacia un risco (más de `SUBIDA` = 4 vóxeles), que queda como
+  escalón. Los trozos se generan bajo demanda (`OnceLock`), en cualquier hilo.
+- **Cambios del jugador:** `cambios` (casilla → casilla) se aplican al generar. `con_cambio` devuelve un mundo nuevo que
+  comparte los trozos no tocados (prueba con `Arc::ptr_eq`).
+- **Colisión:** `Pisada { mundo, desde }` implementa el `Grid` del RPG: el agua y lo que suba más de `SUBIDA` sobre la
+  altura de donde se pisa son sólidos. `path::astar_steps` es el A* con paso entre casillas (`Mundo::paso`).
+- **Motor:** `Mundo` implementa `iso::Voxels`. En suelos naturales, un escalón de un solo vóxel se ilumina como pendiente
+  (sin raya oscura, sin oclusión ni sombra propia); los riscos de verdad serán piezas (062).
+- **Precarga:** al cambiar de trozo, un hilo genera los vecinos en radio 2; el horneado usa `núcleos − 2` hilos.
+- **Medición (release):** circuito corto y caminata recta de 30 s cruzando 5 trozos: 60 fps, 0 cuadros sobre 20 ms en
+  7 de 8 corridas (una tuvo 14 de 1770, sin poder reproducirse); ~1.2–1.5 MB y ~460–550 ms de CPU por unidad.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

@@ -24,11 +24,17 @@ fn octile(a: Tile, b: Tile) -> i32 {
 /// Ruta de `from` a `to` (sin incluir `from`), o `None` si no hay o se pasa de `max_nodes` explorados.
 /// `pass(t)` dice qué tiles se pueden pisar (a pie: `walkable`; los voladores también cruzan abismos y agua).
 pub fn astar(pass: &dyn Fn(Tile) -> bool, from: Tile, to: Tile, max_nodes: usize) -> Option<Vec<Tile>> {
+    if !pass(to) && from != to {
+        return None;
+    }
+    astar_steps(&|_, b| pass(b), from, to, max_nodes)
+}
+
+/// Como [`astar`], pero `step(a, b)` decide si se puede ir de `a` a su vecina `b` (ticket 061: en el mundo abierto
+/// importa la diferencia de altura entre casillas, no solo la casilla destino).
+pub fn astar_steps(step: &dyn Fn(Tile, Tile) -> bool, from: Tile, to: Tile, max_nodes: usize) -> Option<Vec<Tile>> {
     if from == to {
         return Some(Vec::new());
-    }
-    if !pass(to) {
-        return None;
     }
     let mut open = BinaryHeap::new();
     let mut came: HashMap<Tile, Tile> = HashMap::new();
@@ -59,11 +65,11 @@ pub fn astar(pass: &dyn Fn(Tile) -> bool, from: Tile, to: Tile, max_nodes: usize
         }
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
             let n = (cur.0 + dx, cur.1 + dy);
-            if !pass(n) {
+            if !step(cur, n) {
                 continue;
             }
             // sin cortar esquinas
-            if dx != 0 && dy != 0 && (!pass((cur.0 + dx, cur.1)) || !pass((cur.0, cur.1 + dy))) {
+            if dx != 0 && dy != 0 && (!step(cur, (cur.0 + dx, cur.1)) || !step(cur, (cur.0, cur.1 + dy))) {
                 continue;
             }
             let ng = g + if dx != 0 && dy != 0 { 14 } else { 10 };

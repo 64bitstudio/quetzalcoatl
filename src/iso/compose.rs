@@ -155,11 +155,13 @@ impl Frame {
     }
 }
 
-/// Unidades cuyo rectángulo (hasta la altura máxima) toca la pantalla, en un mundo de `n` unidades de lado.
-pub fn visible_units(cam: (i32, i32), w: i32, h: i32, n: i32) -> Vec<(i32, i32)> {
+/// Unidades cuyo rectángulo (hasta la altura máxima) toca la pantalla, buscadas alrededor de la unidad `near` en un
+/// mundo de `n` unidades de lado.
+pub fn visible_units(cam: (i32, i32), w: i32, h: i32, near: (i32, i32), n: i32) -> Vec<(i32, i32)> {
     let mut out = vec![];
-    for uy in 0..n {
-        for ux in 0..n {
+    let r = 10;
+    for uy in (near.1 - r).max(0)..(near.1 + r + 1).min(n) {
+        for ux in (near.0 - r).max(0)..(near.0 + r + 1).min(n) {
             let (x, y, uw, uh) = unit_rect(ux, uy, ZMAX);
             if x < cam.0 + w && x + uw > cam.0 && y < cam.1 + h && y + uh > cam.1 {
                 out.push((ux, uy));

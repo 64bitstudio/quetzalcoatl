@@ -60,6 +60,11 @@ pub mod mat {
     pub const POT: u8 = 32;
     pub const MAT: u8 = 33;
     pub const RING: u8 = 34;
+    // suelos de los biomas (ticket 061)
+    pub const DRY: u8 = 35;
+    pub const NEEDLES: u8 = 36;
+    pub const JUNGLE: u8 = 37;
+    pub const ROCK: u8 = 38;
 }
 
 /// Fuente de vóxeles del mundo. Debe ser pura (mismo resultado para la misma consulta) para que el horneado sea
@@ -132,7 +137,8 @@ impl Baker {
         let (tx, jobs) = std::sync::mpsc::channel::<(i32, i32)>();
         let jobs = Arc::new(std::sync::Mutex::new(jobs));
         let (done_tx, rx) = std::sync::mpsc::channel();
-        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).max(1);
+        // deja libres dos núcleos: el hilo principal y la precarga de trozos
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).max(1);
         for _ in 0..n {
             let (jobs, done_tx, src) = (jobs.clone(), done_tx.clone(), src.clone());
             std::thread::spawn(move || loop {
@@ -164,26 +170,125 @@ impl Baker {
     }
 }
 
-/// Escena de prueba del motor (`QZ_ISO=1`): Tenochtitlan junto al lago, como el piloto aprobado; el héroe se mueve
-/// con las flechas. Respeta `QZ_SHOT` y `QZ_FRAMES`.
+/// Mueve los pies de `pos` por `delta` (vóxeles) con la colisión del mundo.
+pub type Mover = Box<dyn Fn([f32; 2], [f32; 2]) -> [f32; 2]>;
+
+/// Lo que la escena de prueba necesita de un mundo.
+pub struct Escena {
+    pub src: Arc<dyn Voxels>,
+    /// Altura del suelo bajo un punto (vóxeles).
+    pub ground: Box<dyn Fn(f32, f32) -> f32>,
+    pub mover: Mover,
+    /// Se llama cada cuadro con la posición del héroe: prepara en segundo plano lo que viene (trozos vecinos).
+    pub prefetch: Box<dyn FnMut([f32; 2])>,
+    pub start: [f32; 2],
+    pub people: Vec<(i32, i32, i32, bool)>,
+    /// Unidades de lado del mundo.
+    pub units: i32,
+}
+
+fn escena_demo() -> Escena {
+    let world = Arc::new(demo::build());
+    let (g, n) = (world.clone(), demo::N as f32);
+    Escena {
+        src: world.clone(),
+        ground: Box::new(move |x, y| g.ground(x as i32, y as i32) as f32),
+        mover: Box::new(move |p, d| [(p[0] + d[0]).clamp(4.0, n - 4.0), (p[1] + d[1]).clamp(4.0, n - 4.0)]),
+        start: [demo::HERO.0 as f32 + 0.5, demo::HERO.1 as f32 + 0.5],
+        people: world.people.clone(),
+        units: (demo::N + UNIT - 1) / UNIT,
+        prefetch: Box::new(|_| {}),
+    }
+}
+
+/// El mundo abierto generado (ticket 061), con colisión por alturas. Empieza en la tierra más cercana al centro.
+fn escena_mundo(semilla: u64) -> Escena {
+    use crate::mundo::{Mundo, Pisada, LADO, VOX};
+    use crate::rpg::motion::{move_and_slide, TS};
+    use macroquad::prelude::vec2;
+    let m = Arc::new(Mundo::new(semilla));
+    let c = LADO / 2;
+    let mut start = (c, c);
+    'busca: for r in 0..LADO / 2 {
+        for d in -r..=r {
+            for (tx, ty) in [(c + d, c - r), (c + d, c + r), (c - r, c + d), (c + r, c + d)] {
+                if !m.casilla(tx, ty).agua() && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| !m.casilla(tx + dx, ty + dy).agua()) {
+                    start = (tx, ty);
+                    break 'busca;
+                }
+            }
+        }
+    }
+    // QZ_INICIO=tx,ty: aparecer en otra casilla (revisión de biomas)
+    if let Some((a, b)) = std::env::var("QZ_INICIO").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) {
+        start = (a, b);
+    }
+    let (g, mv, pf) = (m.clone(), m.clone(), m.clone());
+    let mut last_chunk = (-1, -1);
+    // la colisión trabaja en píxeles de casilla (TS = 16 por casilla = 2 por vóxel); la caja es de los pies
+    let px = TS / VOX as f32;
+    let size = vec2(10.0, 8.0);
+    Escena {
+        src: m.clone(),
+        ground: Box::new(move |x, y| g.suelo_en(x, y)),
+        mover: Box::new(move |p, d| {
+            let pos = vec2(p[0] * px, p[1] * px) - size / 2.0;
+            let desde = mv.casilla((p[0] / VOX as f32) as i32, (p[1] / VOX as f32) as i32).alt as i32;
+            let (np, _) = move_and_slide(&Pisada { mundo: &mv, desde }, pos, size, vec2(d[0] * px, d[1] * px));
+            let c = np + size / 2.0;
+            [c.x / px, c.y / px]
+        }),
+        start: [(start.0 * VOX + VOX / 2) as f32, (start.1 * VOX + VOX / 2) as f32],
+        people: vec![],
+        units: LADO * VOX / UNIT,
+        // al cambiar de trozo, un hilo genera los vecinos (radio 2) para que ni la colisión ni el horneado esperen
+        prefetch: Box::new(move |p| {
+            use crate::mundo::{TROZO, TROZOS};
+            let c = ((p[0] as i32) / (TROZO * VOX), (p[1] as i32) / (TROZO * VOX));
+            if c != last_chunk {
+                last_chunk = c;
+                let m = pf.clone();
+                std::thread::spawn(move || {
+                    for r in 0..=2 {
+                        for dy in -r..=r {
+                            for dx in -r..=r {
+                                let (x, y) = (c.0 + dx, c.1 + dy);
+                                if (0..TROZOS).contains(&x) && (0..TROZOS).contains(&y) {
+                                    m.trozo(x, y);
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }),
+    }
+}
+
+/// Escena de prueba del motor. `QZ_ISO=1`: Tenochtitlan junto al lago, como el piloto aprobado. `QZ_ISO=mundo`: el
+/// mundo abierto generado con `QZ_SEED` (061). El héroe se mueve con las flechas. Respeta `QZ_SHOT` y `QZ_FRAMES`.
 pub async fn run_demo() {
     use macroquad::prelude::*;
     let t0 = std::time::Instant::now();
-    let world = Arc::new(demo::build());
+    let mut scene = if std::env::var("QZ_ISO").is_ok_and(|v| v == "mundo") {
+        let seed = std::env::var("QZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(21);
+        escena_mundo(seed)
+    } else {
+        escena_demo()
+    };
     let build_ms = t0.elapsed().as_secs_f32() * 1000.0;
-    let src: Arc<dyn Voxels> = world.clone();
-    let mut baker = Baker::new(src);
+    let mut baker = Baker::new(scene.src.clone());
     let mut units: std::collections::HashMap<(i32, i32), bake::Baked> = Default::default();
     let hero_model = model::build(model::HERO);
     let hero_spr = model::bake_sprite(&hero_model, model::HERO_SCALE, false);
     // un sprite por tipo y orientación, compartido por la gente de la escena
     let mut sprites: std::collections::HashMap<(i32, bool), model::Sprite> = Default::default();
     let mut cast: Vec<((i32, bool), [f32; 3])> = vec![];
-    for &(x, y, k, rot) in &world.people {
+    for &(x, y, k, rot) in &scene.people {
         sprites.entry((k, rot)).or_insert_with(|| model::bake_sprite(&model::build(k), model::PEOPLE_SCALE, rot));
-        cast.push(((k, rot), [x as f32 + 0.5, y as f32 + 0.5, world.ground(x, y) as f32]));
+        cast.push(((k, rot), [x as f32 + 0.5, y as f32 + 0.5, (scene.ground)(x as f32 + 0.5, y as f32 + 0.5)]));
     }
-    let mut hero = [demo::HERO.0 as f32 + 0.5, demo::HERO.1 as f32 + 0.5];
+    let mut hero = scene.start;
     let mut frame = compose::Frame::new(IW, IH);
     let mut img = Image::gen_image_color(IW as u16, IH as u16, BLACK);
     let tex = Texture2D::from_image(&img);
@@ -196,6 +301,8 @@ pub async fn run_demo() {
     let mut first_full: Option<f32> = None;
     // QZ_AUTO=1: el héroe camina solo en un circuito; QZ_SEGUNDOS=n: sale tras n segundos (medición de fps)
     let auto = std::env::var("QZ_AUTO").is_ok();
+    // QZ_AUTO=recto: camina en línea recta (cruza varios trozos)
+    let straight = std::env::var("QZ_AUTO").is_ok_and(|v| v == "recto");
     let seconds: Option<f32> = std::env::var("QZ_SEGUNDOS").ok().and_then(|v| v.parse().ok());
     let (mut ft_sum, mut ft_n, mut ft_max, mut slow) = (0.0f32, 0u32, 0.0f32, 0u32);
     loop {
@@ -227,7 +334,10 @@ pub async fn run_demo() {
             d[0] += 1.0;
             d[1] -= 1.0;
         }
-        if auto {
+        if straight {
+            // recto hacia la derecha de la pantalla (cruza trozos)
+            d = [1.0, -1.0];
+        } else if auto {
             // circuito: abajo, derecha, arriba, izquierda; 2 s por tramo
             let leg = ((started.elapsed().as_secs_f32() / 2.0) as i32) % 4;
             d = [[1.0, 1.0], [1.0, -1.0], [-1.0, -1.0], [-1.0, 1.0]][leg as usize];
@@ -235,16 +345,18 @@ pub async fn run_demo() {
         let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
         if len > 0.0 {
             let sp = 40.0 * dt / len;
-            hero[0] = (hero[0] + d[0] * sp).clamp(4.0, demo::N as f32 - 4.0);
-            hero[1] = (hero[1] + d[1] * sp).clamp(4.0, demo::N as f32 - 4.0);
+            hero = (scene.mover)(hero, [d[0] * sp, d[1] * sp]);
         }
-        let hz = world.ground(hero[0] as i32, hero[1] as i32) as f32;
+        (scene.prefetch)(hero);
+        let hz = (scene.ground)(hero[0], hero[1]);
         // cámara centrada en el héroe
         let (hx, hy) = project(hero[0], hero[1], hz + 6.0);
         let cam = ((hx - IW as f32 / 2.0).round() as i32, (hy - IH as f32 / 2.0).round() as i32);
         // unidades visibles: se piden las que faltan, de la más cercana a la más lejana
-        let mut want = compose::visible_units(cam, IW, IH, (demo::N + UNIT - 1) / UNIT);
         let (hux, huy) = ((hero[0] as i32) / UNIT, (hero[1] as i32) / UNIT);
+        let mut want = compose::visible_units(cam, IW, IH, (hux, huy), scene.units);
+        // se olvidan las unidades lejanas (el mundo abierto no cabe entero en memoria)
+        units.retain(|&(ux, uy), _| (ux - hux).abs() + (uy - huy).abs() <= 16);
         want.sort_by_key(|&(ux, uy)| (ux - hux).abs() + (uy - huy).abs());
         for &(ux, uy) in &want {
             if !units.contains_key(&(ux, uy)) {
@@ -269,9 +381,9 @@ pub async fn run_demo() {
         }
         frame.ring([hero[0], hero[1], hz], cam);
         for (i, (k, p)) in cast.iter().enumerate() {
-            frame.blit_sprite(&sprites[k], *p, cam, i as u32 + 2, world.as_ref());
+            frame.blit_sprite(&sprites[k], *p, cam, i as u32 + 2, scene.src.as_ref());
         }
-        frame.blit_sprite(&hero_spr, [hero[0], hero[1], hz], cam, 1, world.as_ref());
+        frame.blit_sprite(&hero_spr, [hero[0], hero[1], hz], cam, 1, scene.src.as_ref());
         frame.post(&mut img.bytes);
         comp_ms_sum += c0.elapsed().as_secs_f32() * 1000.0;
         comp_n += 1;

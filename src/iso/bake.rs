@@ -158,6 +158,13 @@ pub fn albedo(m: u8, c: [i32; 3], axis: usize) -> C3 {
             }
         }
         RING => [1.0, 0.86, 0.35],
+        DRY => mix([0.72, 0.62, 0.38], [0.62, 0.58, 0.32], fbm(x as f32 * 0.05, y as f32 * 0.05)),
+        NEEDLES => mix([0.34, 0.38, 0.18], [0.46, 0.36, 0.20], fbm(x as f32 * 0.06, y as f32 * 0.06)),
+        JUNGLE => mix([0.20, 0.52, 0.16], [0.30, 0.62, 0.20], fbm(x as f32 * 0.04, y as f32 * 0.04)),
+        ROCK => {
+            let n = fbm(x as f32 * 0.15, (y + z) as f32 * 0.15);
+            mix([0.50, 0.48, 0.45], [0.62, 0.60, 0.55], n)
+        }
         _ => [1.0, 0.0, 1.0],
     };
     mul(base, v)
@@ -168,7 +175,8 @@ fn solid_for_ao(m: u8) -> bool {
 }
 
 /// Luz de una cara visible: cielo con oclusión ambiental más sol con sombra proyectada.
-pub fn shade(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3], ztop: i32) -> C3 {
+/// Como [`shade`]; con `soft`, un vecino de un solo vóxel de alto no oscurece (relieve natural en escalones).
+pub fn shade_soft(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3], ztop: i32, soft: bool) -> C3 {
     let mut q = c;
     q[axis] += 1;
     let (a1, a2) = match axis {
@@ -181,7 +189,7 @@ pub fn shade(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3], zto
         let mut r = q;
         r[a1] += da;
         r[a2] += db;
-        if solid_for_ao(w.get(r[0], r[1], r[2])) {
+        if solid_for_ao(w.get(r[0], r[1], r[2])) && !(soft && !solid_for_ao(w.get(r[0], r[1], r[2] + 1))) {
             occ += wgt;
         }
     }
@@ -198,7 +206,9 @@ pub fn shade(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3], zto
     let ndl = (n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]).max(0.0);
     let mut sh = 1.0;
     if ndl > 0.0 {
-        let o = [p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, p[2] + n[2] * 0.02];
+        // en relieve natural el rayo de sombra sale un vóxel más arriba: un escalón de uno no da sombra
+        let lift = if soft { 1.05 } else { 0.0 };
+        let o = [p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, p[2] + n[2] * 0.02 + lift];
         if march(w, o, SUN, 160.0, false, false, ztop).is_some() {
             sh = 0.0;
         }
@@ -213,9 +223,26 @@ pub fn shade(w: &dyn Voxels, alb: C3, c: [i32; 3], axis: usize, p: [f32; 3], zto
     out
 }
 
+/// Suelos naturales: sus escalones bajos se leen como pendiente.
+fn natural_ground(m: u8) -> bool {
+    matches!(m, GRASS | DRY | NEEDLES | JUNGLE | SAND | MUD | DIRT | ROCK | SOIL)
+}
+
 fn surface(w: &dyn Voxels, hit: &Hit, o: [f32; 3], d: [f32; 3], ztop: i32) -> C3 {
     let p = [o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t];
-    shade(w, albedo(hit.mat, hit.cell, hit.axis), hit.cell, hit.axis, p, ztop)
+    let c = hit.cell;
+    // costado de un escalón de un solo vóxel en suelo natural: se ilumina como la cara de arriba (pendiente
+    // suave), un poco más oscuro, en vez de como pared (ticket 061: si no, el relieve se llena de rayas oscuras)
+    if hit.axis != 2 && natural_ground(hit.mat) && w.get(c[0], c[1], c[2] + 1) == AIR {
+        let mut q = c;
+        q[hit.axis] += 1;
+        if solid_for_ao(w.get(q[0], q[1], q[2] - 1)) {
+            let top = [p[0], p[1], c[2] as f32 + 1.0];
+            return mul(shade_soft(w, albedo(hit.mat, c, 2), c, 2, top, ztop, true), 0.9);
+        }
+    }
+    let soft = hit.axis == 2 && natural_ground(hit.mat);
+    shade_soft(w, albedo(hit.mat, c, hit.axis), c, hit.axis, p, ztop, soft)
 }
 
 fn water(w: &dyn Voxels, hit: &Hit, o: [f32; 3], d: [f32; 3], ztop: i32) -> C3 {
