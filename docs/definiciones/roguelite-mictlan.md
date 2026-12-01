@@ -1,6 +1,6 @@
 # Definición: Descenso al Mictlán — pivote a roguelite con identidad mexica
 
-> Estado: **aprobado (VoBo del PO, 2026-11-29)** · Proyecto: Quetzalcóatl (Rust + macroquad)
+> Estado: **sustituido por `rpg-cenital.md` (2026-11-30)**; antes aprobado (VoBo del PO, 2026-11-29) · Proyecto: Quetzalcóatl (Rust + macroquad)
 
 ## Resumen ejecutivo
 
