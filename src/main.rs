@@ -13,6 +13,7 @@ mod font;
 mod items;
 mod iso;
 mod light;
+mod mundo;
 mod rng;
 mod rpg;
 mod scenery;
