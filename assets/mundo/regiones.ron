@@ -1,0 +1,12 @@
+// Regiones del mundo abierto (ticket 064): por bioma, su nombre, su tema musical (ThemeId de src/rpg/music.rs) y
+// sus enemigos (FoeKind de src/rpg/foe.rs). La música propia de cada región llega con su ticket de audio; por ahora
+// se reusan los temas existentes más cercanos.
+(
+    regiones: [
+        (bioma: Cuenca, nombre: "La cuenca de México", musica: "Tamoanchan", enemigos: ["Escudo", "Arquero", "Ahuizotl"]),
+        (bioma: Chichimeca, nombre: "El norte chichimeca", musica: "Tollan", enemigos: ["Perro", "Arquero", "Remolino"]),
+        (bioma: Pinar, nombre: "Los pinares del poniente", musica: "Teotihuacan", enemigos: ["Jaguar", "Escudo", "Murcielago"]),
+        (bioma: Caliente, nombre: "La tierra caliente", musica: "Tlalocan", enemigos: ["Jaguar", "Ahuizotl", "Murcielago"]),
+        (bioma: Altos, nombre: "Las tierras altas del oriente", musica: "Tollan", enemigos: ["Itztli", "Escudo", "Remolino"]),
+    ],
+)

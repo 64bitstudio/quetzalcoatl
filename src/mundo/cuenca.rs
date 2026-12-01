@@ -34,6 +34,10 @@ pub enum TipoLugar {
     Paso,
     Cerro { alto: i32, radio: i32 },
     Volcan { alto: i32, radio: i32 },
+    /// Ruinas antiguas (ancla, 064).
+    Ruinas,
+    /// Salida de la cuenca de un camino pochteca (064).
+    Puerta,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -63,6 +67,8 @@ pub enum PiezaObra {
     Chinampas { n: u32, radio: i32 },
     /// Calzada sobre el agua hasta otro lugar.
     Calzada { hasta: String },
+    /// Teotihuacan en ruinas sobre su explanada, con la Calzada de los Muertos (064).
+    Teotihuacan,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -79,6 +85,8 @@ pub struct Obra {
 struct Archivo {
     lugares: Vec<Lugar>,
     obras: Vec<Obra>,
+    #[serde(default)]
+    caminos: Vec<(String, String)>,
 }
 
 pub struct Cuenca {
@@ -86,6 +94,8 @@ pub struct Cuenca {
     pub mapa: Vec<u8>,
     pub lugares: Vec<Lugar>,
     pub obras: Vec<Obra>,
+    /// Caminos pochtecas dentro de la cuenca: pares de lugares (064).
+    pub caminos: Vec<(String, String)>,
 }
 
 pub fn cuenca() -> &'static Cuenca {
@@ -93,7 +103,7 @@ pub fn cuenca() -> &'static Cuenca {
     C.get_or_init(|| {
         let a: Archivo = ron::from_str(include_str!("../../assets/mundo/cuenca.ron")).expect("assets/mundo/cuenca.ron");
         let mapa = include_str!("../../assets/mundo/cuenca.txt").lines().flat_map(|l| l.bytes()).collect();
-        Cuenca { mapa, lugares: a.lugares, obras: a.obras }
+        Cuenca { mapa, lugares: a.lugares, obras: a.obras, caminos: a.caminos }
     })
 }
 
@@ -191,6 +201,141 @@ impl Cuenca {
     }
 }
 
+/// El relieve de la cuenca sin obras (el borde no se usa: los caminos internos no lo pisan).
+fn base(tx: i32, ty: i32) -> Casilla {
+    cuenca().casilla(tx, ty, || Casilla { alt: 30, suelo: Suelo::Roca }).unwrap_or(Casilla { alt: 30, suelo: Suelo::Roca })
+}
+
+/// Ruta de costo mínimo entre dos casillas por tierra (A* de 8 vecinos sobre una rejilla), dentro de
+/// `[x0, x1) × [y0, y1)`. `costo(tx, ty)` es el costo de pisar la casilla (`None`: no se puede). Devuelve la ruta
+/// 4-conexa (se agregan las esquinas de los pasos en diagonal).
+pub fn ruta(desde: (i32, i32), hasta: (i32, i32), x0: i32, y0: i32, x1: i32, y1: i32, costo: &dyn Fn(i32, i32) -> Option<i32>) -> Option<Vec<(i32, i32)>> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let (w, h) = (x1 - x0, y1 - y0);
+    let idx = |x: i32, y: i32| ((y - y0) * w + (x - x0)) as usize;
+    let mut g = vec![i32::MAX; (w * h) as usize];
+    let mut prev = vec![u32::MAX; (w * h) as usize];
+    let heur = |x: i32, y: i32| {
+        let (dx, dy) = ((x - hasta.0).abs(), (y - hasta.1).abs());
+        10 * dx.max(dy) + 4 * dx.min(dy)
+    };
+    let mut open = BinaryHeap::new();
+    g[idx(desde.0, desde.1)] = 0;
+    open.push(Reverse((heur(desde.0, desde.1), desde.0, desde.1)));
+    while let Some(Reverse((_, x, y))) = open.pop() {
+        if (x, y) == hasta {
+            let mut out = vec![(x, y)];
+            let mut k = idx(x, y);
+            while prev[k] != u32::MAX {
+                k = prev[k] as usize;
+                out.push((x0 + (k as i32 % w), y0 + (k as i32 / w)));
+            }
+            out.reverse();
+            // 4-conexa: cada paso en diagonal pasa por una esquina
+            let mut cuatro = vec![out[0]];
+            for p in out.windows(2) {
+                let (a, b) = (p[0], p[1]);
+                if a.0 != b.0 && a.1 != b.1 {
+                    cuatro.push((b.0, a.1));
+                }
+                cuatro.push(b);
+            }
+            return Some(super::red::sin_lazos(cuatro));
+        }
+        let gc = g[idx(x, y)];
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < x0 || ny < y0 || nx >= x1 || ny >= y1 {
+                continue;
+            }
+            let Some(c) = costo(nx, ny) else { continue };
+            // la diagonal pide sus dos lados pisables (la ruta será 4-conexa)
+            if dx != 0 && dy != 0 && (costo(x + dx, y).is_none() || costo(x, y + dy).is_none()) {
+                continue;
+            }
+            let ng = gc + c * if dx != 0 && dy != 0 { 14 } else { 10 } / 10;
+            let k = idx(nx, ny);
+            if ng < g[k] {
+                g[k] = ng;
+                prev[k] = idx(x, y) as u32;
+                open.push(Reverse((ng + heur(nx, ny), nx, ny)));
+            }
+        }
+    }
+    None
+}
+
+/// Talla una ruta en el terreno: la altura se suaviza para que entre casillas seguidas no haya más de un escalón
+/// pisable, y el agua se cruza en alto (`sobre_agua` decide el suelo: calzada o puente).
+pub fn tallar(ruta: &[(i32, i32)], alt: &dyn Fn(i32, i32) -> Casilla, sobre_agua: &dyn Fn(Casilla) -> Suelo, terreno: &mut HashMap<(i32, i32), Casilla>) {
+    // las casillas que ya son camino (de otra ruta) conservan su altura: el suavizado se ajusta a ellas
+    let fija = |x: i32, y: i32| terreno.get(&(x, y)).filter(|c| matches!(c.suelo, Suelo::Camino | Suelo::Puente | Suelo::Calzada)).map(|c| c.alt as i32);
+    let duras: Vec<Option<i32>> = ruta.iter().map(|&(x, y)| fija(x, y)).collect();
+    let mut a: Vec<i32> = ruta
+        .iter()
+        .zip(&duras)
+        .map(|(&(x, y), d)| {
+            d.unwrap_or_else(|| {
+                let c = alt(x, y);
+                if c.agua() {
+                    NIVEL_AGUA + 1
+                } else {
+                    c.alt as i32
+                }
+            })
+        })
+        .collect();
+    let s = super::SUBIDA - 1;
+    for i in 1..a.len() {
+        if duras[i].is_none() {
+            a[i] = a[i].clamp(a[i - 1] - s, a[i - 1] + s);
+        }
+    }
+    for i in (0..a.len().saturating_sub(1)).rev() {
+        if duras[i].is_none() {
+            a[i] = a[i].clamp(a[i + 1] - s, a[i + 1] + s);
+        }
+    }
+    for (k, &(x, y)) in ruta.iter().enumerate() {
+        if duras[k].is_some() {
+            continue;
+        }
+        let alt_k = a[k].max(NIVEL_AGUA + 1);
+        let c = alt(x, y);
+        let suelo = if c.agua() { sobre_agua(c) } else { Suelo::Camino };
+        terreno.insert((x, y), Casilla { alt: alt_k as u8, suelo });
+    }
+}
+
+/// Los caminos pochtecas dentro de la cuenca, ya trazados (fijos: no dependen de la semilla).
+pub fn caminos_cuenca() -> &'static Vec<Vec<(i32, i32)>> {
+    static C: OnceLock<Vec<Vec<(i32, i32)>>> = OnceLock::new();
+    C.get_or_init(|| {
+        let c = cuenca();
+        let costo = |x: i32, y: i32| -> Option<i32> {
+            let b = base(x, y);
+            if b.agua() {
+                return None;
+            }
+            let pend = [(1, 0), (0, 1), (-1, 0), (0, -1)].iter().map(|(dx, dy)| (base(x + dx, y + dy).alt as i32 - b.alt as i32).abs()).max().unwrap_or(0);
+            let extra = match c.letra(x, y) {
+                b'^' => 25,
+                b'A' => 120,
+                _ => 0,
+            };
+            Some(10 + pend * 6 + extra)
+        };
+        c.caminos
+            .iter()
+            .filter_map(|(a, b)| {
+                let (la, lb) = (c.lugar(a)?, c.lugar(b)?);
+                ruta(Cuenca::en_mundo(la), Cuenca::en_mundo(lb), X0 + 8, Y0 + 8, X0 + LADO_C - 8, Y0 + LADO_C - 8, &costo)
+            })
+            .collect()
+    })
+}
+
 /// Una obra lista para dibujar, en vóxeles del mundo.
 #[derive(Clone, Debug)]
 pub enum Dibujo {
@@ -198,6 +343,10 @@ pub enum Dibujo {
     Templo { cx: i32, cy: i32, z0: i32 },
     TemploTule { cx: i32, cy: i32, z0: i32 },
     Cultivo { x0: i32, y0: i32, z0: i32, w: i32, d: i32, cultivo: i32 },
+    Teotihuacan { cx: i32, cy: i32, z0: i32 },
+    Tula { cx: i32, cy: i32, z0: i32 },
+    Xochicalco { cx: i32, cy: i32, z0: i32 },
+    Cholula { cx: i32, cy: i32, z0: i32 },
 }
 
 impl Dibujo {
@@ -208,6 +357,10 @@ impl Dibujo {
             Dibujo::Templo { cx, cy, .. } => (cx - 32, cy - 32, cx + 32, cy + 62),
             Dibujo::TemploTule { cx, cy, .. } => (cx - 14, cy - 14, cx + 14, cy + 22),
             Dibujo::Cultivo { x0, y0, w, d, .. } => (x0 - 3, y0 - 3, x0 + w + 3, y0 + d + 3),
+            Dibujo::Teotihuacan { cx, cy, .. } => (cx - 45, cy - 190, cx + 45, cy + 160),
+            Dibujo::Tula { cx, cy, .. } => (cx - 32, cy - 32, cx + 32, cy + 50),
+            Dibujo::Xochicalco { cx, cy, .. } => (cx - 46, cy - 46, cx + 46, cy + 46),
+            Dibujo::Cholula { cx, cy, .. } => (cx + 40, cy - 10, cx + 100, cy + 60),
         }
     }
 
@@ -217,6 +370,10 @@ impl Dibujo {
             Dibujo::Templo { cx, cy, z0 } => piezas::templo(lz, cx, cy, z0),
             Dibujo::TemploTule { cx, cy, z0 } => piezas::templo_tule(lz, cx, cy, z0),
             Dibujo::Cultivo { x0, y0, z0, w, d, cultivo } => piezas::cultivo(lz, x0, y0, z0, w, d, cultivo),
+            Dibujo::Teotihuacan { cx, cy, z0 } => piezas::teotihuacan(lz, cx, cy, z0),
+            Dibujo::Tula { cx, cy, z0 } => piezas::tula(lz, cx, cy, z0),
+            Dibujo::Xochicalco { cx, cy, z0 } => piezas::xochicalco(lz, cx, cy, z0),
+            Dibujo::Cholula { cx, cy, z0 } => piezas::cholula(lz, cx, cy, z0),
         }
     }
 }
@@ -232,6 +389,44 @@ pub struct Obras {
     pub sin_plantas: HashSet<(i32, i32)>,
 }
 
+/// Pone hasta `n` casas (2×2 casillas cada una) alrededor de `centro`, en tierra pareja, sin pisar lo ocupado ni lo
+/// `bloqueado`; `paja` es el porcentaje de jacales. `k` varía la disposición.
+#[allow(clippy::too_many_arguments)]
+pub fn poner_casas(o: &mut Obras, k: i32, centro: (i32, i32), n: u32, radio: i32, paja: u32, base: &dyn Fn(i32, i32) -> Casilla, bloqueado: &dyn Fn((i32, i32)) -> bool) {
+    let (lx, ly) = centro;
+    let mut puestas = 0;
+    for intento in 0..(n as i32 * 12) {
+        if puestas >= n {
+            break;
+        }
+        let a = h32(k, intento, 1) as f32 / 65535.0 * std::f32::consts::TAU;
+        let rr = 2.5 + (h32(k, intento, 2) as f32 / 65535.0) * radio as f32;
+        let (tx, ty) = (lx + (a.cos() * rr).round() as i32, ly + (a.sin() * rr).round() as i32);
+        let celdas: Vec<(i32, i32)> = (0..2).flat_map(|dy| (0..2).map(move |dx| (tx + dx, ty + dy))).collect();
+        let z0 = base(tx, ty).alt as i32;
+        let ok = celdas.iter().all(|&(x, y)| {
+            let b = base(x, y);
+            !b.agua() && (b.alt as i32 - z0).abs() <= 1 && b.alt as i32 > NIVEL_AGUA + 1
+        }) && (tx - 1..tx + 3).all(|x| (ty - 1..ty + 3).all(|y| !o.ocupadas.contains(&(x, y)) && !bloqueado((x, y))));
+        if !ok {
+            continue;
+        }
+        let jacal = h32(k, intento, 3) % 100 < paja;
+        let muro = if jacal || h32(k, intento, 4).is_multiple_of(2) { mat::ADOBE } else { mat::STUCCO };
+        let (w, d) = (12 + (h32(k, intento, 5) % 5) as i32, 12 + (h32(k, intento, 6) % 5) as i32);
+        o.dibujos.push(Dibujo::Casa { x0: tx * VOX + 1, y0: ty * VOX + 1, z0, w, d, h: if jacal { 10 } else { 12 }, muro, paja: jacal });
+        for &cel in &celdas {
+            o.ocupadas.insert(cel);
+        }
+        for y in ty - 1..ty + 3 {
+            for x in tx - 1..tx + 3 {
+                o.sin_plantas.insert((x, y));
+            }
+        }
+        puestas += 1;
+    }
+}
+
 fn h32(a: i32, b: i32, c: i32) -> u32 {
     (crate::iso::hash3(a, b, c) * 65535.0) as u32
 }
@@ -240,8 +435,15 @@ impl Obras {
     pub fn new(banderas: &BTreeSet<String>) -> Obras {
         let c = cuenca();
         let mut o = Obras::default();
-        // el relieve sin obras (la cuenca es la misma con toda semilla; el borde no lleva obras)
-        let base = |tx: i32, ty: i32| c.casilla(tx, ty, || Casilla { alt: 30, suelo: Suelo::Roca }).unwrap_or(Casilla { alt: 30, suelo: Suelo::Roca });
+        // los caminos pochtecas (fijos): las casas no los ocupan y no crecen plantas en ellos
+        let mut caminos = HashSet::new();
+        for r in caminos_cuenca() {
+            tallar(r, &base, &|_| Suelo::Calzada, &mut o.terreno);
+            for &cel in r {
+                caminos.insert(cel);
+                o.sin_plantas.insert(cel);
+            }
+        }
         for (k, ob) in c.obras.iter().enumerate() {
             if !ob.si.iter().all(|b| banderas.contains(b)) || ob.no.iter().any(|b| banderas.contains(b)) {
                 continue;
@@ -268,38 +470,7 @@ impl Obras {
                     }
                 }
                 PiezaObra::Casas { n, radio, paja } => {
-                    let mut puestas = 0;
-                    for intento in 0..(*n as i32 * 12) {
-                        if puestas >= *n {
-                            break;
-                        }
-                        let a = h32(k as i32, intento, 1) as f32 / 65535.0 * std::f32::consts::TAU;
-                        let rr = 2.5 + (h32(k as i32, intento, 2) as f32 / 65535.0) * *radio as f32;
-                        let (tx, ty) = (lx + (a.cos() * rr).round() as i32, ly + (a.sin() * rr).round() as i32);
-                        // una casa ocupa 2×2 casillas; necesita tierra pareja y espacio libre alrededor
-                        let celdas: Vec<(i32, i32)> = (0..2).flat_map(|dy| (0..2).map(move |dx| (tx + dx, ty + dy))).collect();
-                        let z0 = base(tx, ty).alt as i32;
-                        let ok = celdas.iter().all(|&(x, y)| {
-                            let b = base(x, y);
-                            !b.agua() && (b.alt as i32 - z0).abs() <= 1 && b.alt as i32 > NIVEL_AGUA + 1
-                        }) && (tx - 1..tx + 3).all(|x| (ty - 1..ty + 3).all(|y| !o.ocupadas.contains(&(x, y))));
-                        if !ok {
-                            continue;
-                        }
-                        let jacal = h32(k as i32, intento, 3) % 100 < *paja;
-                        let muro = if jacal || h32(k as i32, intento, 4).is_multiple_of(2) { mat::ADOBE } else { mat::STUCCO };
-                        let (w, d) = (12 + (h32(k as i32, intento, 5) % 5) as i32, 12 + (h32(k as i32, intento, 6) % 5) as i32);
-                        o.dibujos.push(Dibujo::Casa { x0: tx * VOX + 1, y0: ty * VOX + 1, z0, w, d, h: if jacal { 10 } else { 12 }, muro, paja: jacal });
-                        for &cel in &celdas {
-                            o.ocupadas.insert(cel);
-                        }
-                        for y in ty - 1..ty + 3 {
-                            for x in tx - 1..tx + 3 {
-                                o.sin_plantas.insert((x, y));
-                            }
-                        }
-                        puestas += 1;
-                    }
+                    poner_casas(&mut o, k as i32, (lx, ly), *n, *radio, *paja, &base, &|cel| caminos.contains(&cel));
                 }
                 PiezaObra::Chinampas { n, radio } => {
                     // parcelas de 2×5 casillas en agua somera, separadas por canales de una casilla
@@ -328,19 +499,50 @@ impl Obras {
                         }
                     }
                 }
+                PiezaObra::Teotihuacan => {
+                    // explanada a la altura del centro, la Calzada de los Muertos de la Luna a la Ciudadela
+                    let z0 = base(lx, ly).alt as i32;
+                    for ty in ly - 26..ly + 22 {
+                        for tx in lx - 7..lx + 7 {
+                            o.terreno.insert((tx, ty), Casilla { alt: z0 as u8, suelo: if (lx - 1..lx + 1).contains(&tx) { Suelo::Camino } else { Suelo::Pasto } });
+                            o.sin_plantas.insert((tx, ty));
+                        }
+                    }
+                    for (cy, r) in [(ly, 5), (ly - 19, 4)] {
+                        for ty in cy - r..cy + r {
+                            for tx in lx - r..lx + r {
+                                o.ocupadas.insert((tx, ty));
+                            }
+                        }
+                    }
+                    o.dibujos.push(Dibujo::Teotihuacan { cx: lx * VOX + VOX / 2, cy: ly * VOX + VOX / 2, z0 });
+                }
                 PiezaObra::Calzada { hasta } => {
+                    // dos líneas paralelas de la isla al destino, talladas como los caminos (el agua se cruza en alto
+                    // y la llegada a tierra no deja escalones de más)
                     let Some(dest) = c.lugar(hasta) else { continue };
                     let (dx, dy) = Cuenca::en_mundo(dest);
                     let pasos = (dx - lx).abs().max((dy - ly).abs());
-                    for s in 0..=pasos {
-                        let t = s as f32 / pasos.max(1) as f32;
-                        let (x, y) = ((lx as f32 + (dx - lx) as f32 * t).round() as i32, (ly as f32 + (dy - ly) as f32 * t).round() as i32);
-                        for (ox, oy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                            let cel = (x + ox, y + oy);
-                            if base(cel.0, cel.1).agua() {
-                                o.terreno.insert(cel, Casilla { alt: (NIVEL_AGUA + 1) as u8, suelo: Suelo::Calzada });
+                    for (ox, oy) in [(0, 0), (1, 1)] {
+                        let mut linea: Vec<(i32, i32)> = vec![];
+                        for s in 0..=pasos {
+                            let t = s as f32 / pasos.max(1) as f32;
+                            let p = ((lx as f32 + (dx - lx) as f32 * t).round() as i32 + ox, (ly as f32 + (dy - ly) as f32 * t).round() as i32 + oy);
+                            if let Some(&u) = linea.last() {
+                                if u.0 != p.0 && u.1 != p.1 {
+                                    linea.push((p.0, u.1));
+                                }
                             }
+                            if linea.last() != Some(&p) {
+                                linea.push(p);
+                            }
+                        }
+                        let antes = o.terreno.clone();
+                        let alt = |x: i32, y: i32| antes.get(&(x, y)).copied().unwrap_or_else(|| base(x, y));
+                        tallar(&linea, &alt, &|_| Suelo::Calzada, &mut o.terreno);
+                        for cel in linea {
                             o.sin_plantas.insert(cel);
+                            o.ocupadas.remove(&cel);
                         }
                     }
                 }

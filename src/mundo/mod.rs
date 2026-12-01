@@ -11,6 +11,7 @@
 
 pub mod cuenca;
 pub mod piezas;
+pub mod red;
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
@@ -31,7 +32,7 @@ pub const NIVEL_AGUA: i32 = 12;
 /// Lo más que se sube a pie de una casilla a la vecina (en vóxeles); más alto es un risco.
 pub const SUBIDA: i32 = 4;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, serde::Deserialize)]
 pub enum Bioma {
     /// La cuenca de México (el 063 la sustituye por el mapa fijo).
     Cuenca,
@@ -60,6 +61,12 @@ pub enum Suelo {
     Chinampa,
     /// Calzada sobre el agua.
     Calzada,
+    /// Camino pochteca (064).
+    Camino,
+    /// Puente de madera sobre un río (064).
+    Puente,
+    /// Cauce de un río: agua por encima del nivel del lago (064).
+    Rio,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -71,7 +78,7 @@ pub struct Casilla {
 
 impl Casilla {
     pub fn agua(&self) -> bool {
-        (self.alt as i32) < NIVEL_AGUA
+        (self.alt as i32) < NIVEL_AGUA || self.suelo == Suelo::Rio
     }
 }
 
@@ -204,17 +211,27 @@ pub struct Mundo {
     /// Banderas de la era que deciden las obras de la cuenca.
     pub banderas: Arc<BTreeSet<String>>,
     pub obras: Arc<cuenca::Obras>,
+    /// Anclas, caminos, ríos y aldeas de fuera de la cuenca (064).
+    pub red: Arc<red::Red>,
     slots: Vec<OnceLock<Arc<Trozo>>>,
 }
 
 impl Mundo {
     pub fn new(semilla: u64) -> Mundo {
+        let mut m = Mundo::sin_red(semilla);
+        m.red = Arc::new(red::Red::new(&m));
+        m
+    }
+
+    /// El mundo sin la red de anclas y caminos (para calcularla, y para pruebas que solo miran el terreno).
+    pub fn sin_red(semilla: u64) -> Mundo {
         Mundo {
             semilla,
             plan: Arc::new(Plan::new(semilla)),
             cambios: Default::default(),
             banderas: Default::default(),
             obras: Arc::new(cuenca::Obras::new(&BTreeSet::new())),
+            red: Default::default(),
             slots: (0..TROZOS * TROZOS).map(|_| OnceLock::new()).collect(),
         }
     }
@@ -290,7 +307,12 @@ impl Mundo {
     }
 
     fn con_cambios(&self, tx: i32, ty: i32) -> Casilla {
-        self.cambios.get(&(tx, ty)).or_else(|| self.obras.terreno.get(&(tx, ty))).copied().unwrap_or_else(|| self.casilla_pura(tx, ty))
+        self.cambios
+            .get(&(tx, ty))
+            .or_else(|| self.obras.terreno.get(&(tx, ty)))
+            .or_else(|| self.red.terreno.get(&(tx, ty)))
+            .copied()
+            .unwrap_or_else(|| self.casilla_pura(tx, ty))
     }
 
     /// El trozo `(cx, cy)`, generado la primera vez que se pide.
@@ -349,7 +371,7 @@ impl Mundo {
             }
             // las obras de la cuenca que tocan el trozo
             let (vx0, vy0, vx1, vy1) = (t0x * VOX, t0y * VOX, (t0x + TROZO) * VOX, (t0y + TROZO) * VOX);
-            for d in &self.obras.dibujos {
+            for d in self.obras.dibujos.iter().chain(&self.red.dibujos) {
                 let (a, b, c, e) = d.caja();
                 if a < vx1 && c > vx0 && b < vy1 && e > vy0 {
                     d.dibujar(&mut lz);
@@ -359,7 +381,7 @@ impl Mundo {
         let estorbo = (0..TROZO * TROZO)
             .map(|i| {
                 let (tx, ty) = (t0x + i % TROZO, t0y + i / TROZO);
-                self.obras.ocupadas.contains(&(tx, ty)) || self.planta_en(tx, ty).is_some_and(|(p, ..)| p.bloquea())
+                self.obras.ocupadas.contains(&(tx, ty)) || self.red.ocupadas.contains(&(tx, ty)) || self.planta_en(tx, ty).is_some_and(|(p, ..)| p.bloquea())
             })
             .collect();
         Trozo { casillas, col, obj_ref, obj_pool, estorbo }
@@ -371,7 +393,7 @@ impl Mundo {
         if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) || self.cambios.contains_key(&(tx, ty)) {
             return None;
         }
-        if self.obras.ocupadas.contains(&(tx, ty)) || self.obras.sin_plantas.contains(&(tx, ty)) {
+        if self.obras.ocupadas.contains(&(tx, ty)) || self.obras.sin_plantas.contains(&(tx, ty)) || self.red.ocupadas.contains(&(tx, ty)) || self.red.sin_plantas.contains(&(tx, ty)) {
             return None;
         }
         // la cuenca (salvo su borde) es igual en toda partida, también sus plantas
@@ -515,7 +537,9 @@ impl Mundo {
                         Suelo::Lodo => [120.0, 100.0, 80.0],
                         Suelo::Nieve => [245.0, 248.0, 255.0],
                         Suelo::Chinampa => [90.0, 70.0, 40.0],
-                        Suelo::Calzada => [210.0, 190.0, 160.0],
+                        Suelo::Calzada | Suelo::Camino => [210.0, 190.0, 160.0],
+                        Suelo::Puente => [120.0, 80.0, 40.0],
+                        Suelo::Rio => [70.0, 140.0, 190.0],
                     };
                     let k = 0.7 + (c.alt as f32 / 90.0) * 0.6;
                     [(b[0] * k).min(255.0) as u8, (b[1] * k).min(255.0) as u8, (b[2] * k).min(255.0) as u8]
@@ -555,6 +579,9 @@ fn material(s: Suelo) -> u8 {
         Suelo::Nieve => mat::SNOW,
         Suelo::Chinampa => mat::SOIL,
         Suelo::Calzada => mat::PATH,
+        Suelo::Camino => mat::PATH,
+        Suelo::Puente => mat::WOOD,
+        Suelo::Rio => mat::SAND,
     }
 }
 
@@ -575,8 +602,11 @@ impl Voxels for Mundo {
             }
         }
         let h = t.col[ci] as i32;
+        let c = t.casillas[(((y % tn) / VOX) * TROZO + (x % tn) / VOX) as usize];
+        if c.suelo == Suelo::Rio && z >= h && z < h + 2 {
+            return mat::WATER;
+        }
         if z < h {
-            let c = t.casillas[(((y % tn) / VOX) * TROZO + (x % tn) / VOX) as usize];
             return if z == h - 1 {
                 material(c.suelo)
             } else if c.suelo == Suelo::Calzada {
@@ -791,9 +821,9 @@ mod tests {
     fn the_basin_is_identical_with_any_seed() {
         use cuenca::{LADO_C, X0, Y0};
         let mundos = [Mundo::new(1), Mundo::new(2), Mundo::new(777)];
-        // todo menos el borde que se funde con lo generado (12 casillas)
-        for ty in (Y0 + 12..Y0 + LADO_C - 12).step_by(3) {
-            for tx in (X0 + 12..X0 + LADO_C - 12).step_by(3) {
+        // todo menos el borde que se funde con lo generado y por donde salen los caminos (16 casillas)
+        for ty in (Y0 + 16..Y0 + LADO_C - 16).step_by(3) {
+            for tx in (X0 + 16..X0 + LADO_C - 16).step_by(3) {
                 let a = mundos[0].casilla(tx, ty);
                 for m in &mundos[1..] {
                     assert_eq!(a, m.casilla(tx, ty), "({tx}, {ty})");

@@ -58,6 +58,7 @@ cargo clippy --all-targets -- -D warnings
 | Qué | Dónde |
 |---|---|
 | Cuenca de México fija (relieve y lugares/obras) | `assets/mundo/cuenca.txt` (64×64, leyenda en `src/mundo/cuenca.rs`) y `assets/mundo/cuenca.ron` |
+| Anclas, regiones | `assets/mundo/anclas.ron`, `assets/mundo/regiones.ron` |
 | Zonas a mano: Tamoanchan, regiones y salas de prueba | `assets/mapas/*.txt`. El formato está al inicio de `src/rpg/zone.rs`: `nombre:`, `bioma:`, `salida A: zona/B`, `aviso 1:`, `presencia c: [condiciones]`, `obra x,y anchoxalto K: [condiciones]`, luego `---` y la cuadrícula. |
 | Guion: actores, diálogos de cada acto, aldea y secundarias | `assets/historia/actores.ron`, `tamoanchan.ron`, `acto1.ron`…`acto3.ron`, `secundarias.ron`, `aldea.ron` |
 | Escenas | `assets/historia/escenas.ron` |
@@ -91,6 +92,7 @@ QZ_ISO=mundo QZ_AUTO=recto QZ_SEGUNDOS=30 cargo run --release   # caminata recta
 QZ_ISO=piezas|obras|agua cargo run --release      # láminas de piezas para revisión (062): flora, obras en tierra, obras en el agua
 QZ_ISO=mundo QZ_BANDERAS=templo_de_piedra,chinampas_tenochtitlan,calzada_iztapalapa cargo run --release   # obras de la era (063)
 QZ_MAPA=mundo.png QZ_SEED=21 cargo run --release   # vista cenital del mundo abierto, una casilla por píxel
+QZ_ISO=mundo QZ_LUGAR=Tula cargo run --release     # aparecer junto a un lugar o ancla (Teotihuacan, Tula, Xochicalco, Cholula...)
 ```
 
 ## El juego de plataformas anterior

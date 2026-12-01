@@ -1,0 +1,14 @@
+// Anclas fuera de la cuenca (ticket 064, docs/definiciones/mundo-abierto-mexica.md D3).
+// Rumbo y distancia desde Tenochtitlan según la tabla de lugares de docs/investigacion/historia-mexica-para-el-rpg.md.
+// La semilla mueve cada ancla hasta ±12° y ±12 % (una prueba exige ±20° y ±15 % con 200 semillas).
+// `desde`: la puerta de la cuenca o el ancla de donde sale su camino pochteca.
+(
+    anclas: [
+        (nombre: "Tula", rumbo: "NNO", km: 73.0, tipo: Tula, desde: "puerta norte"),
+        (nombre: "Cuauhnáhuac", rumbo: "S", km: 58.0, tipo: Ciudad(casas: 14), desde: "puerta sur"),
+        (nombre: "Xochicalco", rumbo: "SSO", km: 72.0, tipo: Xochicalco, desde: "Cuauhnáhuac"),
+        (nombre: "Malinalco", rumbo: "SO", km: 66.0, tipo: Ciudad(casas: 8), desde: "puerta poniente"),
+        (nombre: "Cholula", rumbo: "ESE", km: 97.0, tipo: Cholula, desde: "puerta oriente"),
+        (nombre: "Tlaxcala", rumbo: "E", km: 95.0, tipo: Ciudad(casas: 16), desde: "Cholula"),
+    ],
+)

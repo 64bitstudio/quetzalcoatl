@@ -538,6 +538,26 @@ flowchart LR
 - El mapa se trazó con un borrador de formas (`tools/cuenca_borrador.py`) y se ajustó contra las posiciones de la
   investigación; el archivo vigente es el `.txt`, que se edita a mano.
 
+## Anclas, caminos, ríos y aldeas (`src/mundo/red.rs`, ticket 064)
+
+- **Anclas** (`assets/mundo/anclas.ron`): Tula, Cuauhnáhuac, Xochicalco, Malinalco, Cholula y Tlaxcala, con el rumbo y
+  la distancia de la investigación; la semilla las mueve hasta ±12° y ±12 %, siempre fuera de la cuenca y en tierra,
+  sobre una explanada. Teotihuacan y Otumba caen dentro de la cuenca a esta escala: son lugares fijos de `cuenca.ron`
+  (Teotihuacan con la Pirámide del Sol, la de la Luna, la Calzada de los Muertos y la Ciudadela).
+- **Ruinas** (piezas): `piramide` en talud-tablero con musgo, `teotihuacan`, `tula` (atlantes, coatepantli, columnas
+  rotas), `xochicalco` (terrazas y friso de plumas) y `cholula` (el cerro hecho a mano lo pone el terreno; el templo de
+  la ciudad, la pieza).
+- **Caminos pochtecas:** dentro de la cuenca son fijos (`cuenca.ron`, `caminos`), de ciudad a puerta; afuera, un A*
+  sobre una malla de 4 casillas (`Malla`, una muestra del terreno puro por nodo) va de la puerta o de otra ancla al
+  ancla, sin pisar el interior de la cuenca. `cuenca::tallar` los talla: entre casillas seguidas nunca hay más de
+  `SUBIDA − 1` vóxeles, el agua se cruza en alto (calzada o puente) y las casillas que ya son camino conservan su
+  altura. `sin_lazos` quita los tramos en que una ruta vuelve sobre sí.
+- **Ríos:** nacen en lo alto (fuera de la cuenca) y bajan por la máxima pendiente de la malla, con hasta 6 pasos por
+  llano; su altura nunca sube. `Suelo::Rio`: agua sobre el cauce, por encima del nivel del lago.
+- **Aldeas:** grupos de jacales cada ~60 casillas de camino; ninguna casa pisa un camino.
+- **Regiones** (`assets/mundo/regiones.ron`): nombre, tema musical y enemigos por bioma.
+- **Prioridad del terreno:** cambios del jugador > obras de la cuenca > red > terreno puro.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
