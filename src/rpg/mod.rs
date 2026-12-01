@@ -131,6 +131,13 @@ pub async fn run() {
     if let Some(v) = std::env::var("QZ_VIDA").ok().and_then(|v| v.parse::<i32>().ok()) {
         w.hero.hp = v;
     }
+    // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
+    if std::env::var("QZ_LIDER").is_ok() {
+        w.switch_leader();
+    }
+    if std::env::var("QZ_CAIDO").is_ok() {
+        w.hero.hp = 0;
+    }
     if std::env::var("QZ_EQUIP").is_ok() {
         w.hero.inv.wear_look(&equip);
         w.hero.recompute();

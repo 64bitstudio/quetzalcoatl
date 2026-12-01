@@ -557,6 +557,8 @@ mod tests {
         w.hero.hp = 0;
         step(&mut w, Input::default(), 1);
         assert!(w.dead.is_none() && w.hero.hp > 0, "renace");
+        // la segunda vez, con todo el grupo caído (si no, Xólotl tomaría el mando)
+        w.party.members[0].take(999);
         w.hero.hp = 0;
         step(&mut w, Input::default(), 1);
         assert!(w.dead.is_some(), "solo una vez");

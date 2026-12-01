@@ -419,6 +419,21 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - Las salidas solo se cruzan caminando a propósito: un empujón no saca de la sala.
   - El piloto de pelea evita las salidas.
 
+- **Cambio de líder, caída y HUD de grupo (ticket 046):**
+  - **Mando (`World::leader`):** `None` es Quetzalcóatl; `Some(i)` es el compañero `i`. Q pasa el mando al siguiente en pie (`switch_leader`).
+  - **Con un compañero al mando:**
+    - la entrada lo mueve a él (`Ally::control`) y la cámara lo sigue (`leader_center`);
+    - Quetzalcóatl usa su propia IA (`hero_follow_input`): pelea con el piloto si hay enemigos cerca y, si no, sigue al líder por A* sin pisar salidas;
+    - el compañero al mando también cruza las salidas.
+  - **Caída:**
+    - si Quetzalcóatl se queda sin vida y hay un compañero en pie, queda caído (`hero_down`) y el mando pasa a ese compañero;
+    - si cae el compañero al mando, el mando vuelve a Quetzalcóatl o a otro en pie;
+    - la derrota solo llega con todo el grupo caído;
+    - al terminar el combate (sin enemigos a menos de 140 px del líder), todos se levantan con 30% de vida.
+  - **Enemigos:** cada uno va por el miembro en pie más cercano. Las flechas también alcanzan a los compañeros.
+  - **HUD de grupo:** abajo a la izquierda, con nombre, vida o "caído" y una marca `>` en quien lleva el mando. Hay además un triángulo dorado sobre el compañero al mando.
+  - **Variables de depuración:** `QZ_LIDER=1` y `QZ_CAIDO=1`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

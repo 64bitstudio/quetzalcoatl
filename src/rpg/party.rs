@@ -299,6 +299,46 @@ impl Ally {
         event
     }
 
+    /// Control directo del jugador (cuando este compañero es el líder, ticket 046): camina con la entrada y
+    /// golpea al enemigo que tenga enfrente al atacar.
+    pub fn control(&mut self, dir: Vec2, attack: bool, v: &View, dt: f32) -> Option<AllyEvent> {
+        self.attack_cd = (self.attack_cd - dt).max(0.0);
+        self.strike_t += dt;
+        self.hurt_t = (self.hurt_t - dt).max(0.0);
+        if self.down() {
+            return None;
+        }
+        let (_, dmg, reach, cd, speed) = self.kind.base();
+        let before = self.pos;
+        self.pos = motion::move_and_slide(v.zone, self.pos, SIZE, dir * speed * dt).0;
+        if motion::over_pit(v.zone, self.pos, SIZE) {
+            self.pos = before;
+        }
+        self.walk += (self.pos - before).length();
+        if dir != Vec2::ZERO {
+            self.facing = Facing::from_dir(dir, self.facing);
+        }
+        self.stuck_t = 0.0;
+        if attack && self.attack_cd <= 0.0 {
+            self.attack_cd = cd;
+            self.strike_t = 0.0;
+            let c = self.center();
+            let f = super::fight::facing_vec(self.facing);
+            // el enemigo más cercano enfrente, dentro del alcance
+            let target = v
+                .foes
+                .iter()
+                .enumerate()
+                .filter(|(_, (p, alive))| *alive && (*p - c).length() <= reach + 8.0 && (*p - c).normalize_or_zero().dot(f) > 0.2)
+                .min_by(|a, b| (a.1 .0 - c).length().total_cmp(&(b.1 .0 - c).length()))
+                .map(|(i, _)| i);
+            if let Some(t) = target {
+                return Some(AllyEvent::Golpe { target: t, dmg: dmg + self.level.level as i32 / 3 });
+            }
+        }
+        None
+    }
+
     /// Dirección hacia la meta: recta si se ve, si no por A* (recalculada cada 0.25 s).
     fn steer(&mut self, z: &Zone, from: Vec2, goal: Vec2, dt: f32) -> Vec2 {
         if line_clear(z, from, goal) {
@@ -510,6 +550,26 @@ mod tests {
         assert!(a.down(), "caído no se mueve ni pelea");
         a.get_up();
         assert!(!a.down() && a.hp == a.max_hp * 3 / 10);
+    }
+
+    #[test]
+    fn a_controlled_companion_walks_with_the_input_and_strikes_what_is_in_front() {
+        let zn = z("############\n#..........#\n#..........#\n############\n");
+        let mut a = Ally::new(AllyKind::Xolotl, zone::tile_center(2, 1));
+        let foe = a.center() + vec2(30.0, 0.0);
+        let foes = [(foe, true)];
+        let v = View { leader: a.center(), leader_facing: vec2(1.0, 0.0), foes: &foes, zone: &zn, slot: 0 };
+        let x0 = a.center().x;
+        for _ in 0..10 {
+            a.control(vec2(1.0, 0.0), false, &v, 1.0 / 60.0);
+        }
+        assert!(a.center().x > x0 + 10.0, "camina con la entrada");
+        let ev = a.control(Vec2::ZERO, true, &v, 1.0 / 60.0);
+        assert_eq!(ev, Some(AllyEvent::Golpe { target: 0, dmg: 2 }));
+        // de espaldas no le pega
+        let mut b = Ally::new(AllyKind::Xolotl, zone::tile_center(2, 1));
+        b.facing = Facing::Izquierda;
+        assert_eq!(b.control(Vec2::ZERO, true, &View { leader: b.center(), leader_facing: vec2(1.0, 0.0), foes: &[(b.center() + vec2(12.0, 0.0), true)], zone: &zn, slot: 0 }, 1.0 / 60.0), None);
     }
 
     #[test]
