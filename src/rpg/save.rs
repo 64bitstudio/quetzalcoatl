@@ -27,6 +27,17 @@ pub struct Mazmorra {
     pub visitas: u32,
 }
 
+/// Un compañero del grupo guardado.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Miembro {
+    pub tipo: String,
+    pub nivel: u32,
+    pub xp: u32,
+    pub activo: bool,
+    pub orden: String,
+}
+
 /// Una aventura guardada.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -53,6 +64,8 @@ pub struct Partida {
     pub bajas: u32,
     pub esquivas_perfectas: u32,
     pub mazmorras: BTreeMap<u8, Mazmorra>,
+    /// Compañeros reclutados (ticket 045).
+    pub grupo: Vec<Miembro>,
 }
 
 impl Default for Partida {
@@ -77,6 +90,7 @@ impl Default for Partida {
             bajas: 0,
             esquivas_perfectas: 0,
             mazmorras: BTreeMap::new(),
+            grupo: Vec::new(),
         }
     }
 }

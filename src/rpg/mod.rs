@@ -9,6 +9,7 @@ pub mod delve;
 pub mod fight;
 pub mod foe;
 pub mod foe_art;
+pub mod party;
 pub mod path;
 pub mod dungeon;
 pub mod gift_fx;
@@ -37,12 +38,13 @@ pub struct Art {
     pub hero: hero_art::HeroSprites,
     pub foes: Vec<(foe::FoeKind, foe_art::FoeSprites)>,
     pub npcs: Vec<(u8, npc_art::NpcSprites)>,
+    pub allies: Vec<(party::AllyKind, npc_art::AllySprites)>,
     pub props: props::Props,
 }
 
 impl Art {
     pub fn new(eq: &crate::items::Equip) -> Art {
-        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro, foe::FoeKind::Tezcatlipoca, foe::FoeKind::Itzpapalotl, foe::FoeKind::Mictlantecuhtli].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
+        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro, foe::FoeKind::Tezcatlipoca, foe::FoeKind::Itzpapalotl, foe::FoeKind::Mictlantecuhtli].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), allies: npc_art::ALLY_KINDS.iter().map(|k| (*k, npc_art::AllySprites::new(*k))).collect(), props: props::Props::new() }
     }
 }
 
@@ -264,7 +266,7 @@ pub async fn run() {
         light.composite();
         w.draw_hud();
         if menu.open {
-            menu::draw(&menu, &w.hero, w.time + frames as f32 / 60.0);
+            menu::draw(&menu, &w.hero, &w.party, w.time + frames as f32 / 60.0);
         }
         if let Some(o) = &w.offer {
             gifts::draw_offer(o, w.time + frames as f32 / 60.0);

@@ -40,6 +40,8 @@ pub struct Input {
     pub talk: bool,
     /// Usar el primer consumible que cura (atajo).
     pub use_item: bool,
+    /// Cambiar la orden del grupo (G).
+    pub order: bool,
     /// Atacar: pulsación y mantenida (carga).
     pub attack: bool,
     pub attack_down: bool,
@@ -62,6 +64,7 @@ impl Input {
             special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
             frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
             use_item: is_key_pressed(KeyCode::R),
+            order: is_key_pressed(KeyCode::G),
         }
     }
 
@@ -262,6 +265,9 @@ pub struct World {
     pub(super) room_xp: u32,
     /// Presentación de un guardián en pantalla (segundos).
     pub boss_intro: f32,
+    /// Grupo de compañeros (ticket 045).
+    pub party: super::party::Party,
+    pub(super) ally_swing: u32,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -300,6 +306,15 @@ fn fight_motion(h: &Hero, dir: Vec2) -> (Vec2, bool) {
             (fight::facing_vec(h.facing) * lunge + dir * speed * fight::move_factor(h.action), false)
         }
         a => (dir * speed * fight::move_factor(a), fight::move_factor(a) > 0.0),
+    }
+}
+
+/// Letra de habitante de un compañero (para hablarle).
+pub fn ally_npc(k: super::party::AllyKind) -> Option<u8> {
+    match k {
+        super::party::AllyKind::Xolotl => Some(b'x'),
+        super::party::AllyKind::Cihuacoatl => Some(b'c'),
+        _ => None,
     }
 }
 
@@ -379,7 +394,11 @@ impl World {
             offer_cool: 0.0,
             room_xp: 0,
             boss_intro: 0.0,
+            party: super::party::Party::default(),
+            ally_swing: 0,
         };
+        // Xólotl, el gemelo de Quetzalcóatl, acompaña desde el principio
+        w.party.recruit(super::party::AllyKind::Xolotl, w.hero.pos + vec2(16.0, 8.0));
         w.spawn_foes();
         w.snap_camera();
         w
@@ -421,6 +440,7 @@ impl World {
         self.hero.last_safe = p;
         self.exits_armed = false;
         self.spawn_foes();
+        self.party.gather(self.hero_center(), &self.zone);
         self.snap_camera();
     }
 
@@ -538,6 +558,13 @@ impl World {
             bajas: self.kills,
             esquivas_perfectas: h.perfects,
             mazmorras: self.dungeons.clone(),
+            grupo: self
+                .party
+                .members
+                .iter()
+                .enumerate()
+                .map(|(i, m)| super::save::Miembro { tipo: m.kind.id().into(), nivel: m.level.level, xp: m.level.xp, activo: self.party.active.contains(&i), orden: m.order.name().into() })
+                .collect(),
             ..Default::default()
         }
     }
@@ -565,6 +592,26 @@ impl World {
         w.kills = p.bajas;
         w.dungeons = p.mazmorras.clone();
         w.respawn = (zona.to_string(), p.altar);
+        if !p.grupo.is_empty() {
+            let pos = w.hero.pos;
+            w.party = super::party::Party::default();
+            for m in &p.grupo {
+                if let Some(k) = super::party::AllyKind::from_id(&m.tipo) {
+                    let mut a = super::party::Ally::new(k, pos);
+                    a.level = Level { level: m.nivel.max(1), xp: m.xp };
+                    let (hp, ..) = k.base();
+                    a.max_hp = hp + (a.level.level as i32 - 1) * 2;
+                    a.hp = a.max_hp;
+                    if let Some(o) = super::party::ORDERS.iter().find(|o| o.name() == m.orden) {
+                        a.set_order(*o);
+                    }
+                    w.party.members.push(a);
+                    if m.activo && w.party.active.len() < 2 {
+                        w.party.active.push(w.party.members.len() - 1);
+                    }
+                }
+            }
+        }
         if let Some(pos) = p.altar.and_then(|a| World::beside(&w.zone, a)) {
             w.hero.pos = pos;
             w.hero.last_safe = pos;
@@ -692,7 +739,9 @@ impl World {
             self.hero.moving = false;
             return;
         }
-        let wants_talk = input.talk || (input.attack && self.hero.action == fight::Action::Libre);
+        // atacar también habla, pero solo en calma (con enemigos cerca, atacar es atacar)
+        let calm = !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco);
+        let wants_talk = input.talk || (input.attack && self.hero.action == fight::Action::Libre && calm);
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() && self.npc_in_reach().is_none() {
             if let Some(a) = self.altar_in_reach() {
                 self.use_altar(a);
@@ -728,6 +777,7 @@ impl World {
             }
             self.update_fight(dt, &input);
         }
+        self.update_allies(dt, &input);
         self.update_foes(dt);
         self.update_traps(dt);
         self.update_delve(dt);
@@ -779,10 +829,17 @@ impl World {
         (0..self.zone.h)
             .flat_map(|y| (0..self.zone.w).map(move |x| (x, y)))
             .filter_map(|(x, y)| match self.zone.at(x as i32, y as i32) {
-                Cell::Npc(k) if npc_present(k, &self.ctx) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
+                Cell::Npc(k) if npc_present(k, &self.ctx) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
                 _ => None,
             })
+            // los compañeros del grupo también se pueden hablar
+            .chain(self.party.actives().filter(|a| !a.down()).filter_map(|a| ally_npc(a.kind).map(|k| (k, a.center()))))
             .collect()
+    }
+
+    /// ¿Ese habitante anda en el grupo? (entonces no está parado en su lugar de la aldea)
+    pub fn in_party(&self, npc: u8) -> bool {
+        self.party.members.iter().any(|m| ally_npc(m.kind) == Some(npc))
     }
 
     /// El habitante más cercano al alcance, si hay; prefiere al que está hacia donde mira el héroe.
@@ -817,7 +874,8 @@ impl World {
                 self.hero.pos = self.hero.last_safe;
             }
             Cell::Salida(l) => {
-                if self.exits_armed {
+                // solo se sale caminando a propósito (un empujón no saca de la sala)
+                if self.exits_armed && self.hero.moving {
                     if let Some((to, at)) = self.zone.exits.get(&l) {
                         self.fade = Fade::Sale(0.0, to.clone(), *at);
                     }
@@ -927,6 +985,7 @@ impl World {
         self.draw_delve();
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
+            Ally(usize),
             Altar(f32, f32, bool),
             Foe(usize),
             Pilar(f32, f32),
@@ -944,7 +1003,7 @@ impl World {
                     Cell::Vasija => ents.push((py + TS, Ent::Vasija(px, py))),
                     Cell::Altar => ents.push((py + TS, Ent::Altar(px, py, self.respawn.0 == self.zone.id && self.respawn.1 == Some((tx as usize, ty as usize))))),
                     Cell::Arbol => ents.push((py + TS, Ent::Arbol(px, py, hash(tx as i64, ty as i64) % 3))),
-                    Cell::Npc(k) if npc_present(k, &self.ctx) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
+                    Cell::Npc(k) if npc_present(k, &self.ctx) && !self.in_party(k) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
                     _ => {}
                 }
             }
@@ -952,6 +1011,9 @@ impl World {
         ents.push((self.hero.pos.y + FEET.y, Ent::Heroe));
         for (i, f) in self.foes.iter().enumerate() {
             ents.push((f.pos.y + f.kind.size().y, Ent::Foe(i)));
+        }
+        for &i in &self.party.active {
+            ents.push((self.party.members[i].pos.y + super::party::SIZE.y, Ent::Ally(i)));
         }
         let ys: Vec<f32> = ents.iter().map(|e| e.0).collect();
         for i in motion::draw_order(&ys) {
@@ -990,6 +1052,7 @@ impl World {
                 }
                 Ent::Heroe => self.draw_hero(art),
                 Ent::Foe(i) => self.draw_foe(&self.foes[i], art),
+                Ent::Ally(i) => self.draw_ally(&self.party.members[i], art),
             }
         }
         self.draw_gift_fx();
@@ -1020,7 +1083,7 @@ impl World {
                 font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
             }
         } else if self.dead.is_some() {
-        } else if self.npc_in_reach().is_some() && !self.fade.busy() {
+        } else if self.npc_in_reach().is_some() && !self.fade.busy() && !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco) {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
         } else if self.altar_in_reach().is_some() && !self.fade.busy() {
             font::draw_centered("E: orar en el altar (guardar)", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
@@ -1081,6 +1144,34 @@ impl World {
         draw_ellipse(base.x, base.y - 1.0, 6.0 * scale, 2.5 * scale, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
         let tint = if h.frenzy_t > 0.0 { Color::new(1.0, 0.82, 0.78, 1.0) } else { WHITE };
         spr.draw(base.x, base.y - 0.5, flip, 0.5 * scale, tint, matches!(h.action, fight::Action::Herido { t } if t < 0.08));
+    }
+
+    fn draw_ally(&self, a: &super::party::Ally, art: &Art) {
+        let base = a.pos + vec2(super::party::SIZE.x / 2.0, super::party::SIZE.y);
+        let flip = a.facing == Facing::Izquierda;
+        let Some(frames) = art.allies.iter().find(|x| x.0 == a.kind).map(|x| &x.1) else { return };
+        if a.down() {
+            // caído: echado y gris
+            draw_ellipse(base.x, base.y - 1.0, 7.0, 2.4, 0.0, Color::new(0.0, 0.0, 0.0, 0.3));
+            frames.down.draw_rot(base.x, base.y - 2.0, if flip { -1.4 } else { 1.4 }, 0.5, Color::new(0.6, 0.6, 0.7, 0.8));
+            return;
+        }
+        draw_ellipse(base.x, base.y - 1.0, 6.0, 2.4, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+        let spr = if a.strike_t < 0.18 {
+            &frames.strike
+        } else if a.walk > 0.0 {
+            &frames.walk[((a.walk / 5.0) as usize) % frames.walk.len()]
+        } else {
+            &frames.idle
+        };
+        let tint = if a.hurt_t > 0.0 { Color::new(1.0, 0.6, 0.6, 1.0) } else { WHITE };
+        spr.draw(base.x, base.y - 0.5, flip, 0.5, tint, a.hurt_t > 0.2);
+        // vida del compañero si está herido
+        if a.hp < a.max_hp {
+            let w = 12.0;
+            draw_rectangle(base.x - w / 2.0, base.y - 22.0, w, 1.5, Color::new(0.03, 0.02, 0.05, 0.85));
+            draw_rectangle(base.x - w / 2.0, base.y - 22.0, w * a.hp as f32 / a.max_hp as f32, 1.5, hex(0x6fe08a));
+        }
     }
 
     fn draw_foe(&self, f: &Foe, art: &Art) {
@@ -1231,6 +1322,8 @@ mod tests {
     #[test]
     fn talking_to_a_resident_opens_their_dialog_and_marks_it_seen() {
         let mut w = World::new();
+        // sin el grupo: Xólotl también se puede hablar y aquí no interesa
+        w.party = super::super::party::Party::default();
         // junto a Cihuacóatl (tile 9,9), mirando hacia ella
         w.hero.pos = zone::tile_center(9, 10);
         w.hero.facing = Facing::Arriba;
@@ -1247,7 +1340,7 @@ mod tests {
         for _ in 0..d.lines.len() {
             w.update(1.0 / 60.0, talk);
         }
-        assert!(w.talk.is_none());
+        assert!(w.talk.is_none(), "sigue abierto: {:?}", w.talk.map(|t| (t.0, t.1.id, t.2)));
         assert!(w.seen_dialogs.contains("c01"));
         // lejos de todos, hablar no abre nada
         w.hero.pos = zone::tile_center(20, 20);

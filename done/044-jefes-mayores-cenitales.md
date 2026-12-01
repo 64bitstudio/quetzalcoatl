@@ -39,4 +39,4 @@
   - `docs/capturas/044-jefes-por-fase.png`: cada jefe en cada fase, con su zona marcada.
   - `044-jefes-mayores.png`.
   - `044-presentacion-tezcatlipoca.png`.
-- 247 pruebas en verde; clippy limpio.
+- 245 pruebas en verde; clippy limpio.

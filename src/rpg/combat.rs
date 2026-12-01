@@ -128,6 +128,44 @@ impl World {
         }
     }
 
+    /// Compañeros: IA, golpes contra los enemigos, levantarse tras el combate y orden con G.
+    pub(super) fn update_allies(&mut self, dt: f32, input: &Input) {
+        if input.order {
+            let next = self.party.active.first().map(|&i| self.party.members[i].order.next()).unwrap_or_default();
+            self.party.order_all(next);
+            self.notice = Some((format!("Orden al grupo: {}", next.name()), super::world::NOTICE_TIME));
+        }
+        let leader = self.hero_center();
+        let lf = fight::facing_vec(self.hero.facing);
+        let foes: Vec<(Vec2, bool)> = self.foes.iter().map(|f| (f.center(), f.hittable() && f.kind != super::foe::FoeKind::Muneco)).collect();
+        let fighting = foes.iter().any(|(p, alive)| *alive && (*p - leader).length() < 140.0);
+        let mut hits = Vec::new();
+        for (slot, &i) in self.party.active.clone().iter().enumerate() {
+            let a = &mut self.party.members[i];
+            let v = super::party::View { leader, leader_facing: lf, foes: &foes, zone: &self.zone, slot };
+            if let Some(super::party::AllyEvent::Golpe { target, dmg }) = a.think(&v, dt) {
+                hits.push((a.center(), target, dmg));
+            }
+            // tras el combate, los caídos se levantan
+            if a.down() && !fighting {
+                a.get_up();
+            }
+        }
+        for (from, t, dmg) in hits {
+            self.ally_swing += 1;
+            let swing = 50_000 + self.ally_swing;
+            let f = &mut self.foes[t];
+            if !f.hittable() {
+                continue;
+            }
+            let push = (f.center() - from).normalize_or_zero() * 50.0;
+            let dmg = fight::damage(dmg, 0, 1.0, f.kind.defense());
+            if f.receive(dmg, push, swing, false, from) == Received::Dano {
+                self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: dmg.to_string(), t: 0.0, big: false });
+            }
+        }
+    }
+
     pub(super) fn update_foes(&mut self, dt: f32) {
         let hc = self.hero_center();
         let mut events = Vec::new();
@@ -146,6 +184,13 @@ impl World {
         for (i, e) in events {
             match e {
                 Event::Golpe { zone, dmg, push } => {
+                    // los compañeros en la zona también reciben el golpe
+                    for &a in &self.party.active {
+                        let m = &mut self.party.members[a];
+                        if !m.down() && zone.contains(m.center()) && m.hurt_t <= 0.0 {
+                            m.take(dmg);
+                        }
+                    }
                     if self.foes[i].hit_done || !zone.contains(self.hero_center()) {
                         continue;
                     }
@@ -230,6 +275,15 @@ impl World {
         self.hero.cacao += cacao;
         self.room_xp += xp;
         self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp  +{cacao} cacao"), t: 0.0, big: false });
+        // los compañeros activos ganan la misma experiencia (los inactivos, en el ticket 047)
+        for &i in &self.party.active.clone() {
+            let m = &mut self.party.members[i];
+            if m.level.gain(xp) > 0 {
+                let (hp, ..) = m.kind.base();
+                m.max_hp = hp + (m.level.level as i32 - 1) * 2;
+                m.hp = m.max_hp;
+            }
+        }
         let ups = self.hero.level.gain(xp);
         if ups > 0 {
             self.hero.recompute();
@@ -328,7 +382,8 @@ impl World {
         if far {
             // rodea muros y abismos con A* hacia el tile del enemigo
             let tile = |p: Vec2| ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
-            let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t);
+            // el piloto no pisa salidas (no quiere irse de la sala a media pelea)
+            let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t) && !matches!(self.zone.at(t.0, t.1), super::zone::Cell::Salida(_));
             if let Some(next) = super::path::astar(&pass, tile(c), tile(target.center()), 800).and_then(|p| p.first().copied()) {
                 d = vec2(next.0 as f32 * TS + 8.0, next.1 as f32 * TS + 8.0) - c;
             }
@@ -349,6 +404,15 @@ impl World {
             }
             i.attack = frame.is_multiple_of(7);
             i.attack_down = i.attack;
+        }
+        // el piloto nunca camina hacia una salida
+        let step = motion::input_dir(i.left, i.right, i.up, i.down) * 10.0;
+        let ahead = c + step;
+        if !far && matches!(self.zone.at((ahead.x / TS).floor() as i32, (ahead.y / TS).floor() as i32), super::zone::Cell::Salida(_)) {
+            i.left = false;
+            i.right = false;
+            i.up = false;
+            i.down = false;
         }
         i.special = self.hero.tonalli >= self.hero.tonalli_max() && frame.is_multiple_of(97);
         i.frenzy = self.hero.frenzy >= 100.0;
@@ -655,6 +719,7 @@ mod tests {
             w.update(1.0 / 60.0, i);
             frames += 1;
         }
+        assert_eq!(w.zone.id, "sala5", "no se salió de la sala");
         assert!(w.foes.is_empty(), "quedan {:?} tras {frames} cuadros", w.foes.iter().map(|f| f.kind).collect::<Vec<_>>());
         assert_eq!(w.kills, 5);
         assert!(w.hero.hp < w.hero.max_hp, "los enemigos sí atacaron");
@@ -692,6 +757,45 @@ mod tests {
             w.update(1.0 / 60.0, idle);
         }
         assert_eq!(w.zone.at(6, 7), Cell::Trampa(b'%'));
+    }
+
+    /// Umbral de atascos del ticket 045: a lo más 3 apariciones junto al líder por minuto de pelea.
+    const MAX_TELEPORTS_PER_MIN: f32 = 3.0;
+
+    #[test]
+    fn with_the_autopilot_xolotl_rarely_gets_stuck() {
+        for zone in ["sala5", "bestias", "trampas"] {
+            let mut w = World::at(zone);
+            w.hero.boons.vida = 9999;
+            w.hero.recompute();
+            w.hero.hp = w.hero.max_hp;
+            let frames = 60 * 60 * 2;
+            for f in 0..frames {
+                let i = w.auto_fight(f);
+                w.update(1.0 / 60.0, i);
+            }
+            let x = &w.party.members[0];
+            let per_min = x.teleports as f32 / 2.0;
+            assert!(per_min <= MAX_TELEPORTS_PER_MIN, "{zone}: Xólotl apareció {} veces en 2 min", x.teleports);
+        }
+    }
+
+    #[test]
+    fn xolotl_bites_enemies_when_told_to_attack() {
+        let mut w = World::at("sala5");
+        w.party.order_all(super::super::party::Order::Atacar);
+        let hp0: i32 = w.foes.iter().map(|f| f.hp).sum();
+        // el héroe quieto; Xólotl pelea solo
+        w.hero.boons.vida = 9999;
+        w.hero.recompute();
+        w.hero.hp = w.hero.max_hp;
+        let target = w.foes[0].center();
+        w.hero.pos = target - FEET / 2.0 + vec2(40.0, 0.0);
+        for _ in 0..600 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        let hp1: i32 = w.foes.iter().map(|f| f.hp.max(0)).sum();
+        assert!(hp1 < hp0 || w.kills > 0, "Xólotl hizo daño");
     }
 
     #[test]
