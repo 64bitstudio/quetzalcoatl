@@ -321,12 +321,18 @@ pub fn templo(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     }
 }
 
-/// Chinampa: parcela de lodo y tierra levantada sobre el agua hasta `z_agua`, con un cultivo (0 maíz, 1 hortaliza,
-/// 2 flores) y ahuejotes en una orilla.
-pub fn chinampa(lz: &mut dyn Lienzo, x0: i32, y0: i32, z_lecho: i32, z_agua: i32, w: i32, d: i32, cultivo: i32) {
-    lz.fill(x0, y0, z_lecho, x0 + w, y0 + d, z_agua, MUD);
-    lz.fill(x0, y0, z_agua, x0 + w, y0 + d, z_agua + 1, SOIL);
-    let z = z_agua + 1;
+/// Templo de 1325: plataforma baja de tierra con escalera y un adoratorio de tule y paja encima.
+pub fn templo_tule(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    lz.fill(cx - 10, cy - 10, z0 - 1, cx + 10, cy + 10, z0 + 5, ADOBE);
+    for (i, y) in (cy + 10..cy + 16).enumerate() {
+        lz.fill(cx - 3, y, z0 - 1, cx + 3, y + 1, z0 + 5 - i as i32, STAIR);
+    }
+    casa(lz, cx - 5, cy - 5, z0 + 5, 10, 9, 7, REED, true);
+    lz.fill(cx - 1, cy + 6, z0 + 5, cx + 1, cy + 8, z0 + 7, FIRE);
+}
+
+/// Cultivo de una chinampa (la tierra la pone el terreno): maíz, hortaliza o flores y ahuejotes en una orilla.
+pub fn cultivo(lz: &mut dyn Lienzo, x0: i32, y0: i32, z: i32, w: i32, d: i32, cultivo: i32) {
     for y in y0 + 2..y0 + d - 2 {
         for x in x0 + 2..x0 + w - 2 {
             let (px, py) = (x - x0, y - y0);
@@ -347,6 +353,14 @@ pub fn chinampa(lz: &mut dyn Lienzo, x0: i32, y0: i32, z_lecho: i32, z_agua: i32
         ahuejote(lz, x0, yy, z);
         yy += 19;
     }
+}
+
+/// Chinampa: parcela de lodo y tierra levantada sobre el agua hasta `z_agua`, con un cultivo (0 maíz, 1 hortaliza,
+/// 2 flores) y ahuejotes en una orilla.
+pub fn chinampa(lz: &mut dyn Lienzo, x0: i32, y0: i32, z_lecho: i32, z_agua: i32, w: i32, d: i32, tipo: i32) {
+    lz.fill(x0, y0, z_lecho, x0 + w, y0 + d, z_agua, MUD);
+    lz.fill(x0, y0, z_agua, x0 + w, y0 + d, z_agua + 1, SOIL);
+    cultivo(lz, x0, y0, z_agua + 1, w, d, tipo);
 }
 
 /// Calzada de piedra sobre el agua, a lo largo de x, con bordillo y postes.

@@ -57,6 +57,7 @@ cargo clippy --all-targets -- -D warnings
 
 | Qué | Dónde |
 |---|---|
+| Cuenca de México fija (relieve y lugares/obras) | `assets/mundo/cuenca.txt` (64×64, leyenda en `src/mundo/cuenca.rs`) y `assets/mundo/cuenca.ron` |
 | Zonas a mano: Tamoanchan, regiones y salas de prueba | `assets/mapas/*.txt`. El formato está al inicio de `src/rpg/zone.rs`: `nombre:`, `bioma:`, `salida A: zona/B`, `aviso 1:`, `presencia c: [condiciones]`, `obra x,y anchoxalto K: [condiciones]`, luego `---` y la cuadrícula. |
 | Guion: actores, diálogos de cada acto, aldea y secundarias | `assets/historia/actores.ron`, `tamoanchan.ron`, `acto1.ron`…`acto3.ron`, `secundarias.ron`, `aldea.ron` |
 | Escenas | `assets/historia/escenas.ron` |
@@ -88,6 +89,8 @@ QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo;
 QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla
 QZ_ISO=mundo QZ_AUTO=recto QZ_SEGUNDOS=30 cargo run --release   # caminata recta que cruza trozos (medición)
 QZ_ISO=piezas|obras|agua cargo run --release      # láminas de piezas para revisión (062): flora, obras en tierra, obras en el agua
+QZ_ISO=mundo QZ_BANDERAS=templo_de_piedra,chinampas_tenochtitlan,calzada_iztapalapa cargo run --release   # obras de la era (063)
+QZ_MAPA=mundo.png QZ_SEED=21 cargo run --release   # vista cenital del mundo abierto, una casilla por píxel
 ```
 
 ## El juego de plataformas anterior

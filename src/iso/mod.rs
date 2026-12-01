@@ -74,6 +74,8 @@ pub mod mat {
     pub const PINE: u8 = 43;
     pub const MESQUITE: u8 = 44;
     pub const BARK: u8 = 45;
+    // cuenca (ticket 063)
+    pub const SNOW: u8 = 46;
 }
 
 /// Fuente de vóxeles del mundo. Debe ser pura (mismo resultado para la misma consulta) para que el horneado sea
@@ -219,21 +221,18 @@ fn escena_demo() -> Escena {
 /// El mundo abierto generado (ticket 061), con colisión por alturas. Empieza en la tierra más cercana al centro.
 fn escena_mundo(semilla: u64) -> Escena {
     use crate::mundo::{Mundo, Pisada, LADO, VOX};
+    let _ = LADO;
     use crate::rpg::motion::{move_and_slide, TS};
     use macroquad::prelude::vec2;
-    let m = Arc::new(Mundo::new(semilla));
-    let c = LADO / 2;
-    let mut start = (c, c);
-    'busca: for r in 0..LADO / 2 {
-        for d in -r..=r {
-            for (tx, ty) in [(c + d, c - r), (c + d, c + r), (c - r, c + d), (c + r, c + d)] {
-                if !m.casilla(tx, ty).agua() && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| !m.casilla(tx + dx, ty + dy).agua()) {
-                    start = (tx, ty);
-                    break 'busca;
-                }
-            }
-        }
+    let mut m = Mundo::new(semilla);
+    // QZ_BANDERAS=a,b: banderas de la era (obras de la cuenca)
+    if let Ok(b) = std::env::var("QZ_BANDERAS") {
+        m = m.con_banderas(b.split(',').filter(|s| !s.is_empty()).map(String::from).collect());
     }
+    let m = Arc::new(m);
+    // toda partida empieza en Tenochtitlan, frente a su templo
+    let t = m.inicio();
+    let mut start = (t.0 + 1, t.1 + 5);
     // QZ_INICIO=tx,ty: aparecer en otra casilla (revisión de biomas)
     if let Some((a, b)) = std::env::var("QZ_INICIO").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) {
         start = (a, b);
