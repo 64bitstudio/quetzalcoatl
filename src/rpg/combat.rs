@@ -989,8 +989,10 @@ mod tests {
 
     #[test]
     fn switching_leader_hands_over_control_and_camera() {
-        let mut w = World::new();
-        w.hero.pos = zone::tile_center(20, 20) - FEET / 2.0;
+        // una sala abierta con Xólotl en el grupo
+        let mut w = World::at("patio");
+        let p = w.hero.pos;
+        w.party.recruit(super::super::party::AllyKind::Xolotl, p);
         w.party.gather(w.hero_center(), &w.zone);
         press_switch(&mut w);
         assert_eq!(w.leader, Some(0), "Xólotl al mando");

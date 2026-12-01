@@ -160,14 +160,9 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 6] = [
-    ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
-    ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
-    ("acto2.ron", include_str!("../../assets/historia/acto2.ron")),
-    ("acto3.ron", include_str!("../../assets/historia/acto3.ron")),
-    ("secundarias.ron", include_str!("../../assets/historia/secundarias.ron")),
-    ("aldea.ron", include_str!("../../assets/historia/aldea.ron")),
-];
+/// (La historia en 3 actos, Tamoanchan y su aldea se retiraron en el 067 y quedan en la etiqueta `v-zonas`; el
+/// tianguis y el artesano vuelven en Tlatelolco con la era de la fundación, 074.)
+pub const FILES: [(&str, &str); 1] = [("fundacion.ron", include_str!("../../assets/historia/fundacion.ron"))];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
 /// escritas.
@@ -490,20 +485,18 @@ pub(crate) mod tests {
 
     #[test]
     fn choosing_an_option_sets_its_flag_and_a_later_condition_reads_it() {
-        // el diálogo de prueba es el trato con Mictlantecuhtli de Tamoanchan (c08) y lo que dice Xólotl después
+        // el diálogo de prueba es la llegada con Tenoch (067): quedarse como testigo y lo que dice después
         let s = script();
-        let c08 = s.dialogos.iter().position(|d| d.id == "c08").expect("c08");
+        let te1 = s.dialogos.iter().position(|d| d.id == "te1").expect("te1");
         let mut flags = BTreeMap::new();
-        let seen_all_but_new = |id: &str| id != "c08" && id != "x06" && id != "x07";
-        let f = facts(&flags, &seen_all_but_new);
-        let mut conv = Conv::new(c08);
-        // avanzar hasta las opciones
+        let none = |_: &str| false;
+        let f = facts(&flags, &none);
+        let mut conv = Conv::new(te1);
         while !conv.choosing(&f) {
             assert!(!conv.advance(&f).done);
         }
-        let opts = conv.options(&f);
-        assert_eq!(opts.len(), 2);
-        // elegir la segunda: arrebatar los huesos
+        assert_eq!(conv.options(&f).len(), 2);
+        // la segunda: solo mirar
         conv.move_cursor(1, &f);
         let mut effects = Vec::new();
         let mut remembered = false;
@@ -515,41 +508,29 @@ pub(crate) mod tests {
                 break;
             }
         }
-        assert!(remembered, "Cihuacóatl recordará esto");
+        assert!(remembered, "Tenoch recordará esto");
         for e in effects {
             if let Efecto::Pon(k, v) = e {
                 flags.insert(k, v);
             }
         }
-        assert_eq!(flags.get("trato_mictlan"), Some(&2));
-        let f = facts(&flags, &seen_all_but_new);
-        let (i, new) = pick("xolotl", &f).unwrap();
+        assert_eq!(flags.get("tenoch_trato"), Some(&2));
+        let seen = |id: &str| id == "te1";
+        let (i, new) = pick("tenoch", &facts(&flags, &seen)).unwrap();
         assert!(new);
-        assert_eq!(s.dialogos[i].id, "x07", "Xólotl comenta la decisión de arrebatar");
+        assert_eq!(s.dialogos[i].id, "te2", "Tenoch sigue la conversación");
     }
 
     #[test]
     fn the_first_unseen_dialog_opens_and_then_the_last_repeats() {
-        let flags = BTreeMap::new();
+        let mut flags = BTreeMap::new();
         let none = |_: &str| false;
-        let (i, new) = pick("cihuacoatl", &facts(&flags, &none)).unwrap();
-        assert_eq!((script().dialogos[i].id.as_str(), new), ("c01", true));
-        let seen = |id: &str| id == "c01";
-        assert_ne!(script().dialogos[pick("cihuacoatl", &facts(&flags, &seen)).unwrap().0].id, "c01");
+        let (i, new) = pick("tenoch", &facts(&flags, &none)).unwrap();
+        assert_eq!((script().dialogos[i].id.as_str(), new), ("te1", true));
+        flags.insert("tenoch_saludo".into(), 1);
         let all = |_: &str| true;
-        let (i, new) = pick("ehecatl", &facts(&flags, &all)).unwrap();
-        assert!(!new && script().dialogos[i].actor == "ehecatl");
-        assert!(pick("macehualtin", &facts(&flags, &none)).is_none(), "sin habitantes no hablan");
-    }
-
-    #[test]
-    fn the_tamoanchan_dialogs_were_migrated() {
-        // los 19 diálogos del ticket 007 siguen ahí, con su actor
-        for (id, actor) in [("c01", "cihuacoatl"), ("c07", "cihuacoatl"), ("x01", "xolotl"), ("x05", "xolotl"), ("e01", "ehecatl"), ("e04", "ehecatl"), ("m01", "macehualtin"), ("m03", "macehualtin")] {
-            let d = script().dialogos.iter().find(|d| d.id == id).unwrap_or_else(|| panic!("falta {id}"));
-            assert_eq!(d.actor, actor);
-        }
-        let old = script().dialogos.iter().filter(|d| d.id.len() == 3 && d.id[1..].parse::<u32>().is_ok()).count();
-        assert!(old >= 19);
+        let (i, new) = pick("tenoch", &facts(&flags, &all)).unwrap();
+        assert_eq!((script().dialogos[i].id.as_str(), new), ("te2", false), "el último se repite");
+        assert!(pick("macehualtin", &facts(&flags, &none)).is_none(), "quien no tiene diálogo no habla");
     }
 }

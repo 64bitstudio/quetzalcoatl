@@ -4,6 +4,8 @@
         (id: "quetzalcoatl", nombre: "Quetzalcóatl", color: 0x6fe08a),
         (id: "cihuacoatl", nombre: "Cihuacóatl", color: 0xd8a0c0, letra: Some('c')),
         (id: "xolotl", nombre: "Xólotl", color: 0xc8a070, letra: Some('x')),
+        // el mundo abierto (ticket 067): Tenoch, guía de los mexicas en la fundación
+        (id: "tenoch", nombre: "Tenoch", color: 0xf2e6c9, letra: Some('t')),
         (id: "ehecatl", nombre: "Eco de Ehécatl", color: 0x9ad8ff, letra: Some('e')),
         (id: "macehualtin", nombre: "Los primeros humanos", color: 0xf0dcb0, letra: Some('m')),
         (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060, letra: Some('g')),

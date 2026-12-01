@@ -33,14 +33,14 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 | `misiones` | Por misión (ticket 050): `paso` actual, `rama` elegida (si la hubo) y `terminada`. |
 | `grupo` | Compañeros reclutados (tickets 045–047): `tipo` (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`), `nivel`, `xp`, `activo` (a lo más 2) y `orden`. Si falta (guardados anteriores), empieza solo Xólotl. |
 
-**Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos por
-parte de la historia (`tamoanchan.ron`). Lo que el jugador decide queda en `banderas`, por ejemplo `trato_mictlan`
-(1 = pedir los huesos con respeto, 2 = arrebatarlos), y las del acto 1: `espejo_destino` (1 roto, 2 guardado),
-`cihua_camino` (1 baja con el grupo, 2 vuelve), `cihua_fuera` (está en Tlalocan) y `acto`; y las del acto 2:
-`aguila_destino` (1 baja con el grupo, 2 salta al fuego) e `itz_trato` (1 tzitzimime sueltas, 2 encerradas); y las del
-acto 3: `micteca` (1 aliada, 2 sigue solo, 3 enemiga), `mictlan_prueba` (1 astucia, 2 fuerza), `huesos_salvados`,
-`final` (1 El Quinto Sol camina, 2 Gente de huesos rotos, 3 La noche de Tezcatlipoca; la pone la regla de
-`endings.rs`) y `fin` (la historia terminó). `codices_hallados` la suma el juego al encontrar un Códice.
+**Mundo abierto** (ticket 067): una partida nueva guarda `zona: "mundo"`, la semilla del mundo en
+`banderas.semilla` y la casilla donde está el héroe en `altar` (hasta los altares del viento, 070, y el guardado v3,
+068). Una partida guardada en una zona retirada (Tamoanchan, Tollan...) se abre en el mundo abierto.
+
+**Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos
+(`fundacion.ron`, 067). La historia en 3 actos y Tamoanchan se retiraron en el 067 (etiqueta git `v-zonas`). Lo que el
+jugador decide queda en `banderas`: hoy `tenoch_saludo` y `tenoch_trato` (1 se presenta como Quetzalcóatl, 2 solo
+mira) y `despertar_visto` (la escena de inicio). `codices_hallados` la suma el juego al encontrar un Códice.
 
 **Datos de los compañeros** (`assets/datos/companeros.ron`, ticket 047): por compañero, vida y daño base con su
 crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de lejos y sus habilidades (id,

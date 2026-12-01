@@ -1,7 +1,7 @@
 // arena de práctica (ticket 032): muñecos para probar el combate
 nombre: Patio de armas
 bioma: superficie
-salida A: tamoanchan/B
+salida A: mundo/A
 ---
 ###########AA###########
 #T.........X..........T#

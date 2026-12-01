@@ -2,7 +2,7 @@
 nombre: Pasillo de las trampas
 bioma: mictlan1
 mazmorra: si
-salida A: tamoanchan/B
+salida A: mundo/A
 ---
 ##########AA##########
 #....................#

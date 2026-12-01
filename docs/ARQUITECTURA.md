@@ -585,6 +585,23 @@ flowchart LR
 - Los datos de la escena son de prueba (vida, cautivos, misión); la veintena y el año llegan con el reloj (069) y el
   resto cuando el mundo abierto sea la partida (067).
 
+## El mundo abierto como partida (ticket 067)
+
+- **`Zone::abierta(mundo)`**: la zona del mundo abierto (id `mundo`, 1024×1024 tiles = casillas). `at()` sale del
+  `Mundo`: agua y ríos → `Agua`; troncos y magueyes → `Arbol`; casas → `Casa`; el borde alto de un risco (más de un
+  escalón sobre un vecino) → `Muro`. Lo que se pone encima (habitantes, altares) va en `extra`. Así el movimiento, la
+  colisión, la IA del grupo, el A*, los diálogos, las escenas y las misiones del RPG funcionan sin cambios.
+- **`World::new()`** es una partida nueva en el mundo abierto (`World::abierto(semilla)`): Tenochtitlan frente al
+  templo de tule, Xólotl en el grupo, Tenoch esperando. Al bajar a una mazmorra se guarda la zona y el punto
+  (`mundo_vuelta`) y al salir se vuelve ahí.
+- **Dibujo** (`iso::vista::Vista`): si la zona es el mundo abierto, el bucle dibuja con el motor isométrico (cámara del
+  `World`, así las escenas la mueven), con los personajes animados (héroe, grupo, habitantes) y la interfaz del 066
+  con los datos reales; los diálogos, menús y tiendas del RPG se dibujan encima en su lienzo transparente. Las
+  flechas se giran 45° (`Input::isometrica`): arriba en pantalla es (−1, −1) en el mundo.
+- **Retiro:** la historia en 3 actos, Tamoanchan y su aldea, y las zonas Tollan, Tlalocan y Teotihuacan quedan en la
+  etiqueta git `v-zonas`. Contenido nuevo (borrador): `fundacion.ron` (Tenoch), la escena de inicio y la misión "La
+  fundación" (con ramas).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

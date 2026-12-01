@@ -617,7 +617,7 @@ mod tests {
         w.enter(&rooms::room_id(2, don), b'A');
         assert!(w.pickups.iter().all(|p| p.kind != b'Q'));
         // salir a Tamoanchan pierde los dones
-        w.enter("tamoanchan", b'A');
+        w.enter(zone::MUNDO, b'A');
         assert!(w.hero.gifts.build.owned.is_empty());
         let _ = zone::FEET;
     }

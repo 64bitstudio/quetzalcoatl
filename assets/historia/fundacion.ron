@@ -1,0 +1,33 @@
+// La fundación de Tenochtitlan (1325): los primeros diálogos en el mundo abierto (ticket 067). Borrador para el PO:
+// el guion completo de la era (arcos, decisiones, escenas) llega con el ticket 074.
+(
+    dialogos: [
+        (id: "te1", actor: "tenoch", si: [SinBandera("tenoch_saludo")], nodos: [
+            (
+                lineas: [
+                    "¿Quién eres, viento que sopla del oriente? Somos los mexicas. Caminamos desde Aztlán.",
+                    "En este islote vimos al águila sobre el nopal. Aquí levantaremos la casa de Huitzilopochtli.",
+                ],
+                opciones: [
+                    (
+                        texto: "Soy Quetzalcóatl. Desperté para ver qué ha sido de mi gente.",
+                        efectos: [Pon("tenoch_saludo", 1), Pon("tenoch_trato", 1)],
+                        va: Some("soy"),
+                    ),
+                    (
+                        texto: "Solo miro. Sigue con tu obra.",
+                        efectos: [Pon("tenoch_saludo", 1), Pon("tenoch_trato", 2)],
+                        va: Some("mira"),
+                        recuerda: true,
+                    ),
+                ],
+            ),
+            (id: "soy", lineas: ["Quetzalcóatl... los toltecas te recordaban. Que tu viento nos acompañe en el lago."]),
+            (id: "mira", lineas: ["Mira, pues. Pero el lago no perdona a los que solo miran."]),
+        ]),
+        (id: "te2", actor: "tenoch", si: [Bandera("tenoch_saludo", 1)], nodos: [(lineas: [
+            "Pagamos tributo a Azcapotzalco y el tule no alcanza para todos.",
+            "Recorre la cuenca, señor del viento: mira con tus ojos lo que somos y lo que nos rodea.",
+        ])]),
+    ],
+)

@@ -68,10 +68,9 @@ pub fn theme_for(z: &Zone) -> ThemeId {
         };
     }
     match z.id.as_str() {
-        "tollan" => ThemeId::Tollan,
-        "tlalocan" => ThemeId::Tlalocan,
-        "teotihuacan" => ThemeId::Teotihuacan,
-        // las salas de prueba suenan como el Mictlán; Tamoanchan y lo demás de la superficie, como la aldea
+        // el mundo abierto (067): el tema de la cuenca (regiones.ron); la música por región llega con su audio
+        "mundo" => ThemeId::Tamoanchan,
+        // las salas de prueba suenan como el Mictlán; lo demás de la superficie, como la cuenca
         _ if z.biome.starts_with("mictlan") || z.dungeon => ThemeId::MictlanAlto,
         _ => ThemeId::Tamoanchan,
     }
@@ -438,8 +437,8 @@ mod tests {
             let z = super::super::zone::load(id).unwrap();
             assert!(THEMES.contains(&theme_for(&z)), "{id}");
         }
-        assert_eq!(theme_for(&super::super::zone::load("tollan").unwrap()), ThemeId::Tollan);
-        assert_eq!(theme_for(&super::super::zone::load("tamoanchan").unwrap()), ThemeId::Tamoanchan);
+        let abierta = super::super::zone::Zone::abierta(std::sync::Arc::new(crate::mundo::Mundo::sin_red(5)));
+        assert_eq!(theme_for(&abierta), ThemeId::Tamoanchan, "el mundo abierto suena como la cuenca");
         // cada nivel del Mictlán, sus salas y su guardián
         let mut w = super::super::world::World::new();
         w.flags.insert("semilla".into(), 5);
