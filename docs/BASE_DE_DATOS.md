@@ -52,3 +52,24 @@ Si el JSON no se puede leer, no tiene versión, es de una versión desconocida o
 3. Se avisa al jugador en el título/Tamoanchan; el detalle técnico va al log (stderr).
 
 Si al guardar hay un error de disco, también se avisa al jugador en pantalla.
+
+## Guardado v2 del RPG (ticket 039)
+
+No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalcoatl/rpg-N.json` (N = 1..3), versión 2.
+
+| Campo | Para qué |
+|---|---|
+| `version` | Siempre 2. Otra versión, o un archivo dañado, se respalda como `.json.bak` y la ranura queda vacía. |
+| `zona`, `nombre_zona`, `altar` | Dónde se continúa y se reaparece: zona y tile del último altar. |
+| `nivel`, `xp`, `vida`, `tonalli` | Progreso del héroe. |
+| `cacao` | Moneda. Al caer se pierde la mitad. |
+| `bolsa` | Lista de `[id, cantidad]` del catálogo `assets/datos/objetos.ron`. |
+| `puesto` | Equipo de las 5 ranuras (arma, cabeza, capa, pectoral, sandalias), por id o `null`. |
+| `banderas` | Mapa `nombre → número` con las decisiones y el avance de la historia (048). |
+| `dialogos_vistos`, `avisos_vistos` | Qué diálogos y avisos de zona ya salieron. |
+| `tiempo`, `muertes`, `bajas`, `esquivas_perfectas` | Estadísticas (el tiempo sale en la pantalla de ranuras). |
+| `mazmorras` | Por nivel del Mictlán: `superada` y `visitas`. |
+
+`opciones.json` guarda `pantalla_completa` y `ultima_ranura`. El `save.json` del juego de plataformas (v1) se copia a
+`save.v1.bak` y no se migra.
+

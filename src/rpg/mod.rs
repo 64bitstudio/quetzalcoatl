@@ -15,6 +15,7 @@ pub mod menu;
 pub mod motion;
 pub mod npc_art;
 pub mod props;
+pub mod save;
 pub mod stats;
 pub mod traps;
 pub mod world;
@@ -53,7 +54,40 @@ pub async fn run() {
         }
         return;
     }
-    let mut w = world::World::new();
+    // guardado v2 (ticket 039): respaldo del progreso del plataformas y elección de ranura
+    let save_dir = save::dir();
+    let backed_up = save::backup_v1(&save_dir);
+    let mut options = save::load_options(&save_dir);
+    // QZ_TITULO=1 muestra la pantalla de ranuras aun en capturas (con QZ_SHOT)
+    let show_title = std::env::var("QZ_TITULO").is_ok();
+    let debug_start = !show_title && (std::env::var("QZ_ZONA").is_ok() || std::env::var("QZ_SHOT").is_ok());
+    // QZ_RANURA=1..3 elige la ranura sin pasar por la pantalla (capturas); sin ranura no se guarda nada
+    let mut slot: Option<usize> = std::env::var("QZ_RANURA").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=save::SLOTS).contains(n)).map(|n| n - 1);
+    if slot.is_none() && !debug_start {
+        match choose_slot(&save_dir, backed_up.is_some(), options.ultima_ranura).await {
+            Some(s) => slot = Some(s),
+            None => return,
+        }
+    }
+    let mut w = match slot.and_then(|s| save::load_slot(&save_dir, s).0) {
+        Some(p) => world::World::from_partida(&p),
+        None => world::World::new(),
+    };
+    if let Some(s) = slot {
+        options.ultima_ranura = Some(s);
+        let _ = save::save_options(&save_dir, &options);
+        // una ranura vacía se guarda al empezar la aventura
+        if save::load_slot(&save_dir, s).0.is_none() {
+            let _ = save::save_slot(&save_dir, s, &w.to_partida());
+        }
+    }
+    if options.pantalla_completa {
+        set_fullscreen(true);
+    }
+    // QZ_VIDA=n: vida inicial (capturas de la caída)
+    if let Some(v) = std::env::var("QZ_VIDA").ok().and_then(|v| v.parse::<i32>().ok()) {
+        w.hero.hp = v;
+    }
     if std::env::var("QZ_EQUIP").is_ok() {
         w.hero.inv.wear_look(&equip);
         w.hero.recompute();
@@ -80,14 +114,6 @@ pub async fn run() {
     }
     let mut worn_look = w.hero.inv.look();
     art.hero = hero_art::HeroSprites::new(&worn_look);
-    // progreso que abre diálogos: el guardado del juego anterior, solo lectura (el guardado v2 llega en el 039)
-    let path = crate::meta::default_path();
-    if path.exists() {
-        let (save, _) = crate::meta::load(&path);
-        let e = &save.estadisticas;
-        w.ctx = crate::dialogue::Ctx { runs: e.partidas, deaths: e.muertes, victories: e.victorias, depth: e.zona_max, habitants: save.habitantes.len(), codices: e.codices };
-        w.seen_dialogs = save.dialogos_vistos.clone();
-    }
     // QZ_ZONA=<zona>[:x,y]: empieza en esa zona (en su `@`, o en el tile x,y). Para capturas y pruebas a mano.
     if let Ok(v) = std::env::var("QZ_ZONA") {
         let (id, at) = v.split_once(':').map_or((v.as_str(), None), |(a, b)| (a, Some(b)));
@@ -114,7 +140,7 @@ pub async fn run() {
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
-    let mut fullscreen = false;
+    let mut fullscreen = options.pantalla_completa;
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     loop {
@@ -152,6 +178,8 @@ pub async fn run() {
                     Some(menu::MenuAction::ToggleFullscreen) => {
                         fullscreen = !fullscreen;
                         set_fullscreen(fullscreen);
+                        options.pantalla_completa = fullscreen;
+                        let _ = save::save_options(&save_dir, &options);
                     }
                     Some(menu::MenuAction::Quit) => break,
                     Some(menu::MenuAction::Close) | None => {}
@@ -163,6 +191,16 @@ pub async fn run() {
                 menu.open_at(menu::Tab::Equipo);
             }
             w.update(dt, input);
+        }
+        // guardar cuando el mundo lo pide (altar, caída)
+        if w.want_save {
+            w.want_save = false;
+            w.refresh_ctx();
+            if let Some(s) = slot {
+                if let Err(e) = save::save_slot(&save_dir, s, &w.to_partida()) {
+                    eprintln!("[guardado] no se pudo guardar la ranura {}: {e}", s + 1);
+                }
+            }
         }
         frames += 1;
         // al cambiar de atavío se rearma el sprite del héroe
@@ -308,6 +346,68 @@ async fn foe_sheet(art: &Art, page: usize) {
         }
         if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
             break;
+        }
+        next_frame().await;
+    }
+}
+
+/// Pantalla de ranuras: 3 aventuras con su zona, nivel y tiempo jugado, o vacías. Devuelve la elegida, o `None`
+/// si se sale.
+async fn choose_slot(dir: &std::path::Path, backed_up: bool, last: Option<usize>) -> Option<usize> {
+    let rt = render_target(RW, RH);
+    rt.texture.set_filter(FilterMode::Nearest);
+    let slots: Vec<Option<save::Partida>> = (0..save::SLOTS).map(|s| save::load_slot(dir, s).0).collect();
+    let mut cur = last.unwrap_or(0).min(save::SLOTS - 1);
+    let mut t = 0.0f32;
+    let shot = std::env::var("QZ_SHOT").ok();
+    let mut frames = 0;
+    loop {
+        t += get_frame_time();
+        frames += 1;
+        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) {
+            cur = (cur + save::SLOTS - 1) % save::SLOTS;
+        }
+        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) {
+            cur = (cur + 1) % save::SLOTS;
+        }
+        if [KeyCode::Enter, KeyCode::KpEnter, KeyCode::Z, KeyCode::E].iter().any(|k| is_key_pressed(*k)) {
+            return Some(cur);
+        }
+        if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
+            return None;
+        }
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(rt.clone());
+        set_camera(&cam);
+        clear_background(crate::art::hex(0x0b0a10));
+        crate::codice::ornate_frame(10.0, 10.0, VW - 20.0, VH - 20.0, crate::art::hex(menu::GOLD));
+        crate::font::draw_centered("Quetzalcóatl", VW / 2.0, 26.0, 2.0, crate::art::hex(menu::GOLD));
+        crate::font::draw_centered("Elige tu aventura", VW / 2.0, 50.0, 1.0, crate::art::hex(menu::DIM));
+        for (i, p) in slots.iter().enumerate() {
+            let y = 72.0 + i as f32 * 32.0;
+            if i == cur {
+                draw_rectangle(40.0, y - 4.0, VW - 80.0, 26.0, menu::SEL);
+            }
+            crate::font::draw(&format!("Ranura {}", i + 1), 50.0, y, 1.0, crate::art::hex(menu::GOLD));
+            let line = p.as_ref().map(save::summary).unwrap_or_else(|| "Vacía · empezar una aventura nueva".into());
+            crate::font::draw(&line, 50.0, y + 10.0, 1.0, crate::art::hex(if p.is_some() { menu::TEXT } else { menu::DIM }));
+        }
+        if backed_up {
+            crate::font::draw_centered("Tu progreso del juego anterior quedó respaldado en save.v1.bak.", VW / 2.0, VH - 34.0, 1.0, crate::art::hex(menu::DIM));
+        }
+        if ((t * 2.0) as i32) % 4 != 3 {
+            crate::font::draw_centered("Arriba/abajo: elegir   Enter: jugar   Esc: salir", VW / 2.0, VH - 22.0, 1.0, crate::art::hex(menu::DIM));
+        }
+        set_default_camera();
+        clear_background(BLACK);
+        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
+        draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        if let Some(p) = &shot {
+            if frames > 3 {
+                get_screen_data().export_png(p);
+                return None;
+            }
         }
         next_frame().await;
     }

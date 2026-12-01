@@ -20,7 +20,7 @@
 //! sobre suelo: `U` muñeco de práctica, `s` esqueleto lancero, `b` escudo, `a` arquero, `v` murciélago, `z`
 //! Tzitzimitl, `p` perro, `n` Itztli, `w` remolino, `j` jaguar y `h` Ahuízotl (ver `foe::FoeKind::from_char`). Cualquier otro
 //! carácter es un error. Trampas (ticket 035): `^` pinchos, `&` fumarola, `%` suelo quebradizo y lanzadardos en el
-//! muro `>` / `<`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
+//! muro `>` / `<`. Altar de guardado: `X`. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
 
@@ -53,6 +53,8 @@ pub enum Cell {
     Trampa(u8),
     /// Lanzadardos en el muro (sólido): dispara a la derecha (`>`) o a la izquierda (`<`).
     Lanzador(i8),
+    /// Altar de Quetzalcóatl (`X`, sólido): guarda, cura y marca dónde reaparecer (ticket 039).
+    Altar,
     /// Suelo que lleva a otra zona (letra `A`–`H`).
     Salida(u8),
     /// Suelo que dispara un evento al pisarlo (dígito `1`–`9`).
@@ -159,6 +161,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 'c' | 'x' | 'e' | 'm' => Cell::Npc(ch as u8),
                 '^' | '&' | '%' => Cell::Trampa(ch as u8),
                 '>' => Cell::Lanzador(1),
+                'X' => Cell::Altar,
                 '<' => Cell::Lanzador(-1),
                 '@' => {
                     start = Some(tile_center(x, y));
@@ -237,7 +240,7 @@ impl Zone {
 
 impl Grid for Zone {
     fn solid(&self, tx: i32, ty: i32) -> bool {
-        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_) | Cell::Lanzador(_))
+        matches!(self.at(tx, ty), Cell::Muro | Cell::Casa | Cell::Templo | Cell::Agua | Cell::Vasija | Cell::Pilar | Cell::Arbol | Cell::Npc(_) | Cell::Lanzador(_) | Cell::Altar)
     }
     fn pit(&self, tx: i32, ty: i32) -> bool {
         self.at(tx, ty) == Cell::Abismo

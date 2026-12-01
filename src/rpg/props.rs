@@ -145,17 +145,63 @@ pub fn dummy_canvas() -> (Canvas, Vec2) {
     (cv, base)
 }
 
+/// Altar de Quetzalcóatl: basamento de piedra con cabeza de serpiente emplumada y un brasero de copal.
+/// 32×48, ancla en la base. `lit`: encendido (ya se guardó aquí).
+pub fn altar_canvas(lit: bool) -> (Canvas, Vec2) {
+    let pl = pal();
+    let mut cv = Canvas::new(32, 48);
+    let base = vec2(16.0, 45.0);
+    let stone = Ramp::hex4(0x3a3430, 0x6a5e52, 0x968672, 0xc4b296);
+    let mut s = Canvas::new(32, 48);
+    s.poly(&[base + vec2(-12.0, 0.0), base + vec2(12.0, 0.0), base + vec2(10.0, -10.0), base + vec2(-10.0, -10.0)], stone.m());
+    s.poly(&[base + vec2(-8.0, -10.0), base + vec2(8.0, -10.0), base + vec2(7.0, -19.0), base + vec2(-7.0, -19.0)], stone.m());
+    volume(&mut s, base.x - 4.0, base.y - 12.0, 14.0, 14.0, &stone);
+    cv.blit(&s, 0, 0, false);
+    // greca escalonada en el frente
+    for x in -10i32..=10 {
+        let k = (x + 10).rem_euclid(6);
+        let y = base.y - 5.0 - if k < 3 { k as f32 } else { (5 - k) as f32 };
+        cv.set((base.x + x as f32) as i32, y as i32, stone.d());
+    }
+    // cabeza de serpiente emplumada al frente del basamento
+    let hd = base + vec2(0.0, -14.0);
+    cv.ellipse_shaded(hd.x, hd.y, 4.5, 3.6, &Ramp::hex4(0x0b3a1e, 0x1a6a32, 0x2e9a44, 0x86e06a));
+    cv.set(hd.x as i32 - 2, hd.y as i32 - 1, hex(0xffd23f));
+    cv.set(hd.x as i32 + 2, hd.y as i32 - 1, hex(0xffd23f));
+    cv.line(hd + vec2(-2.5, 2.0), hd + vec2(2.5, 2.0), pl.red.m());
+    for k in 0..5 {
+        let a = -2.6 + k as f32 * 0.32;
+        crate::sprites::feather(&mut cv, hd + vec2(0.0, -2.5), a, 6.0, 0.5, 1.2, &Ramp::of(0x22c77a), &Ramp::of(0xd8343a), 0.25);
+    }
+    // brasero de copal arriba
+    let br = base + vec2(0.0, -21.0);
+    cv.ellipse_shaded(br.x, br.y, 5.0, 2.0, &pl.obsidian);
+    if lit {
+        let fire = Ramp::hex4(0xa02008, 0xff6a10, 0xffb020, 0xfff4a0);
+        for (dx, h) in [(-2.0, 6.0), (0.0, 9.0), (2.0, 5.0)] {
+            cv.taper(br + vec2(dx, -0.5), br + vec2(dx * 0.6, -h), 1.6, 0.3, &fire);
+        }
+    } else {
+        cv.ellipse(br.x, br.y - 1.0, 3.0, 1.0, hex(0x3a2a22));
+    }
+    cv.outline_lit();
+    cv.rim(vec2(0.0, -1.0), hex(0xfff0c0), 0.3);
+    (cv, base)
+}
+
 pub struct Props {
     pub trees: Vec<Spr>,
     pub stela: Spr,
     pub pot: Spr,
     pub dummy: Spr,
+    pub altar: Spr,
+    pub altar_lit: Spr,
 }
 
 impl Props {
     pub fn new() -> Props {
         let spr = |(c, a): (Canvas, Vec2)| Spr::new(&c, a.x, a.y);
-        Props { trees: (0..3).map(|v| spr(tree_canvas(v))).collect(), stela: spr(stela_canvas()), pot: spr(pot_canvas()), dummy: spr(dummy_canvas()) }
+        Props { trees: (0..3).map(|v| spr(tree_canvas(v))).collect(), stela: spr(stela_canvas()), pot: spr(pot_canvas()), dummy: spr(dummy_canvas()), altar: spr(altar_canvas(false)), altar_lit: spr(altar_canvas(true)) }
     }
 }
 
@@ -165,7 +211,7 @@ mod tests {
 
     #[test]
     fn props_are_solid_shapes_anchored_at_their_base() {
-        for (c, a) in [tree_canvas(0), tree_canvas(1), stela_canvas(), pot_canvas(), dummy_canvas()] {
+        for (c, a) in [tree_canvas(0), tree_canvas(1), stela_canvas(), pot_canvas(), dummy_canvas(), altar_canvas(false), altar_canvas(true)] {
             assert!(c.data.iter().filter(|p| p.a > 0.5).count() > 200);
             // hay algo opaco a 2 px o menos del ancla (la base toca el suelo)
             let near = (-2..=2).any(|dy| (-3..=3).any(|dx| c.opaque(a.x as i32 + dx, a.y as i32 + dy)));

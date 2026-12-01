@@ -185,7 +185,10 @@ impl World {
     /// Suma experiencia al héroe; al subir de nivel se cura y lo anuncia.
     pub fn gain_xp(&mut self, xp: u32) {
         let p = self.hero.pos + vec2(5.0, -34.0);
-        self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp"), t: 0.0, big: false });
+        // cada derrota da también cacao (la mitad de su experiencia, redondeada hacia arriba)
+        let cacao = xp.div_ceil(2);
+        self.hero.cacao += cacao;
+        self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp  +{cacao} cacao"), t: 0.0, big: false });
         let ups = self.hero.level.gain(xp);
         if ups > 0 {
             self.hero.recompute();
