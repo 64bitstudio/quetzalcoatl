@@ -498,6 +498,24 @@ flowchart LR
 - **Medición (release):** circuito corto y caminata recta de 30 s cruzando 5 trozos: 60 fps, 0 cuadros sobre 20 ms en
   7 de 8 corridas (una tuvo 14 de 1770, sin poder reproducirse); ~1.2–1.5 MB y ~460–550 ms de CPU por unidad.
 
+## Piezas de vóxeles (`src/mundo/piezas.rs`, ticket 062)
+
+- **`Lienzo`:** donde se dibujan las piezas (`set` y `fill` en coordenadas absolutas de vóxel). Lo implementan la escena
+  del piloto (`iso::demo`), las láminas (`iso::lamina`) y cada trozo del mundo (solo escribe lo que cae dentro).
+- **Flora (`Planta`):** ahuehuete, encino, ahuejote, maguey, nopal (con tunas), pino, mezquite, pochote, amate, tule y
+  cempasúchil. `flora(bioma)` da las de cada bioma con su peso y `densidad(bioma)` qué tan poblado está. Se eligió el
+  pochote (*Ceiba aesculifolia*, *pochotl*) y no la ceiba para no mezclar con lo maya.
+- **Arquitectura:** `casa` (adobe o estuco; con `paja`, jacal), `templo` (doble), `chinampa` (maíz, hortaliza o flores,
+  con ahuejotes), `calzada`, `puente` y `canoa`.
+- **En el mundo:** `Mundo::planta_en(tx, ty)` es pura (una por bloque de 2×2 casillas como mucho; tulares y ahuejotes en
+  la orilla; nada en casillas con cambios). Al generar un trozo se dibujan sus plantas y las de los vecinos cuya copa
+  asoma (margen de 3 casillas) en una **capa de objetos** por columna (`obj_ref` → `obj_pool`, `ZMAX` materiales por
+  columna con objeto), que `Voxels::get` consulta antes que el terreno. `estorbo` marca las casillas con tronco o
+  maguey: son sólidas para `Pisada` y para `Mundo::paso`.
+- **Láminas para revisión:** `QZ_ISO=piezas` (flora), `QZ_ISO=obras` (casas, jacal, templo), `QZ_ISO=agua`
+  (chinampas, calzada y puente, canoa, tule), con rótulos.
+- **Silueta del héroe:** si algo lo tapa, su silueta dorada se trasluce (D7).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

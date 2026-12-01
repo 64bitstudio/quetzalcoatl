@@ -12,6 +12,7 @@
 pub mod bake;
 pub mod compose;
 pub mod demo;
+pub mod lamina;
 pub mod model;
 
 use std::sync::Arc;
@@ -65,6 +66,14 @@ pub mod mat {
     pub const NEEDLES: u8 = 36;
     pub const JUNGLE: u8 = 37;
     pub const ROCK: u8 = 38;
+    // flora (ticket 062)
+    pub const OAK: u8 = 39;
+    pub const JUNGLE_LEAF: u8 = 40;
+    pub const NOPAL: u8 = 41;
+    pub const TUNA: u8 = 42;
+    pub const PINE: u8 = 43;
+    pub const MESQUITE: u8 = 44;
+    pub const BARK: u8 = 45;
 }
 
 /// Fuente de vóxeles del mundo. Debe ser pura (mismo resultado para la misma consulta) para que el horneado sea
@@ -185,6 +194,10 @@ pub struct Escena {
     pub people: Vec<(i32, i32, i32, bool)>,
     /// Unidades de lado del mundo.
     pub units: i32,
+    /// Rótulos sobre puntos del mundo (láminas de revisión).
+    pub rotulos: Vec<(String, [f32; 3])>,
+    /// Cámara fija (láminas); si no, sigue al héroe.
+    pub camara: Option<[f32; 3]>,
 }
 
 fn escena_demo() -> Escena {
@@ -198,6 +211,8 @@ fn escena_demo() -> Escena {
         people: world.people.clone(),
         units: (demo::N + UNIT - 1) / UNIT,
         prefetch: Box::new(|_| {}),
+        rotulos: vec![],
+        camara: None,
     }
 }
 
@@ -241,6 +256,8 @@ fn escena_mundo(semilla: u64) -> Escena {
         start: [(start.0 * VOX + VOX / 2) as f32, (start.1 * VOX + VOX / 2) as f32],
         people: vec![],
         units: LADO * VOX / UNIT,
+        rotulos: vec![],
+        camara: None,
         // al cambiar de trozo, un hilo genera los vecinos (radio 2) para que ni la colisión ni el horneado esperen
         prefetch: Box::new(move |p| {
             use crate::mundo::{TROZO, TROZOS};
@@ -265,16 +282,36 @@ fn escena_mundo(semilla: u64) -> Escena {
     }
 }
 
+/// Lámina de piezas (ticket 062): cámara fija en el centro, el héroe a un lado como escala.
+fn escena_lamina(d: lamina::Denso) -> Escena {
+    let d = Arc::new(d);
+    let (g, n) = (d.clone(), lamina::N as f32);
+    let c = n / 2.0;
+    Escena {
+        src: d.clone(),
+        ground: Box::new(move |x, y| g.ground(x, y)),
+        mover: Box::new(move |p, dd| [(p[0] + dd[0]).clamp(4.0, n - 4.0), (p[1] + dd[1]).clamp(4.0, n - 4.0)]),
+        start: [c + 75.0, c + 75.0],
+        people: vec![],
+        units: (lamina::N + UNIT - 1) / UNIT,
+        prefetch: Box::new(|_| {}),
+        rotulos: d.rotulos.clone(),
+        camara: Some([c, c, 8.0]),
+    }
+}
+
 /// Escena de prueba del motor. `QZ_ISO=1`: Tenochtitlan junto al lago, como el piloto aprobado. `QZ_ISO=mundo`: el
 /// mundo abierto generado con `QZ_SEED` (061). El héroe se mueve con las flechas. Respeta `QZ_SHOT` y `QZ_FRAMES`.
 pub async fn run_demo() {
     use macroquad::prelude::*;
     let t0 = std::time::Instant::now();
-    let mut scene = if std::env::var("QZ_ISO").is_ok_and(|v| v == "mundo") {
-        let seed = std::env::var("QZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(21);
-        escena_mundo(seed)
-    } else {
-        escena_demo()
+    let modo = std::env::var("QZ_ISO").unwrap_or_default();
+    let mut scene = match modo.as_str() {
+        "mundo" => escena_mundo(std::env::var("QZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(21)),
+        "piezas" => escena_lamina(lamina::flora()),
+        "obras" => escena_lamina(lamina::obras()),
+        "agua" => escena_lamina(lamina::agua()),
+        _ => escena_demo(),
     };
     let build_ms = t0.elapsed().as_secs_f32() * 1000.0;
     let mut baker = Baker::new(scene.src.clone());
@@ -350,10 +387,14 @@ pub async fn run_demo() {
         (scene.prefetch)(hero);
         let hz = (scene.ground)(hero[0], hero[1]);
         // cámara centrada en el héroe
-        let (hx, hy) = project(hero[0], hero[1], hz + 6.0);
+        let (hx, hy) = match scene.camara {
+            Some(c) => project(c[0], c[1], c[2]),
+            None => project(hero[0], hero[1], hz + 6.0),
+        };
         let cam = ((hx - IW as f32 / 2.0).round() as i32, (hy - IH as f32 / 2.0).round() as i32);
         // unidades visibles: se piden las que faltan, de la más cercana a la más lejana
-        let (hux, huy) = ((hero[0] as i32) / UNIT, (hero[1] as i32) / UNIT);
+        let foco = scene.camara.map_or(hero, |c| [c[0], c[1]]);
+        let (hux, huy) = ((foco[0] as i32) / UNIT, (foco[1] as i32) / UNIT);
         let mut want = compose::visible_units(cam, IW, IH, (hux, huy), scene.units);
         // se olvidan las unidades lejanas (el mundo abierto no cabe entero en memoria)
         units.retain(|&(ux, uy), _| (ux - hux).abs() + (uy - huy).abs() <= 16);
@@ -391,7 +432,13 @@ pub async fn run_demo() {
         clear_background(BLACK);
         let s = (screen_width() / IW as f32).min(screen_height() / IH as f32);
         let (w, h) = (IW as f32 * s, IH as f32 * s);
-        draw_texture_ex(&tex, (screen_width() - w) / 2.0, (screen_height() - h) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        let (ox, oy) = ((screen_width() - w) / 2.0, (screen_height() - h) / 2.0);
+        draw_texture_ex(&tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        for (t, p) in &scene.rotulos {
+            let (px, py) = project(p[0], p[1], p[2]);
+            let (sx, sy) = (ox + (px - cam.0 as f32) * s, oy + (py - cam.1 as f32) * s);
+            crate::font::draw_centered(t, sx, sy, 2.0 * s, Color::new(1.0, 0.95, 0.8, 1.0));
+        }
         frames += 1;
         if let Some(path) = &shot {
             // las capturas esperan a que estén horneadas todas las unidades visibles

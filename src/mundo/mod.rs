@@ -9,6 +9,8 @@
 //!   Aplicar un cambio da un mundo nuevo que comparte los trozos que no se tocaron.
 //! - Las anclas, los caminos pochtecas y los ríos los traza el plan en el ticket 064; la cuenca fija la estampa el 063.
 
+pub mod piezas;
+
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -150,11 +152,40 @@ impl Plan {
     }
 }
 
-/// Un trozo generado: sus casillas y la altura de cada columna de vóxeles.
+/// Un trozo generado: sus casillas, la altura de cada columna de vóxeles y los objetos (plantas, obras).
 pub struct Trozo {
     pub casillas: Vec<Casilla>,
     /// Altura (exclusiva) de cada columna de vóxeles del trozo, `(TROZO·VOX)²`.
     pub col: Vec<u8>,
+    /// Objetos por columna: 0 = ninguna; `n` = la columna `n − 1` de `obj_pool` (`ZMAX` materiales).
+    pub obj_ref: Vec<u32>,
+    pub obj_pool: Vec<u8>,
+    /// Casillas del trozo con algo que estorba el paso (troncos, magueyes).
+    pub estorbo: Vec<bool>,
+}
+
+/// Lienzo que escribe solo lo que cae dentro de un trozo (los objetos de los vecinos asoman por el margen).
+struct LienzoTrozo<'a> {
+    x0: i32,
+    y0: i32,
+    refs: &'a mut Vec<u32>,
+    pool: &'a mut Vec<u8>,
+}
+
+impl piezas::Lienzo for LienzoTrozo<'_> {
+    fn set(&mut self, x: i32, y: i32, z: i32, m: u8) {
+        let n = TROZO * VOX;
+        let (lx, ly) = (x - self.x0, y - self.y0);
+        if !(0..n).contains(&lx) || !(0..n).contains(&ly) || !(0..iso::ZMAX).contains(&z) {
+            return;
+        }
+        let i = (ly * n + lx) as usize;
+        if self.refs[i] == 0 {
+            self.pool.extend(std::iter::repeat_n(mat::AIR, iso::ZMAX as usize));
+            self.refs[i] = (self.pool.len() / iso::ZMAX as usize) as u32;
+        }
+        self.pool[(self.refs[i] as usize - 1) * iso::ZMAX as usize + z as usize] = m;
+    }
 }
 
 /// El mundo: semilla, plan, cambios del jugador y los trozos generados bajo demanda.
@@ -260,7 +291,80 @@ impl Mundo {
                 col[(vy * n + vx) as usize] = (top * (1.0 - v) + bot * v).round().clamp(1.0, 90.0) as u8;
             }
         }
-        Trozo { casillas, col }
+        // objetos: las plantas de este trozo y las de los vecinos cuya copa asoma (margen de 3 casillas)
+        let (mut obj_ref, mut obj_pool) = (vec![0u32; (n * n) as usize], Vec::new());
+        {
+            let mut lz = LienzoTrozo { x0: t0x * VOX, y0: t0y * VOX, refs: &mut obj_ref, pool: &mut obj_pool };
+            for ty in t0y - 3..t0y + TROZO + 3 {
+                for tx in t0x - 3..t0x + TROZO + 3 {
+                    if let Some((p, ax, ay, z0)) = self.planta_en(tx, ty) {
+                        p.dibujar(&mut lz, ax, ay, z0, tx * 7919 + ty * 104729);
+                    }
+                }
+            }
+        }
+        let estorbo = (0..TROZO * TROZO).map(|i| self.planta_en(t0x + i % TROZO, t0y + i / TROZO).is_some_and(|(p, ..)| p.bloquea())).collect();
+        Trozo { casillas, col, obj_ref, obj_pool, estorbo }
+    }
+
+    /// La planta de una casilla, si tiene: su tipo y su base en vóxeles. Es pura (semilla y coordenadas); una casilla
+    /// con un cambio del jugador no tiene planta. Una planta por bloque de 2×2 casillas como mucho.
+    pub fn planta_en(&self, tx: i32, ty: i32) -> Option<(piezas::Planta, i32, i32, i32)> {
+        if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) || self.cambios.contains_key(&(tx, ty)) {
+            return None;
+        }
+        let h = h64(self.semilla, tx as i64, ty as i64 ^ 0x5151);
+        // la casilla elegida de su bloque de 2×2
+        let b = h64(self.semilla, tx.div_euclid(2) as i64, ty.div_euclid(2) as i64);
+        if (b % 4) as i32 != tx.rem_euclid(2) + 2 * ty.rem_euclid(2) {
+            return None;
+        }
+        let c = self.casilla_pura(tx, ty);
+        if c.agua() {
+            return None;
+        }
+        let bioma = self.plan.bioma_de(tx, ty);
+        let u = ((h >> 8) & 0xffff) as f32 / 65535.0;
+        let orilla = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| self.casilla_pura(tx + dx, ty + dy).agua());
+        let p = if c.suelo == Suelo::Arena {
+            // la orilla: tulares (y ahuejotes en la cuenca)
+            if !orilla || !matches!(bioma, Bioma::Cuenca | Bioma::Caliente) || u > 0.5 {
+                return None;
+            }
+            if bioma == Bioma::Cuenca && u < 0.12 {
+                piezas::Planta::Ahuejote
+            } else {
+                piezas::Planta::Tule
+            }
+        } else {
+            let dens = piezas::densidad(bioma) * if c.suelo == Suelo::Roca { 0.25 } else { 1.0 };
+            if u > dens {
+                return None;
+            }
+            let f = piezas::flora(bioma);
+            let total: u32 = f.iter().map(|(_, w)| w).sum();
+            let mut k = ((h >> 32) % total as u64) as u32;
+            let mut elegida = f[0].0;
+            for (pl, w) in f {
+                if k < *w {
+                    elegida = *pl;
+                    break;
+                }
+                k -= w;
+            }
+            elegida
+        };
+        let jx = ((h >> 24) % 4) as i32 + 2;
+        let jy = ((h >> 28) % 4) as i32 + 2;
+        Some((p, tx * VOX + jx, ty * VOX + jy, c.alt as i32))
+    }
+
+    /// ¿Hay algo que estorbe el paso en la casilla (un tronco, un maguey)?
+    pub fn obstaculo(&self, tx: i32, ty: i32) -> bool {
+        if !(0..LADO).contains(&tx) || !(0..LADO).contains(&ty) {
+            return false;
+        }
+        self.trozo(tx / TROZO, ty / TROZO).estorbo[((ty % TROZO) * TROZO + tx % TROZO) as usize]
     }
 
     pub fn casilla(&self, tx: i32, ty: i32) -> Casilla {
@@ -306,7 +410,7 @@ impl Mundo {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn paso(&self, a: (i32, i32), b: (i32, i32)) -> bool {
         let (ca, cb) = (self.casilla(a.0, a.1), self.casilla(b.0, b.1));
-        !cb.agua() && (cb.alt as i32) <= ca.alt as i32 + SUBIDA
+        !cb.agua() && (cb.alt as i32) <= ca.alt as i32 + SUBIDA && !self.obstaculo(b.0, b.1)
     }
 }
 
@@ -319,7 +423,7 @@ pub struct Pisada<'a> {
 impl Grid for Pisada<'_> {
     fn solid(&self, tx: i32, ty: i32) -> bool {
         let c = self.mundo.casilla(tx, ty);
-        c.agua() || c.alt as i32 > self.desde + SUBIDA
+        c.agua() || c.alt as i32 > self.desde + SUBIDA || self.mundo.obstaculo(tx, ty)
     }
     fn pit(&self, _: i32, _: i32) -> bool {
         false
@@ -346,7 +450,15 @@ impl Voxels for Mundo {
         }
         let tn = TROZO * VOX;
         let t = self.trozo(x / tn, y / tn);
-        let h = t.col[((y % tn) * tn + x % tn) as usize] as i32;
+        let ci = ((y % tn) * tn + x % tn) as usize;
+        let r = t.obj_ref[ci];
+        if r != 0 {
+            let m = t.obj_pool[(r as usize - 1) * iso::ZMAX as usize + z as usize];
+            if m != mat::AIR {
+                return m;
+            }
+        }
+        let h = t.col[ci] as i32;
         if z < h {
             let c = t.casillas[(((y % tn) / VOX) * TROZO + (x % tn) / VOX) as usize];
             return if z == h - 1 {
@@ -386,7 +498,19 @@ impl Voxels for Mundo {
     }
 
     fn top(&self, x: i32, y: i32) -> i32 {
-        (self.suelo_en(x as f32, y as f32) as i32).max(NIVEL_AGUA)
+        let n = LADO * VOX;
+        let base = (self.suelo_en(x as f32, y as f32) as i32).max(NIVEL_AGUA);
+        if !(0..n).contains(&x) || !(0..n).contains(&y) {
+            return base;
+        }
+        let tn = TROZO * VOX;
+        let t = self.trozo(x / tn, y / tn);
+        let r = t.obj_ref[((y % tn) * tn + x % tn) as usize];
+        if r == 0 {
+            return base;
+        }
+        let col = &t.obj_pool[(r as usize - 1) * iso::ZMAX as usize..r as usize * iso::ZMAX as usize];
+        base.max(col.iter().rposition(|&m| m != mat::AIR).map_or(0, |z| z as i32 + 1))
     }
 }
 
@@ -503,6 +627,49 @@ mod tests {
     }
 
     #[test]
+    fn the_world_only_grows_native_flora_in_each_biome() {
+        use piezas::Planta::*;
+        let nativa = |b: Bioma| -> &'static [piezas::Planta] {
+            match b {
+                Bioma::Cuenca => &[Ahuehuete, Encino, Ahuejote, Maguey, Nopal, Tule, Flores],
+                Bioma::Chichimeca => &[Nopal, Maguey, Mezquite, Flores],
+                Bioma::Pinar => &[Pino, Encino, Flores],
+                Bioma::Caliente => &[Amate, Pochote, Tule, Flores],
+                Bioma::Altos => &[Pino, Encino, Maguey, Nopal, Flores],
+            }
+        };
+        let mut vistos = std::collections::HashSet::new();
+        for seed in [1, 2, 3] {
+            let m = Mundo::new(seed);
+            for ty in (0..LADO).step_by(5) {
+                for tx in (0..LADO).step_by(5) {
+                    if let Some((p, ..)) = m.planta_en(tx, ty) {
+                        let b = m.plan.bioma_de(tx, ty);
+                        assert!(nativa(b).contains(&p), "{p:?} en {b:?} ({tx}, {ty})");
+                        vistos.insert(b);
+                    }
+                }
+            }
+        }
+        assert_eq!(vistos.len(), 5, "hay plantas en los cinco biomas");
+    }
+
+    #[test]
+    fn a_tree_trunk_blocks_its_tile() {
+        let m = Mundo::new(8);
+        let (tx, ty) = (0..LADO)
+            .flat_map(|y| (0..LADO).map(move |x| (x, y)))
+            .find(|&(x, y)| m.planta_en(x, y).is_some_and(|(p, ..)| p == piezas::Planta::Pino))
+            .expect("algún pino");
+        let alt = m.casilla(tx, ty).alt as i32;
+        assert!(Pisada { mundo: &m, desde: alt }.solid(tx, ty));
+        assert!(!m.paso((tx - 1, ty), (tx, ty)));
+        // y el tronco se dibuja sobre el suelo de su casilla
+        let (_, ax, ay, z0) = m.planta_en(tx, ty).unwrap();
+        assert_eq!(m.get(ax, ay, z0 + 2), mat::TRUNK);
+    }
+
+    #[test]
     fn a_change_only_regenerates_the_chunks_it_touches() {
         let m = Mundo::new(4);
         let lejos = m.trozo(20, 20).clone();
@@ -512,5 +679,19 @@ mod tests {
         assert!(!Arc::ptr_eq(&cerca, m2.trozo(2, 2)), "el trozo cambiado se regenera");
         assert_eq!(m2.casilla(70, 70).alt, 30);
         assert_ne!(m.casilla(70, 70), m2.casilla(70, 70), "el mundo original no cambia");
+    }
+}
+
+#[cfg(test)]
+mod medicion {
+    #[test]
+    #[ignore]
+    fn tiempo_de_generar_un_trozo() {
+        let m = super::Mundo::new(21);
+        for (cx, cy) in [(3, 16), (4, 16), (16, 3), (16, 28), (28, 16)] {
+            let t = std::time::Instant::now();
+            m.trozo(cx, cy);
+            println!("trozo ({cx}, {cy}): {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+        }
     }
 }
