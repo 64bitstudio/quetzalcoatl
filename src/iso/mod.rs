@@ -76,6 +76,12 @@ pub mod mat {
     pub const BARK: u8 = 45;
     // cuenca (ticket 063)
     pub const SNOW: u8 = 46;
+    // ruinas (ticket 064)
+    pub const STONE_DARK: u8 = 47;
+    pub const BASALT: u8 = 48;
+    pub const SHELL: u8 = 49;
+    pub const GOLD_DULL: u8 = 50;
+    pub const FEATHER_GREEN: u8 = 51;
 }
 
 /// Fuente de vóxeles del mundo. Debe ser pura (mismo resultado para la misma consulta) para que el horneado sea
@@ -233,6 +239,13 @@ fn escena_mundo(semilla: u64) -> Escena {
     // toda partida empieza en Tenochtitlan, frente a su templo
     let t = m.inicio();
     let mut start = (t.0 + 1, t.1 + 5);
+    // QZ_LUGAR=nombre: aparecer junto a un lugar de la cuenca o un ancla (revisión de ruinas y ciudades)
+    if let Ok(n) = std::env::var("QZ_LUGAR") {
+        let c = crate::mundo::cuenca::cuenca();
+        if let Some(p) = c.lugar(&n).map(crate::mundo::cuenca::Cuenca::en_mundo).or_else(|| m.red.anclas.iter().find(|a| a.nombre == n).map(|a| (a.tx, a.ty))) {
+            start = (p.0 + 2, p.1 + 14);
+        }
+    }
     // QZ_INICIO=tx,ty: aparecer en otra casilla (revisión de biomas)
     if let Some((a, b)) = std::env::var("QZ_INICIO").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) {
         start = (a, b);

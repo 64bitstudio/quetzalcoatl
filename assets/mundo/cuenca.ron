@@ -31,6 +31,25 @@
         (nombre: "Popocatépetl", x: 232, y: 228, tipo: Volcan(alto: 88, radio: 18), rumbo: Some("SE"), km: Some(70.0)),
         (nombre: "Paso de los volcanes", x: 233, y: 204, tipo: Paso, rumbo: Some("SE"), km: Some(64.0)),
         (nombre: "Ajusco", x: 81, y: 190, tipo: Cerro(alto: 48, radio: 9), rumbo: Some("SSO"), km: Some(29.0)),
+        // anclas dentro de la cuenca (ticket 064): fijas en toda partida
+        (nombre: "Teotihuacan", x: 185, y: 45, tipo: Ruinas, rumbo: Some("NE"), km: Some(41.0)),
+        (nombre: "Otumba", x: 203, y: 37, tipo: Ciudad, rumbo: Some("NE"), km: Some(49.0)),
+        // puertas de la cuenca: donde los caminos pochtecas salen hacia las anclas de fuera
+        (nombre: "puerta norte", x: 96, y: 14, tipo: Puerta),
+        (nombre: "puerta oriente", x: 241, y: 204, tipo: Puerta),
+        (nombre: "puerta sur", x: 122, y: 241, tipo: Puerta),
+        (nombre: "puerta poniente", x: 14, y: 214, tipo: Puerta),
+    ],
+    // caminos pochtecas dentro de la cuenca (fijos); afuera siguen hacia las anclas de anclas.ron
+    caminos: [
+        ("Tepeyac", "Teotihuacan"),
+        ("Teotihuacan", "Otumba"),
+        ("Cuauhtitlan", "puerta norte"),
+        ("Chalco", "Paso de los volcanes"),
+        ("Paso de los volcanes", "puerta oriente"),
+        ("Xochimilco", "puerta sur"),
+        ("Coyoacán", "puerta poniente"),
+        ("Texcoco", "Teotihuacan"),
     ],
     obras: [
         // Tenochtitlan en 1325: un templo de tierra y tule y jacales en el islote
@@ -58,6 +77,8 @@
         (lugar: "Xaltocan", pieza: Casas(n: 8, radio: 3, paja: 60)),
         (lugar: "Zumpango", pieza: Casas(n: 8, radio: 5, paja: 70)),
         (lugar: "Monte Tláloc", pieza: TemploTule),
+        (lugar: "Teotihuacan", pieza: Teotihuacan),
+        (lugar: "Otumba", pieza: Casas(n: 10, radio: 6, paja: 50)),
         // obras de eras siguientes (calzadas: después de 1325)
         (lugar: "Tenochtitlan", pieza: Calzada(hasta: "Tepeyac"), si: ["calzada_tepeyac"]),
         (lugar: "Tenochtitlan", pieza: Calzada(hasta: "Iztapalapa"), si: ["calzada_iztapalapa"]),

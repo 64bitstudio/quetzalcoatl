@@ -321,6 +321,120 @@ pub fn templo(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     }
 }
 
+// ---------------------------------------------------------------- ruinas (ticket 064)
+
+/// Pirámide escalonada en talud-tablero: cada cuerpo tiene un talud inclinado y un tablero vertical enmarcado; la
+/// escalinata sube por +y. `musgo` cubre de verde parte de la piedra (ruinas en abandono).
+pub fn piramide(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32, half: i32, cuerpos: i32, alto: i32, piedra: u8, musgo: bool) {
+    let mut h = half;
+    let mut z = z0;
+    let paso = (half - 6) / cuerpos.max(1);
+    for k in 0..cuerpos {
+        let talud = alto * 2 / 3;
+        for dz in 0..talud {
+            let r = h - dz / 2;
+            lz.fill(cx - r, cy - r, z + dz, cx + r, cy + r, z + dz + 1, piedra);
+        }
+        let r = h - talud / 2;
+        lz.fill(cx - r, cy - r, z + talud, cx + r, cy + r, z + alto, piedra);
+        // marco del tablero
+        for x in cx - r..cx + r {
+            for y in cy - r..cy + r {
+                if x == cx - r || y == cy - r || x == cx + r - 1 || y == cy + r - 1 {
+                    lz.set(x, y, z + talud, STONE_DARK);
+                    lz.set(x, y, z + alto - 1, STONE_DARK);
+                }
+            }
+        }
+        if musgo {
+            for x in cx - r..cx + r {
+                for y in cy - r..cy + r {
+                    if hash3(x, y, z + k) > 0.78 {
+                        lz.set(x, y, z + alto, if hash3(x, y, 3) > 0.5 { GRASS } else { LEAF });
+                    }
+                }
+            }
+        }
+        z += alto;
+        h -= paso;
+    }
+    // escalinata por el frente (+y)
+    let top = z;
+    let ancho = (half / 4).max(3);
+    for y in (cy + h)..(cy + half + (top - z0)) {
+        let hz = top - (y - (cy + h));
+        if hz <= z0 {
+            break;
+        }
+        lz.fill(cx - ancho, y, z0 - 1, cx + ancho, y + 1, hz, STAIR);
+    }
+}
+
+/// Teotihuacan en ruinas: la Pirámide del Sol, la de la Luna al norte y la Calzada de los Muertos entre ellas (la
+/// calzada la pone el terreno). Coordenadas: el Sol en `(cx, cy)`.
+pub fn teotihuacan(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    piramide(lz, cx, cy, z0, 40, 5, 9, STONE, true);
+    piramide(lz, cx + 4, cy - 150, z0, 28, 4, 8, STONE, true);
+    // la Ciudadela al sur: plataforma con el templo de la Serpiente Emplumada (azul y conchas)
+    let (qx, qy) = (cx - 2, cy + 120);
+    lz.fill(qx - 34, qy - 34, z0 - 1, qx + 34, qy + 34, z0 + 3, STONE);
+    lz.fill(qx - 28, qy - 28, z0, qx + 28, qy + 28, z0 + 4, AIR);
+    lz.fill(qx - 28, qy - 28, z0 - 1, qx + 28, qy + 28, z0, PATH);
+    piramide(lz, qx, qy - 8, z0, 14, 3, 6, BLUE, false);
+    for i in 0..6 {
+        lz.set(qx - 10 + i * 4, qy + 7, z0 + 3, SHELL);
+    }
+}
+
+/// Tula en ruinas: la Pirámide B con los cuatro atlantes, el muro de serpientes (coatepantli) y las columnas rotas
+/// del Palacio Quemado.
+pub fn tula(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    piramide(lz, cx, cy, z0, 22, 5, 5, STONE, true);
+    let top = z0 + 25;
+    for (dx, dy) in [(-6, -4), (-2, -4), (2, -4), (6, -4)] {
+        let (x, y) = (cx + dx, cy + dy);
+        lz.fill(x, y, top, x + 2, y + 2, top + 12, BASALT);
+        lz.fill(x - 1, y - 1, top + 12, x + 3, y + 3, top + 14, BASALT); // tocado de plumas
+        lz.set(x, y + 1, top + 6, GOLD_DULL); // pectoral de mariposa
+    }
+    // coatepantli: muro bajo con franjas de serpiente
+    for x in cx - 30..cx + 30 {
+        for z in 0..4 {
+            lz.set(x, cy - 30, z0 + z, if (x + z) % 4 < 2 { RED } else { WHITE });
+        }
+    }
+    // columnas rotas
+    for i in 0..10 {
+        let (x, y) = (cx - 26 + (i % 5) * 6, cy + 30 + (i / 5) * 8);
+        let h = 2 + (hash3(x, y, 9) * 7.0) as i32;
+        lz.fill(x, y, z0 - 1, x + 2, y + 2, z0 + h, STONE);
+    }
+}
+
+/// Xochicalco: la pirámide de la Serpiente Emplumada en lo alto de terrazas, con su friso de plumas.
+pub fn xochicalco(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    for k in 0..3 {
+        let r = 44 - k * 10;
+        lz.fill(cx - r, cy - r, z0 - 1, cx + r, cy + r, z0 + k * 4 + 3, STONE);
+    }
+    let z = z0 + 11;
+    piramide(lz, cx, cy, z, 14, 1, 10, STONE, true);
+    // friso: serpiente emplumada en verde y rojo sobre el talud
+    for x in cx - 13..cx + 13 {
+        let off = ((x as f32 * 0.6).sin() * 2.0) as i32;
+        lz.set(x, cy + 13, z + 3 + off, FEATHER_GREEN);
+        lz.set(x, cy + 13, z + 4 + off, if x % 3 == 0 { RED } else { FEATHER_GREEN });
+    }
+}
+
+/// Cholula: el Tlachihualtépetl, "cerro hecho a mano", cubierto de vegetación, y el templo de Quetzalcóatl de la
+/// ciudad a su lado (el relieve del cerro lo pone el terreno; aquí, la vegetación y el templo).
+pub fn cholula(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    piramide(lz, cx + 70, cy + 20, z0, 18, 3, 7, STUCCO, false);
+    lz.fill(cx + 62, cy + 12, z0 + 21, cx + 78, cy + 26, z0 + 30, WHITE);
+    lz.fill(cx + 62, cy + 12, z0 + 30, cx + 78, cy + 26, z0 + 33, RED);
+}
+
 /// Templo de 1325: plataforma baja de tierra con escalera y un adoratorio de tule y paja encima.
 pub fn templo_tule(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
     lz.fill(cx - 10, cy - 10, z0 - 1, cx + 10, cy + 10, z0 + 5, ADOBE);
