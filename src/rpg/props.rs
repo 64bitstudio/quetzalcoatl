@@ -114,16 +114,48 @@ pub fn pot_canvas() -> (Canvas, Vec2) {
     (cv, base)
 }
 
+/// Muñeco de práctica: poste de madera con cuerpo de paja atado y un escudo con diana. 32×48, ancla en la base.
+pub fn dummy_canvas() -> (Canvas, Vec2) {
+    let pl = pal();
+    let mut cv = Canvas::new(32, 48);
+    let base = vec2(16.0, 45.0);
+    cv.taper(base, base + vec2(0.0, -30.0), 1.6, 1.4, &pl.wood);
+    cv.taper(base + vec2(-10.0, -24.0), base + vec2(10.0, -24.0), 1.3, 1.3, &pl.wood);
+    let straw = Ramp::hex4(0x6a4a1a, 0x9a7428, 0xc8a040, 0xeed27a);
+    let mut b = Canvas::new(32, 48);
+    b.ellipse(base.x, base.y - 21.0, 6.5, 9.0, straw.m());
+    b.ellipse(base.x, base.y - 33.0, 4.5, 4.5, straw.m());
+    volume(&mut b, base.x - 2.0, base.y - 26.0, 8.0, 14.0, &straw);
+    b.recolor(|x, y, c| if (x * 2 + y) % 5 == 0 { mix(c, straw.d(), 0.5) } else { c });
+    cv.blit(&b, 0, 0, true);
+    // amarres rojos
+    for dy in [-27.0, -15.0] {
+        for x in -6..=6 {
+            if b.opaque((base.x + x as f32) as i32, (base.y + dy) as i32) {
+                cv.set((base.x + x as f32) as i32, (base.y + dy) as i32, pl.red.m());
+            }
+        }
+    }
+    // escudo con diana
+    cv.ellipse_shaded(base.x + 1.0, base.y - 20.0, 4.0, 4.0, &pl.white);
+    cv.ellipse(base.x + 1.0, base.y - 20.0, 2.4, 2.4, pl.red.m());
+    cv.ellipse(base.x + 1.0, base.y - 20.0, 1.0, 1.0, pl.white.l());
+    cv.outline_lit();
+    cv.rim(vec2(0.0, -1.0), hex(0xfff0c0), 0.3);
+    (cv, base)
+}
+
 pub struct Props {
     pub trees: Vec<Spr>,
     pub stela: Spr,
     pub pot: Spr,
+    pub dummy: Spr,
 }
 
 impl Props {
     pub fn new() -> Props {
         let spr = |(c, a): (Canvas, Vec2)| Spr::new(&c, a.x, a.y);
-        Props { trees: (0..3).map(|v| spr(tree_canvas(v))).collect(), stela: spr(stela_canvas()), pot: spr(pot_canvas()) }
+        Props { trees: (0..3).map(|v| spr(tree_canvas(v))).collect(), stela: spr(stela_canvas()), pot: spr(pot_canvas()), dummy: spr(dummy_canvas()) }
     }
 }
 
@@ -133,7 +165,7 @@ mod tests {
 
     #[test]
     fn props_are_solid_shapes_anchored_at_their_base() {
-        for (c, a) in [tree_canvas(0), tree_canvas(1), stela_canvas(), pot_canvas()] {
+        for (c, a) in [tree_canvas(0), tree_canvas(1), stela_canvas(), pot_canvas(), dummy_canvas()] {
             assert!(c.data.iter().filter(|p| p.a > 0.5).count() > 200);
             // hay algo opaco a 2 px o menos del ancla (la base toca el suelo)
             let near = (-2..=2).any(|dy| (-3..=3).any(|dx| c.opaque(a.x as i32 + dx, a.y as i32 + dy)));

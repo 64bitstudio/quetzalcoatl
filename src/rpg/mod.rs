@@ -3,6 +3,9 @@
 //! Se construye junto al juego de plataformas y lo reemplaza cuando llega a paridad (estrategia de los tickets
 //! 027–058). Mientras tanto se entra con `QZ_SCENE=cenital cargo run`.
 
+pub mod combat;
+pub mod fight;
+pub mod foe;
 pub mod ground;
 pub mod hero_art;
 pub mod motion;
@@ -70,13 +73,21 @@ pub async fn run() {
     let shot = std::env::var("QZ_SHOT").ok();
     let shot_frame: u32 = std::env::var("QZ_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let autopilot = std::env::var("QZ_AUTO").is_ok_and(|v| !v.is_empty() && v != "0");
+    // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea
+    let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let mut input = if autopilot { world::Input::auto(frames) } else { world::Input::keyboard() };
+        let mut input = if fight_pilot {
+            w.auto_fight(frames)
+        } else if autopilot {
+            world::Input::auto(frames)
+        } else {
+            world::Input::keyboard()
+        };
         // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)
         if talk_at == Some(frames) {
             input.talk = true;
@@ -114,7 +125,7 @@ pub async fn run() {
                 if perf_n > 0 {
                     eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms horneado_peor={:.1}ms", perf_n as f32 / perf_sum, perf_max * 1000.0, w.ground.worst_ms);
                 }
-                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen);
+                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?} tonalli={:.0} frenesi={:.0} enemigos_vivos={}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen, w.hero.tonalli, w.hero.frenzy, w.foes.iter().filter(|f| f.alive()).count());
                 break;
             }
         }
