@@ -136,6 +136,7 @@ pub fn build(d: &Dungeon, room: usize, prog: &Progress) -> Zone {
         match r.kind {
             RoomKind::Cofre => g[3][W / 2] = b'M',
             RoomKind::Llave(_) => g[3][W / 2] = b'N',
+            RoomKind::Don => g[4][W / 2] = b'Q',
             _ => {}
         }
     }

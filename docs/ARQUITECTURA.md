@@ -364,6 +364,12 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - Los retos usan bloques con peligros. La entrada, el don y el guardián usan salas abiertas y sin trampas.
   - **`ground::look("mictlanN")`:** paleta de cada nivel tomada de los biomas del rediseño. El 8 casi no tiene luz y el aura del héroe crece ahí.
 
+- **Dones y Códices cenitales (ticket 042):**
+  - **`rpg/gifts.rs`:** reutiliza el catálogo y los enganches de `boons.rs` y `codex.rs` y da a cada uno su estado y su texto cenital (Coatlicue pasa a la carga y la defensa). También arma la oferta de un dios y la dibuja.
+  - **`rpg/gift_fx.rs`:** aplica los efectos al mundo: rayos, cadenas, mojado, quemaduras, explosiones, vendaval y cortes de la esquiva, escudo, renacer, Xiuhcóatl, remolino, lluvia de fuego, giro cargado y Códices.
+  - **`Hero::gifts`:** dura la visita a la mazmorra.
+  - **Dónde se obtienen:** la ofrenda `Q` de la sala de don abre la oferta; superar un reto da un Códice, y a veces lo da un cofre.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

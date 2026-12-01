@@ -123,6 +123,14 @@ pub struct Hero {
     pub boons: Attrs,
     /// Moneda (cacao). Al caer se pierde la mitad de lo que no se ha gastado (P1).
     pub cacao: u32,
+    /// Dones y Códices de la mazmorra actual (ticket 042).
+    pub gifts: super::gifts::Gifts,
+    /// Contraataque tras una esquiva perfecta: segundos que quedan y multiplicador.
+    pub counter_t: f32,
+    pub counter_mult: i32,
+    /// Ráfaga cortante: daño de la esquiva en curso y a quién ya cortó.
+    pub(super) dodge_cut: Option<i32>,
+    pub(super) dodge_cut_hit: Vec<usize>,
 }
 
 impl Hero {
@@ -154,6 +162,11 @@ impl Hero {
             inv: Inventory::default(),
             boons: Attrs::default(),
             cacao: 0,
+            gifts: Default::default(),
+            counter_t: 0.0,
+            counter_mult: 2,
+            dodge_cut: None,
+            dodge_cut_hit: Vec::new(),
         };
         h.recompute();
         h.hp = h.max_hp;
@@ -232,6 +245,21 @@ pub struct World {
     /// La sala tenía enemigos al entrar (para marcarla limpia cuando caen todos).
     pub room_had_foes: bool,
     pub(super) lock_hint: f32,
+    /// Efectos de los dones (ticket 042).
+    pub hero_projs: Vec<super::gift_fx::HeroProj>,
+    pub(super) fx: Vec<(super::gift_fx::Fx, f32)>,
+    pub(super) whirl_t: f32,
+    pub(super) whirl_tick: f32,
+    pub(super) fire_rain: Vec<(Vec2, f32)>,
+    pub(super) humo_t: f32,
+    /// Se recibió daño en esta sala (Códice del Maíz) y tiempo en ella (Códice del Sol).
+    pub(super) room_hurt: bool,
+    pub(super) room_time: f32,
+    /// Oferta de un dios abierta (sala de don).
+    pub offer: Option<super::gifts::Offer>,
+    pub(super) offer_cool: f32,
+    /// Experiencia ganada en la sala actual (Códice del Sol).
+    pub(super) room_xp: u32,
     /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
     pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
     pub flags: std::collections::BTreeMap<String, i32>,
@@ -256,9 +284,14 @@ fn draw_spin(s: &crate::canvas::Spr, base: Vec2, flip: bool) {
 
 /// Velocidad del héroe según lo que hace y si puede girar.
 fn fight_motion(h: &Hero, dir: Vec2) -> (Vec2, bool) {
-    let speed = SPEED * stats::agility_speed(h.agilidad) * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
+    let gift_speed = 1.0 + h.gifts.build.stat_mods(1).speed_add;
+    let speed = SPEED * stats::agility_speed(h.agilidad) * gift_speed * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
     match h.action {
-        fight::Action::Esquiva { dir: d, t } => (d * fight::DODGE_SPEED * (1.0 - t / fight::DODGE_DUR * 0.6), false),
+        fight::Action::Esquiva { dir: d, t } => {
+            // Plumas de quetzal (antes Doble salto): la esquiva llega más lejos
+            let far = if h.gifts.build.has(crate::boons::BoonId::DobleSalto) { 1.5 } else { 1.0 };
+            (d * fight::DODGE_SPEED * far * (1.0 - t / fight::DODGE_DUR * 0.6), false)
+        }
         fight::Action::Golpe { hit, t, .. } => {
             // pequeño paso adelante al soltar el golpe
             let lunge = if t < fight::HIT_ACTIVE[hit].1 { 40.0 } else { 0.0 };
@@ -332,6 +365,17 @@ impl World {
             pickups: Vec::new(),
             room_had_foes: false,
             lock_hint: 0.0,
+            hero_projs: Vec::new(),
+            fx: Vec::new(),
+            whirl_t: 0.0,
+            whirl_tick: 0.0,
+            fire_rain: Vec::new(),
+            humo_t: 0.0,
+            room_hurt: false,
+            room_time: 0.0,
+            offer: None,
+            offer_cool: 0.0,
+            room_xp: 0,
         };
         w.spawn_foes();
         w.snap_camera();
@@ -363,8 +407,9 @@ impl World {
         let z = self.load_zone(id).unwrap_or_else(|e| panic!("{e}"));
         let p = z.arrival(letter).or(z.start).unwrap_or(zone::tile_center(1, 1));
         self.ground = Ground::new(&z);
-        // los dones valen solo dentro de la mazmorra: al salir a una zona que no lo es, se pierden
-        if !z.dungeon && self.hero.boons != Attrs::default() {
+        // los dones y Códices valen solo dentro de la mazmorra: al salir a una zona que no lo es, se pierden
+        if !z.dungeon && (self.hero.boons != Attrs::default() || !self.hero.gifts.build.owned.is_empty() || !self.hero.gifts.codices.owned.is_empty()) {
+            self.hero.gifts = Default::default();
             self.hero.boons = Attrs::default();
             self.hero.recompute();
         }
@@ -395,6 +440,12 @@ impl World {
             .collect();
         self.pickups = self.zone.pickups.iter().map(|&(c, x, y)| super::delve::Pickup { kind: c, tile: (x, y) }).collect();
         self.room_had_foes = !self.foes.is_empty();
+        self.room_hurt = false;
+        self.room_time = 0.0;
+        self.room_xp = 0;
+        self.offer = None;
+        self.hero_projs.clear();
+        self.fire_rain.clear();
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
@@ -429,8 +480,7 @@ impl World {
         self.dead = None;
         let (keep, lost) = super::save::death_cacao(self.hero.cacao);
         self.hero.cacao = keep;
-        self.hero.boons = Attrs::default();
-        self.hero.recompute();
+        self.clear_gifts();
         self.hero.hp = self.hero.max_hp;
         self.hero.tonalli = self.hero.tonalli_max();
         self.hero.action = fight::Action::Libre;
@@ -529,8 +579,9 @@ impl World {
     /// Gasta un consumible y aplica su efecto.
     pub fn use_consumable(&mut self, id: &str) -> bool {
         let Some((v, t)) = self.hero.inv.consume(id) else { return false };
+        let v = if self.hero.gifts.codices.has(crate::codex::CodexId::Huesos) { v / 2 } else { v };
+        self.heal(v);
         let h = &mut self.hero;
-        h.hp = (h.hp + v).min(h.max_hp);
         h.tonalli = (h.tonalli + t as f32).min(h.tonalli_max());
         let name = super::inventory::consum_def(id).map(|d| d.nombre.clone()).unwrap_or_default();
         self.ftexts.push(fight::FText { pos: self.hero.pos + vec2(5.0, -30.0), text: name, t: 0.0, big: false });
@@ -577,7 +628,7 @@ impl World {
             }
             return;
         }
-        if self.hero.hp <= 0 {
+        if self.hero.hp <= 0 && !self.try_rebirth() {
             self.dead = Some(0.0);
             self.deaths += 1;
             self.talk = None;
@@ -648,6 +699,10 @@ impl World {
         self.update_foes(dt);
         self.update_traps(dt);
         self.update_delve(dt);
+        self.update_gift_fx(dt);
+        self.offer_cool = (self.offer_cool - dt).max(0.0);
+        self.dodge_cuts();
+        self.room_time += dt;
         let h = &mut self.hero;
         h.safe_t = (h.safe_t - dt).max(0.0);
         if busy {
@@ -883,6 +938,7 @@ impl World {
                 Ent::Foe(i) => self.draw_foe(&self.foes[i], art),
             }
         }
+        self.draw_gift_fx();
         self.draw_fight_fx();
     }
 
