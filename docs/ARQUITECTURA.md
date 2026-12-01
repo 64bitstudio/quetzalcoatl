@@ -486,6 +486,20 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - las escenas vistas se guardan (`Partida::escenas_vistas`).
   - **Depuración:** `QZ_ESCENA=id`, `QZ_ESCENA_VISTA=1` y `QZ_AVANZA=n`.
 
+- **Misiones y diario (ticket 050, `rpg/quests.rs`):** las misiones son máquinas de estados en `assets/historia/misiones.ron`.
+  - **Formato:**
+    - una misión tiene nombre, quién la da, dónde, si es secundaria, sus pasos y la recompensa;
+    - un paso tiene su objetivo y salidas;
+    - una salida tiene condiciones, el paso al que lleva (sin él, la misión se cumple), una rama y sus efectos.
+  - **Abrir y avanzar:** se abren con el efecto `Mision(id)` del guion. `quests::advance` (pura) toma en cada cuadro la primera salida que se cumple. Con rama, las otras salidas del paso quedan cerradas.
+  - **Guion:**
+    - condiciones nuevas: `Superado`, `EnZona`, `Tiene`, `Mision`, `MisionHecha`, `SinMision`, `Cacao`;
+    - efectos nuevos: `Mision`, `Xp`, `Quita`.
+  - **Diario:** pestaña del menú, con las abiertas (objetivo actual, quién y dónde) y las cumplidas (rama elegida).
+  - **Guardado:** el estado (paso, rama, terminada) va en `Partida::misiones`.
+  - **Validador:** pasos que existen y se alcanzan, misión que se cumple y que alguien abre, banderas escritas, objetos, zonas y glifos.
+  - **Depuración:** `QZ_MISIONES` y `QZ_MENU=diario`.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

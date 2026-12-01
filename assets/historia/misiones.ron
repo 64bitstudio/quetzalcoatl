@@ -1,0 +1,29 @@
+// Misiones (ticket 050). Narrativa en borrador, pendiente de revisión del PO.
+// Cada paso tiene salidas: la primera cuyas condiciones se cumplen se toma. Con `rama`, las demás del paso se cierran.
+(
+    misiones: [
+        (
+            id: "ofrenda",
+            nombre: "La ofrenda del metate",
+            dada_por: "cihuacoatl",
+            lugar: "Tamoanchan",
+            secundaria: true,
+            pasos: [
+                (
+                    id: "bajar",
+                    objetivo: "Baja a Apanohuaya, el primer nivel del Mictlán, y vence a su guardián.",
+                    salidas: [(si: [Superado(1)], va: Some("volver"))],
+                ),
+                (
+                    id: "volver",
+                    objetivo: "Vuelve con Cihuacóatl y llévale una ofrenda para su metate: maíz o cacao.",
+                    salidas: [
+                        (si: [Igual("ofrenda_rama", 1)], rama: Some("maíz"), efectos: [Da("atole", 2)]),
+                        (si: [Igual("ofrenda_rama", 2)], rama: Some("cacao"), efectos: [Cacao(15)]),
+                    ],
+                ),
+            ],
+            recompensa: [Xp(40)],
+        ),
+    ],
+)

@@ -17,10 +17,11 @@ pub enum Tab {
     Bolsa,
     Estado,
     Grupo,
+    Diario,
     Opciones,
 }
 
-pub const TABS: [Tab; 5] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Grupo, Tab::Opciones];
+pub const TABS: [Tab; 6] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Grupo, Tab::Diario, Tab::Opciones];
 
 impl Tab {
     pub fn name(self) -> &'static str {
@@ -29,6 +30,7 @@ impl Tab {
             Tab::Bolsa => "Bolsa",
             Tab::Estado => "Estado",
             Tab::Grupo => "Grupo",
+            Tab::Diario => "Diario",
             Tab::Opciones => "Opciones",
         }
     }
@@ -69,6 +71,8 @@ pub struct Menu {
     pub pick_cursor: usize,
     /// Miembros del grupo (lo pone el mundo antes de navegar; la pestaña Grupo los lista).
     pub party_n: usize,
+    /// Entradas del diario (también las pone el mundo).
+    pub journal_n: usize,
 }
 
 /// Piezas de la bolsa que caben en una ranura.
@@ -80,7 +84,7 @@ pub fn candidates(inv: &Inventory, r: Ranura) -> Vec<String> {
 
 impl Menu {
     pub fn open_at(&mut self, tab: Tab) {
-        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), party_n: self.party_n, ..Default::default() };
+        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), party_n: self.party_n, journal_n: self.journal_n, ..Default::default() };
     }
 
     pub fn tab(&self) -> Tab {
@@ -93,6 +97,7 @@ impl Menu {
             Tab::Bolsa => inv.bag.len(),
             Tab::Estado => 0,
             Tab::Grupo => self.party_n,
+            Tab::Diario => self.journal_n,
             Tab::Opciones => OPTIONS.len(),
         }
     }
@@ -149,7 +154,7 @@ impl Menu {
                 }
                 Tab::Estado => {}
                 Tab::Grupo if self.cursor < self.party_n => return Some(MenuAction::ToggleMember(self.cursor)),
-                Tab::Grupo => {}
+                Tab::Grupo | Tab::Diario => {}
                 Tab::Opciones => {
                     return Some(match self.cursor {
                         0 => MenuAction::ToggleFullscreen,
@@ -212,7 +217,7 @@ fn attr_rows(a: Attrs) -> [(&'static str, i32); 5] {
 }
 
 /// Dibuja el menú abierto (cámara de pantalla activa).
-pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, time: f32) {
+pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], time: f32) {
     let (x, y, w, h) = (14.0, 12.0, crate::art::VW - 28.0, crate::art::VH - 24.0);
     draw_rectangle(0.0, 0.0, crate::art::VW, crate::art::VH, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_rectangle(x, y, w, h, PANEL);
@@ -371,6 +376,37 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, time: f32) {
                 }
                 font::draw("Enter: llevar o dejar en la aldea", detail_x, ly + 96.0, 1.0, hex(DIM));
                 font::draw(&format!("Los que esperan ganan {:.0}% de la experiencia.", super::party::datos().xp_inactivos * 100.0), detail_x, ly + 106.0, 1.0, hex(DIM));
+            }
+        }
+        Tab::Diario => {
+            // misiones abiertas arriba, cumplidas abajo; a la derecha, el detalle de la marcada
+            if journal.is_empty() {
+                font::draw("Aún no tienes misiones.", lx, row(0), 1.0, hex(DIM));
+                font::draw("Habla con la gente de Tamoanchan.", lx, row(1), 1.0, hex(DIM));
+            }
+            for (i, e) in journal.iter().enumerate().take(12) {
+                sel(i, i == m.cursor, w * 0.47);
+                let (mark, col) = if e.objetivo.is_some() { ("·", TEXT) } else { ("+", DIM) };
+                font::draw(&format!("{mark} {}", e.nombre), lx, row(i), 1.0, hex(col));
+            }
+            if let Some(e) = journal.get(m.cursor) {
+                font::draw_s(&e.nombre, detail_x, ly, 1.0, hex(GOLD));
+                font::draw(&e.origen, detail_x, ly + 12.0, 1.0, hex(DIM));
+                font::draw(if e.secundaria { "Misión secundaria" } else { "Historia" }, detail_x, ly + 22.0, 1.0, hex(DIM));
+                match &e.objetivo {
+                    Some(o) => {
+                        font::draw("Objetivo:", detail_x, ly + 38.0, 1.0, hex(GOLD));
+                        for (k, l) in font::wrap(o, 32).iter().enumerate() {
+                            font::draw(l, detail_x, ly + 50.0 + k as f32 * 9.0, 1.0, hex(TEXT));
+                        }
+                    }
+                    None => {
+                        font::draw("Cumplida", detail_x, ly + 38.0, 1.0, hex(UP));
+                        if let Some(r) = &e.rama {
+                            font::draw(&format!("Elegiste: {r}"), detail_x, ly + 50.0, 1.0, hex(TEXT));
+                        }
+                    }
+                }
             }
         }
         Tab::Opciones => {

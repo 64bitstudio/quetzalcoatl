@@ -57,6 +57,19 @@ pub enum Cond {
     Victorias(u32),
     /// Ese compañero va en el grupo.
     Activo(String),
+    /// Ese nivel del Mictlán ya se superó (ticket 050).
+    Superado(u8),
+    /// El héroe está en esa zona.
+    EnZona(String),
+    /// Lleva al menos `n` piezas del objeto.
+    Tiene(String, u32),
+    /// La misión va en ese paso.
+    Mision(String, String),
+    MisionHecha(String),
+    /// La misión no se ha abierto.
+    SinMision(String),
+    /// Tiene al menos ese cacao.
+    Cacao(u32),
 }
 
 /// Efectos de un nodo o de una opción.
@@ -74,6 +87,12 @@ pub enum Efecto {
     Recluta(String),
     /// Corre la escena (`assets/historia/escenas.ron`, ticket 049).
     Escena(String),
+    /// Abre la misión (`assets/historia/misiones.ron`, ticket 050).
+    Mision(String),
+    /// Da experiencia (al héroe y, como siempre, al grupo).
+    Xp(u32),
+    /// Quita `n` piezas del objeto (entregas).
+    Quita(String, u32),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -176,6 +195,14 @@ pub struct Facts<'a> {
     pub victories: u32,
     /// Ids de los compañeros activos.
     pub active: Vec<&'static str>,
+    /// Niveles del Mictlán superados.
+    pub cleared: Vec<u8>,
+    pub zone: &'a str,
+    /// Piezas que lleva de un objeto.
+    pub items: &'a dyn Fn(&str) -> u32,
+    /// Estado de las misiones abiertas.
+    pub quests: &'a BTreeMap<String, super::quests::QuestState>,
+    pub cacao: u32,
 }
 
 impl Cond {
@@ -192,6 +219,13 @@ impl Cond {
             Cond::Profundidad(n) => f.depth >= *n,
             Cond::Victorias(n) => f.victories >= *n,
             Cond::Activo(a) => f.active.contains(&a.as_str()),
+            Cond::Superado(n) => f.cleared.contains(n),
+            Cond::EnZona(z) => f.zone == z,
+            Cond::Tiene(id, n) => (f.items)(id) >= *n,
+            Cond::Mision(q, p) => f.quests.get(q).is_some_and(|s| !s.terminada && &s.paso == p),
+            Cond::MisionHecha(q) => f.quests.get(q).is_some_and(|s| s.terminada),
+            Cond::SinMision(q) => !f.quests.contains_key(q),
+            Cond::Cacao(n) => f.cacao >= *n,
         }
     }
 }
@@ -306,12 +340,35 @@ impl Conv {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
     fn facts<'a>(flags: &'a BTreeMap<String, i32>, seen: &'a dyn Fn(&str) -> bool) -> Facts<'a> {
-        Facts { flags, seen, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![] }
+        static NO_ITEMS: fn(&str) -> u32 = |_| 0;
+        static NO_QUESTS: std::sync::OnceLock<BTreeMap<String, super::super::quests::QuestState>> = std::sync::OnceLock::new();
+        Facts { flags, seen, visits: 0, deaths: 0, depth: 0, victories: 0, active: vec![], cleared: vec![], zone: "tamoanchan", items: &NO_ITEMS, quests: NO_QUESTS.get_or_init(BTreeMap::new), cacao: 0 }
+    }
+
+    /// Banderas que alguien escribe: efectos de diálogos, escenas y misiones, y las del código (`ENGINE_FLAGS`).
+    pub(crate) fn written_flags() -> BTreeSet<&'static str> {
+        let quest_fx = super::super::quests::misiones().iter().flat_map(|m| m.recompensa.iter().chain(m.pasos.iter().flat_map(|p| p.salidas.iter().flat_map(|s| s.efectos.iter()))));
+        let scene_fx = super::super::scene::escenas().iter().flat_map(|e| e.comandos.iter()).flat_map(|c| match c {
+            super::super::scene::Cmd::Efectos(es) => es.iter().collect::<Vec<_>>(),
+            _ => vec![],
+        });
+        script().dialogos.iter().flat_map(effects_of).chain(quest_fx).chain(scene_fx).filter_map(|e| match e {
+            Efecto::Pon(k, _) | Efecto::Suma(k, _) => Some(k.as_str()),
+            _ => None,
+        }).chain(ENGINE_FLAGS.iter().map(|(k, _)| *k)).collect()
+    }
+
+    pub(crate) fn item_exists(id: &str) -> bool {
+        super::super::inventory::equip_def(id).is_some() || super::super::inventory::consum_def(id).is_some()
+    }
+
+    pub(crate) fn zone_exists(z: &str) -> bool {
+        z == "mictlan" || super::super::zone::ZONAS.iter().any(|(id, _)| *id == z)
     }
 
     fn conds_of(d: &Dialogo) -> Vec<&Cond> {
@@ -335,10 +392,7 @@ mod tests {
             assert!(ids.insert(a.id.as_str()), "actor repetido {}", a.id);
             assert!(a.nombre.chars().all(crate::font::has_glyph), "actor {}: nombre sin glifo", a.id);
         }
-        let written: BTreeSet<&str> = s.dialogos.iter().flat_map(effects_of).filter_map(|e| match e {
-            Efecto::Pon(k, _) | Efecto::Suma(k, _) => Some(k.as_str()),
-            _ => None,
-        }).chain(ENGINE_FLAGS.iter().map(|(k, _)| *k)).collect();
+        let written = written_flags();
         let mut dids = BTreeSet::new();
         for d in &s.dialogos {
             assert!(dids.insert(d.id.as_str()), "diálogo repetido {}", d.id);
@@ -375,6 +429,11 @@ mod tests {
                     Cond::Bandera(k, _) | Cond::Igual(k, _) | Cond::SinBandera(k) => assert!(written.contains(k.as_str()), "{}: nadie escribe la bandera {k}", d.id),
                     Cond::Visto(v) | Cond::NoVisto(v) => assert!(s.dialogos.iter().any(|o| &o.id == v), "{}: el diálogo {v} no existe", d.id),
                     Cond::Activo(a) => assert!(super::super::party::AllyKind::from_id(a).is_some(), "{}: compañero {a} no existe", d.id),
+                    Cond::Mision(q, p) => assert!(super::super::quests::find(q).is_some_and(|m| m.pasos.iter().any(|x| &x.id == p)), "{}: misión {q} o paso {p} no existe", d.id),
+                    Cond::MisionHecha(q) | Cond::SinMision(q) => assert!(super::super::quests::find(q).is_some(), "{}: misión {q} no existe", d.id),
+                    Cond::Tiene(id, _) => assert!(item_exists(id), "{}: objeto {id} no existe", d.id),
+                    Cond::Superado(n) => assert!((1..=9).contains(n), "{}: nivel {n}", d.id),
+                    Cond::EnZona(z) => assert!(zone_exists(z), "{}: zona {z} no existe", d.id),
                     _ => {}
                 }
             }
@@ -384,6 +443,8 @@ mod tests {
                     Efecto::Da(id, n) => assert!(*n > 0 && (super::super::inventory::equip_def(id).is_some() || super::super::inventory::consum_def(id).is_some()), "{}: objeto {id} no existe", d.id),
                     Efecto::Recluta(a) => assert!(super::super::party::AllyKind::from_id(a).is_some(), "{}: compañero {a} no existe", d.id),
                     Efecto::Escena(e) => assert!(super::super::scene::find(e).is_some(), "{}: la escena {e} no existe", d.id),
+                    Efecto::Mision(q) => assert!(super::super::quests::find(q).is_some(), "{}: misión {q} no existe", d.id),
+                    Efecto::Quita(id, _) => assert!(item_exists(id), "{}: objeto {id} no existe", d.id),
                     _ => {}
                 }
             }
