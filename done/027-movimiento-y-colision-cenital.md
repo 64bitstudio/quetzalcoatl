@@ -29,4 +29,6 @@
 - **Capturas:** `docs/capturas/027-sala-cenital*.png`. En la primera, el héroe aparece delante de un pilar (y-sort). El piloto cae 2 veces al abismo y reaparece (registro: `vida=3 caidas=2`).
 - **Docs:** `docs/README.md` (modo cenital) y `docs/ARQUITECTURA.md` (sección `src/rpg/`).
 - **Arte provisional:** muros, héroe y pilares son rectángulos. El terreno 3/4 llega en el 029 y el héroe en el 030.
+- **Hallazgo:** la prueba de glifos (`font.rs`) leía solo los archivos directos de `src/` y truena al encontrar una carpeta. Ahora recorre subcarpetas, así que también revisa los textos de `src/rpg/`.
+- **Mejora (regla 10):** el script local que abre los PRs abrió el #31 aunque una prueba fallaba. Ahora aborta si `cargo test` o clippy fallan.
 - 145 pruebas en verde; clippy limpio.
