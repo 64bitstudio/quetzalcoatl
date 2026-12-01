@@ -106,6 +106,8 @@ pub struct Partida {
     pub cambios: Vec<(i32, i32, u8, String)>,
     /// Posición del héroe en el mundo abierto (píxeles cenitales).
     pub posicion: Option<(f32, f32)>,
+    /// Minutos de juego del reloj del mundo (069).
+    pub minutos: f64,
 }
 
 impl Default for Partida {
@@ -142,6 +144,7 @@ impl Default for Partida {
             explorado: String::new(),
             cambios: Vec::new(),
             posicion: None,
+            minutos: 0.0,
         }
     }
 }

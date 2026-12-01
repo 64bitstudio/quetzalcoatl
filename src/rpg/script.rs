@@ -101,6 +101,10 @@ pub enum Efecto {
     Tienda(String),
     /// Entra a la mazmorra del día de hoy (ticket 057).
     Tonalli,
+    /// Enciende el Fuego Nuevo: guarda, pasa a la era siguiente y corre su escena (ticket 069).
+    FuegoNuevo,
+    /// Lleva la historia a ese año (los hitos de la era, ticket 069).
+    Anio(i32),
 }
 
 #[derive(Clone, Debug, Deserialize)]

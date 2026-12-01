@@ -126,7 +126,17 @@ impl Frame {
 
     /// Contornos (cambios fuertes de profundidad y borde de los personajes), viñeta y salida RGBA.
     pub fn post(&self, out: &mut [u8]) {
+        self.post_luz(out, 1.0, &[]);
+    }
+
+    /// Como [`post`], con la luz del día (`sol`: 1 a mediodía, ~0.3 de noche, 069) y luces de fuego: posición en
+    /// pantalla, radio en píxeles y color.
+    pub fn post_luz(&self, out: &mut [u8], sol: f32, luces: &[(f32, f32, f32, [f32; 3])]) {
         let (w, h) = (self.w, self.h);
+        let t = ((sol - 0.3) / 0.7).clamp(0.0, 1.0);
+        // de noche el cielo es azul y frío
+        let amb = [0.30 + 0.70 * t, 0.36 + 0.64 * t, 0.62 + 0.38 * t];
+        let noche = 1.0 - t;
         for y in 0..h {
             for x in 0..w {
                 let i = (y * w + x) as usize;
@@ -151,11 +161,24 @@ impl Frame {
                 }
                 let (fx, fy) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
                 k *= 1.0 - (fx * fx + fy * fy) * 0.35;
+                let mut l = amb;
+                if noche > 0.0 {
+                    for &(lx, ly, r, col) in luces {
+                        let (dx, dy) = (x as f32 - lx, (y as f32 - ly) * 2.0);
+                        let d2 = dx * dx + dy * dy;
+                        if d2 < r * r {
+                            let a = (1.0 - d2.sqrt() / r).powi(2) * noche * 1.5;
+                            for c in 0..3 {
+                                l[c] += col[c] * a;
+                            }
+                        }
+                    }
+                }
                 let c = self.color[i];
                 let o = i * 4;
-                out[o] = (c[0] as f32 * k) as u8;
-                out[o + 1] = (c[1] as f32 * k) as u8;
-                out[o + 2] = (c[2] as f32 * k) as u8;
+                out[o] = (c[0] as f32 * k * l[0].min(1.25)).min(255.0) as u8;
+                out[o + 1] = (c[1] as f32 * k * l[1].min(1.25)).min(255.0) as u8;
+                out[o + 2] = (c[2] as f32 * k * l[2].min(1.25)).min(255.0) as u8;
                 out[o + 3] = 255;
             }
         }

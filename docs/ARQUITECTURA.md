@@ -602,6 +602,22 @@ flowchart LR
   etiqueta git `v-zonas`. Contenido nuevo (borrador): `fundacion.ron` (Tenoch), la escena de inicio y la misión "La
   fundación" (con ramas).
 
+## Reloj del mundo y calendario (ticket 069)
+
+- **Reloj** (`assets/datos/reloj.ron`): un minuto real es una hora de juego; corre en el mundo abierto salvo en escenas y
+  conversaciones (`World::minutos`, se guarda). `World::hora()` y `World::jdn()`: el día cuenta desde la fecha inicial
+  (20 de junio juliano) del año de la historia; el año (`World::anio`) avanza por hitos (efecto `Anio`), no con el
+  reloj.
+- **Calendario** (`calendar.rs`): tonalpohualli (correlación GMT, ya probada); conversión juliana; **xiuhpohualli** con
+  18 veintenas y 5 nemontemi (convención declarada de Sahagún: Atlcahualo empieza el 2 de febrero juliano);
+  **portador del año** desde 1507 = 2 Ácatl (prueba: 1325 = 2 Calli, 1519 = 1 Ácatl, 1521 = 3 Calli) y los años de
+  Fuego Nuevo (2 Ácatl, cada 52).
+- **Día y noche:** `luz_del_dia(hora)` (1 de día, ~0.3 de noche, amanecer y atardecer suaves); el compositor
+  (`Frame::post_luz`) tiñe de azul la noche y suma la luz de los braseros de los templos y el aura del héroe.
+- **Fuego Nuevo:** el efecto `FuegoNuevo` guarda, pasa a la era siguiente y corre la escena `fuego_nuevo`
+  (disparador `FuegoNuevo`).
+- `QZ_HORA=h` pone el reloj a una hora (capturas).
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

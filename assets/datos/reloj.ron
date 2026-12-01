@@ -1,0 +1,9 @@
+// Reloj del mundo abierto (ticket 069, docs/definiciones/mundo-abierto-mexica.md D5).
+// Un minuto real es una hora de juego: 60 minutos de juego por minuto real = 1 por segundo.
+// La fecha del calendario se cuenta desde `fecha_inicial` (juliana) del año de la era; el año avanza por hitos de la
+// historia, no con el reloj.
+(
+    minutos_por_segundo: 1.0,
+    hora_inicial: 8.0,
+    fecha_inicial: (6, 20),
+)

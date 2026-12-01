@@ -46,6 +46,8 @@ pub enum Disparador {
     Superar(u8),
     /// Al pisar el disparador `n` (1–9) de la zona (ticket 051).
     Pisar(String, u8),
+    /// Al encenderse el Fuego Nuevo (cambio de era, ticket 069).
+    FuegoNuevo,
     /// Solo con el efecto `Escena`.
     Ninguno,
 }
