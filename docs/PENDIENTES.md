@@ -7,11 +7,11 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 El PO aprobó el mundo y la interfaz del piloto (`tools/piloto-iso/`). Los personajes quedan para el ticket de
 personajes de vóxeles finos, cuando ya haya animación:
 
-- **El héroe:** el gorro cónico amarillo pesa mucho y la cara negra con la máscara roja se lee poco de lejos.
-- **Guerreros águila y jaguar:** de perfil se confunden; el yelmo de águila necesita leerse mejor.
-- **Lanzas y bastones:** se leen como postes junto a la figura.
-- **Tamaño:** en la vista completa la gente se ve pequeña; el detalle solo se aprecia de cerca.
-- **Animación:** las figuras están quietas (caminar, atacar, capturar llegan con su ticket).
+- ~~**El héroe:** el gorro cónico amarillo pesa mucho y la cara negra con la máscara roja se lee poco de lejos.~~ 065: gorro más bajo y angosto, ojos blancos grandes y cejas doradas.
+- ~~**Guerreros águila y jaguar:** de perfil se confunden.~~ 065: el águila lleva yelmo blanco con pico grande; el jaguar, más rosetas.
+- **Lanzas y bastones:** con vóxeles finos ya no se leen como postes; falta verlo en movimiento con el combate (071).
+- ~~**Tamaño:** en la vista completa la gente se ve pequeña.~~ 065: escala 3.2 → 2.85 (gente) y 2.7 → 2.5 (héroe), un ~12 % más grandes.
+- ~~**Animación:** las figuras están quietas.~~ 065: quieto, caminar, atacar, capturar y rendido, en 8 direcciones (revisar la hoja `docs/capturas/065-hoja-personajes.png`).
 
 ## Para la revisión final (por prioridad, 2026-11-30)
 

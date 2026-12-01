@@ -190,6 +190,57 @@ impl Baker {
 /// Mueve los pies de `pos` por `delta` (vóxeles) con la colisión del mundo.
 pub type Mover = Box<dyn Fn([f32; 2], [f32; 2]) -> [f32; 2]>;
 
+/// Hoja de personajes para revisión (`QZ_HOJA=iso`, ticket 065): cada fila es un personaje; las columnas, las 8
+/// direcciones quieto y después caminar, atacar, capturar y rendido mirando en diagonal. Escribe `QZ_SHOT` (o
+/// `hoja_iso.png`) y sale.
+pub fn hoja() {
+    use macroquad::prelude::*;
+    struct Vacio;
+    impl Voxels for Vacio {
+        fn get(&self, _: i32, _: i32, _: i32) -> u8 {
+            mat::AIR
+        }
+        fn to_land(&self, _: i32, _: i32) -> i32 {
+            99
+        }
+    }
+    let tipos = [model::HERO, model::XOLOTL, 0, 100, 101, 5, 3, 6, 1];
+    let pjs: Vec<model::Personaje> = std::thread::scope(|s| {
+        let hs: Vec<_> = tipos.iter().map(|&k| s.spawn(move || model::Personaje::new(k, if k == model::HERO { model::HERO_SCALE } else { model::PEOPLE_SCALE }))).collect();
+        hs.into_iter().map(|h| h.join().expect("hilo de horneado")).collect()
+    });
+    let (cw, ch) = (72, 112);
+    let cols: Vec<(model::Anim, f32, i32)> = (0..8)
+        .map(|d| (model::Anim::Quieto, 0.0, d))
+        .chain((0..4).map(|i| (model::Anim::Caminar, i as f32 / 8.0, 1)))
+        .chain((0..3).map(|i| (model::Anim::Atacar, i as f32 / 6.0, 1)))
+        .chain((0..2).map(|i| (model::Anim::Capturar, i as f32 / 6.0, 1)))
+        .chain(std::iter::once((model::Anim::Rendido, 0.0, 1)))
+        .collect();
+    let (w, h) = (cw * cols.len() as i32 + 20, ch * tipos.len() as i32 + 20);
+    let mut f = compose::Frame::new(w, h);
+    f.clear([0.80, 0.77, 0.68]);
+    for (r, p) in pjs.iter().enumerate() {
+        for (c, &(anim, t, d)) in cols.iter().enumerate() {
+            // el punto del mundo cuyo píxel es (x, y): con la cámara en (0, 0), project da la posición en pantalla
+            let (px, py) = (10 + c as i32 * cw + cw / 2, 10 + r as i32 * ch + ch - 14);
+            let (u, v) = (px as f32 / 4.0, py as f32 / 2.0);
+            let pos = [(v + u) / 2.0, (v - u) / 2.0, 0.0];
+            f.blit_sprite(p.sprite(anim, t, d), pos, (0, 0), 2 + r as u32, &Vacio);
+        }
+    }
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    f.post(&mut rgba);
+    // export_png invierte las filas: se entregan de abajo arriba
+    let fila = (w * 4) as usize;
+    let mut invertida = Vec::with_capacity(rgba.len());
+    for y in (0..h as usize).rev() {
+        invertida.extend_from_slice(&rgba[y * fila..(y + 1) * fila]);
+    }
+    let img = Image { bytes: invertida, width: w as u16, height: h as u16 };
+    img.export_png(&std::env::var("QZ_SHOT").unwrap_or_else(|_| "hoja_iso.png".into()));
+}
+
 /// Lo que la escena de prueba necesita de un mundo.
 pub struct Escena {
     pub src: Arc<dyn Voxels>,
@@ -328,8 +379,9 @@ pub async fn run_demo() {
     let build_ms = t0.elapsed().as_secs_f32() * 1000.0;
     let mut baker = Baker::new(scene.src.clone());
     let mut units: std::collections::HashMap<(i32, i32), bake::Baked> = Default::default();
-    let hero_model = model::build(model::HERO);
-    let hero_spr = model::bake_sprite(&hero_model, model::HERO_SCALE, false);
+    let hero_pj = model::Personaje::new(model::HERO, model::HERO_SCALE);
+    let mut hero_dir = 1;
+    let mut paso_t = 0.0f32;
     // un sprite por tipo y orientación, compartido por la gente de la escena
     let mut sprites: std::collections::HashMap<(i32, bool), model::Sprite> = Default::default();
     let mut cast: Vec<((i32, bool), [f32; 3])> = vec![];
@@ -395,6 +447,10 @@ pub async fn run_demo() {
         if len > 0.0 {
             let sp = 40.0 * dt / len;
             hero = (scene.mover)(hero, [d[0] * sp, d[1] * sp]);
+            hero_dir = model::direccion(d[0], d[1]);
+            paso_t += dt;
+        } else {
+            paso_t = 0.0;
         }
         (scene.prefetch)(hero);
         let hz = (scene.ground)(hero[0], hero[1]);
@@ -436,7 +492,8 @@ pub async fn run_demo() {
         for (i, (k, p)) in cast.iter().enumerate() {
             frame.blit_sprite(&sprites[k], *p, cam, i as u32 + 2, scene.src.as_ref());
         }
-        frame.blit_sprite(&hero_spr, [hero[0], hero[1], hz], cam, 1, scene.src.as_ref());
+        let anim = if paso_t > 0.0 { model::Anim::Caminar } else { model::Anim::Quieto };
+        frame.blit_sprite(hero_pj.sprite(anim, paso_t, hero_dir), [hero[0], hero[1], hz], cam, 1, scene.src.as_ref());
         frame.post(&mut img.bytes);
         comp_ms_sum += c0.elapsed().as_secs_f32() * 1000.0;
         comp_n += 1;
