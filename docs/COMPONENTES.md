@@ -38,4 +38,10 @@ Con el pivote a roguelite se agregan Tamoanchan, elección de puertas/bendicione
 - **Avisos de disparadores:** placa centrada abajo durante 3 s.
 - **Diálogo** (ticket 031): marco ornamental del color del habitante al pie de la pantalla, con su nombre y la línea actual. Una "E" parpadea para avanzar. Si hay alguien al alcance sin diálogo abierto, abajo se lee "E: hablar". Un "!" amarillo flota sobre quien tiene algo nuevo que decir.
 - **Fundido negro** de 0.25 s al cambiar de zona.
+- **HUD de combate y progreso:** barras de vida, tonalli y frenesí; nivel con barra de experiencia; el consumible del atajo R con cuántos quedan.
+- **Menú** (Esc / I / Tab): panel con marco ornamental y pestañas Equipo · Bolsa · Estado · Opciones. Se navega con flechas o WASD, Enter acepta y Esc vuelve o cierra.
+  - **Equipo:** al elegir una pieza, la comparación sale a la derecha (verde lo que mejora, rojo lo que empeora).
+  - **Bolsa:** lugares usados abajo.
+  - **Estado:** tabla de atributos por origen.
+  - Capturas: `docs/capturas/038-menu-*.png`.
 

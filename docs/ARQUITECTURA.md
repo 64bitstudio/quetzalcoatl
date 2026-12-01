@@ -309,6 +309,21 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Experiencia:** cada enemigo da la suya (`foe::Stats::xp`). Subir de nivel cura y llena el tonalli.
   - **Mazmorras:** una zona con `mazmorra: si` cuenta como mazmorra; al entrar a una que no lo es, los dones se pierden.
   - **HUD:** nivel y barra de experiencia bajo las barras de combate.
+- **Inventario y equipo (ticket 037, `rpg/inventory.rs`):**
+  - **Catálogo:** `assets/datos/objetos.ron` trae piezas de equipo (ranura, set visual, bonos, precio, descripción) y consumibles (efecto: cura, tonalli o ambos).
+  - **Ranuras:** 5 (arma, cabeza, capa, pectoral, sandalias). Las tres visibles definen el aspecto del héroe (`Inventory::look`) y el bucle rearma su sprite al cambiar.
+  - **Bolsa:** 24 lugares. Los consumibles se apilan hasta 9.
+  - **Funciones:** `compare` da la diferencia de atributos contra lo puesto; `equip`, `unequip` y `consume`.
+  - **Atajo:** R usa el primer consumible que cura, y el HUD muestra cuál y cuántos quedan.
+- **Menús (ticket 038, `rpg/menu.rs`):**
+  - **Apertura:** con Esc, I o Tab; el mundo se detiene mientras están abiertos.
+  - **Pestañas:**
+    - Equipo: 5 ranuras; elegir una pieza muestra la comparación en verde y rojo.
+    - Bolsa: usar o equipar, con descripción.
+    - Estado: nivel, experiencia y desglose de atributos en nivel, equipo y dones.
+    - Opciones: pantalla completa, volver y salir.
+  - **Navegación:** lógica pura (`Menu::navigate` → `MenuAction`).
+  - **Contraste:** colores con prueba de contraste ≥ 4.5 sobre el panel y sobre la selección.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 

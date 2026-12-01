@@ -10,6 +10,8 @@ pub mod foe_art;
 pub mod path;
 pub mod ground;
 pub mod hero_art;
+pub mod inventory;
+pub mod menu;
 pub mod motion;
 pub mod npc_art;
 pub mod props;
@@ -41,7 +43,7 @@ impl Art {
 pub async fn run() {
     // QZ_EQUIP=quetzal|viento|fuego|jade: viste las 3 ranuras con un set; QZ_EQUIP=viento,fuego,jade: cabeza, capa, arma
     let equip = std::env::var("QZ_EQUIP").map(|e| parse_equip(&e)).unwrap_or_default();
-    let art = Art::new(&equip);
+    let mut art = Art::new(&equip);
     // QZ_HOJA=frente|espaldas|lado: hoja con todas las animaciones de una dirección (revisión de arte)
     if let Ok(h) = std::env::var("QZ_HOJA") {
         if h.starts_with("enemigos") {
@@ -52,6 +54,32 @@ pub async fn run() {
         return;
     }
     let mut w = world::World::new();
+    if std::env::var("QZ_EQUIP").is_ok() {
+        w.hero.inv.wear_look(&equip);
+        w.hero.recompute();
+    }
+    // QZ_BOLSA=id,id,...: mete objetos a la bolsa (capturas y pruebas a mano)
+    if let Ok(b) = std::env::var("QZ_BOLSA") {
+        for id in b.split(',') {
+            w.hero.inv.add(id.trim(), 1);
+        }
+    }
+    let mut menu = menu::Menu::default();
+    // QZ_MENU=equipo|bolsa|estado|opciones|elegir: abre el menú al empezar
+    if let Ok(m) = std::env::var("QZ_MENU") {
+        let tab = match m.as_str() {
+            "bolsa" => menu::Tab::Bolsa,
+            "estado" => menu::Tab::Estado,
+            "opciones" => menu::Tab::Opciones,
+            _ => menu::Tab::Equipo,
+        };
+        menu.open_at(tab);
+        if m == "elegir" {
+            menu.navigate(menu::MenuInput::Accept, &w.hero.inv);
+        }
+    }
+    let mut worn_look = w.hero.inv.look();
+    art.hero = hero_art::HeroSprites::new(&worn_look);
     // progreso que abre diálogos: el guardado del juego anterior, solo lectura (el guardado v2 llega en el 039)
     let path = crate::meta::default_path();
     if path.exists() {
@@ -86,6 +114,7 @@ pub async fn run() {
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
+    let mut fullscreen = false;
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     loop {
@@ -105,8 +134,43 @@ pub async fn run() {
         let view = vec2(VW, VH);
         w.ground.step(&w.zone, w.world_cam(), view, 8.0);
         w.ground_ready = w.ground.visible_ready(w.world_cam(), view);
-        w.update(dt, input);
+        if menu.open {
+            // el mundo se detiene mientras el menú está abierto
+            if let Some(i) = menu::read_input() {
+                match menu.navigate(i, &w.hero.inv) {
+                    Some(menu::MenuAction::Equip(id)) => {
+                        w.hero.inv.equip(&id);
+                        w.hero.recompute();
+                    }
+                    Some(menu::MenuAction::Unequip(r)) => {
+                        w.hero.inv.unequip(r);
+                        w.hero.recompute();
+                    }
+                    Some(menu::MenuAction::Use(id)) => {
+                        w.use_consumable(&id);
+                    }
+                    Some(menu::MenuAction::ToggleFullscreen) => {
+                        fullscreen = !fullscreen;
+                        set_fullscreen(fullscreen);
+                    }
+                    Some(menu::MenuAction::Quit) => break,
+                    Some(menu::MenuAction::Close) | None => {}
+                }
+                menu.clamp(&w.hero.inv);
+            }
+        } else {
+            if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::I) || is_key_pressed(KeyCode::Tab) {
+                menu.open_at(menu::Tab::Equipo);
+            }
+            w.update(dt, input);
+        }
         frames += 1;
+        // al cambiar de atavío se rearma el sprite del héroe
+        let look = w.hero.inv.look();
+        if (look.head, look.cape, look.weapon) != (worn_look.head, worn_look.cape, worn_look.weapon) {
+            worn_look = look;
+            art.hero = hero_art::HeroSprites::new(&look);
+        }
         w.draw_world(&rt, &art);
         light.lights = w.lights();
         light.render(w.world_cam(), w.ground.look.ambient);
@@ -115,6 +179,9 @@ pub async fn run() {
         set_camera(&cam);
         light.composite();
         w.draw_hud();
+        if menu.open {
+            menu::draw(&menu, &w.hero, w.time + frames as f32 / 60.0);
+        }
         set_default_camera();
         clear_background(BLACK);
         let s = crate::render::fit_scale(screen_width(), screen_height());
@@ -138,7 +205,7 @@ pub async fn run() {
                 break;
             }
         }
-        if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
+        if is_quit_requested() {
             break;
         }
         next_frame().await;

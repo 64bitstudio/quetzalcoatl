@@ -40,6 +40,7 @@ QZ_SCENE=cenital QZ_ZONA=sala5 cargo run        # sala con los cinco enemigos
 QZ_SCENE=cenital QZ_HOJA=enemigos cargo run     # hoja de enemigos en sus tres vistas (enemigos2: los de los biomas)
 QZ_SCENE=cenital QZ_ZONA=bestias cargo run      # sala con las cinco bestias de los biomas
 QZ_SCENE=cenital QZ_ZONA=trampas cargo run      # pasillo de trampas
+QZ_SCENE=cenital QZ_BOLSA=xiuhcoatl,atole QZ_MENU=elegir cargo run   # objetos a la bolsa y menú abierto (equipo|elegir|bolsa|estado|opciones)
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 QZ_SCENE=cenital QZ_HOJA=frente cargo run       # hoja de animaciones del héroe (frente|espaldas|lado)
@@ -54,7 +55,7 @@ desconocidas y verifica que cada salida llegue a una zona y letra existentes.
 Es el RPG del pivote (`docs/definiciones/rpg-cenital.md`), que se construye junto al juego de plataformas hasta reemplazarlo.
 
 Controles del combate cenital: atacar Z/J (3 golpes seguidos; mantener tras el primero carga un giro), esquivar
-C/L/Shift/Espacio (justo a tiempo = esquiva perfecta), especial X/K (gasta tonalli), frenesí F/O (con la barra llena).
+C/L/Shift/Espacio (justo a tiempo = esquiva perfecta), especial X/K (gasta tonalli), frenesí F/O (con la barra llena), R usa una curación, Esc/I/Tab abre el menú.
 
 ## Escenas de depuración y piloto automático
 

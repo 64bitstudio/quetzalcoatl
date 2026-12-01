@@ -1,0 +1,48 @@
+// Catálogo de objetos (ticket 037, HU-3 de docs/definiciones/rpg-cenital.md).
+// Equipo: ranura (Arma, Cabeza, Capa, Pectoral, Sandalias), set visual de las tres ranuras que se ven en el
+// personaje (Quetzal, Viento, Fuego, Jade) y bonos a los atributos. Consumibles: efecto al usarlos.
+// precio: cacao en el tianguis (ticket 055).
+(
+    equipo: [
+        (id: "macuahuitl", nombre: "Macuahuitl", ranura: Arma, set: Some(Quetzal), bonos: (fuerza: 2), precio: 0,
+         desc: "Garrote con filos de obsidiana. Equilibrado."),
+        (id: "baston-ehecatl", nombre: "Bastón de Ehécatl", ranura: Arma, set: Some(Viento), bonos: (fuerza: 1, agilidad: 4), precio: 120,
+         desc: "Ligero como el aliento del dios: te mueves más rápido."),
+        (id: "xiuhcoatl", nombre: "Xiuhcóatl", ranura: Arma, set: Some(Fuego), bonos: (fuerza: 5), precio: 220,
+         desc: "La serpiente de fuego. Golpea fuerte."),
+        (id: "lanza-jade", nombre: "Lanza de jade", ranura: Arma, set: Some(Jade), bonos: (fuerza: 3, defensa: 1), precio: 180,
+         desc: "Punta de jade y astil largo."),
+        (id: "penacho-quetzal", nombre: "Penacho de quetzal", ranura: Cabeza, set: Some(Quetzal), bonos: (vida: 2), precio: 0,
+         desc: "Casco de serpiente con plumas de quetzal."),
+        (id: "tocado-ehecatl", nombre: "Tocado de Ehécatl", ranura: Cabeza, set: Some(Viento), bonos: (agilidad: 2, tonalli: 10), precio: 90,
+         desc: "Gorro cónico y pico rojo del viento."),
+        (id: "yelmo-xiuhcoatl", nombre: "Yelmo de Xiuhcóatl", ranura: Cabeza, set: Some(Fuego), bonos: (fuerza: 1, tonalli: 5), precio: 110,
+         desc: "Cresta de llamas sobre la serpiente."),
+        (id: "mascara-jade", nombre: "Máscara de jade", ranura: Cabeza, set: Some(Jade), bonos: (vida: 2, defensa: 1), precio: 110,
+         desc: "Placas de jade sobre el hocico."),
+        (id: "capa-plumas", nombre: "Capa de plumas", ranura: Capa, set: Some(Quetzal), bonos: (vida: 2), precio: 0,
+         desc: "Plumas verdes con puntas rojas."),
+        (id: "capa-viento", nombre: "Capa del viento", ranura: Capa, set: Some(Viento), bonos: (agilidad: 3), precio: 90,
+         desc: "Larga como alas."),
+        (id: "capa-ignea", nombre: "Capa ígnea", ranura: Capa, set: Some(Fuego), bonos: (fuerza: 1, vida: 2), precio: 110,
+         desc: "Manto rojo con borde de llamas."),
+        (id: "manto-jade", nombre: "Manto de jade", ranura: Capa, set: Some(Jade), bonos: (defensa: 2), precio: 130,
+         desc: "Manto verde con cuentas de jade."),
+        (id: "ehecacozcatl", nombre: "Ehecacozcatl", ranura: Pectoral, set: None, bonos: (tonalli: 15), precio: 80,
+         desc: "Joya del viento: caracol cortado."),
+        (id: "collar-jade", nombre: "Collar de jade", ranura: Pectoral, set: None, bonos: (defensa: 2, vida: 2), precio: 140,
+         desc: "Cuentas de chalchihuitl."),
+        (id: "pectoral-obsidiana", nombre: "Pectoral de obsidiana", ranura: Pectoral, set: None, bonos: (fuerza: 3), precio: 200,
+         desc: "Espejo humeante sobre el pecho."),
+        (id: "cactli", nombre: "Cactli de cuero", ranura: Sandalias, set: None, bonos: (agilidad: 2), precio: 50,
+         desc: "Sandalias de cuero de venado."),
+        (id: "cactli-jade", nombre: "Cactli de jade", ranura: Sandalias, set: None, bonos: (agilidad: 3, defensa: 1), precio: 150,
+         desc: "Sandalias con cascabeles de jade."),
+    ],
+    consumibles: [
+        (id: "tamal", nombre: "Tamal", efecto: Cura(4), precio: 10, desc: "Recupera 4 de vida."),
+        (id: "atole", nombre: "Atole", efecto: Cura(10), precio: 25, desc: "Recupera 10 de vida."),
+        (id: "cacao", nombre: "Cacao espumoso", efecto: Tonalli(40), precio: 20, desc: "Recupera 40 de tonalli."),
+        (id: "copal", nombre: "Copal", efecto: Ambos(3, 20), precio: 30, desc: "Recupera 3 de vida y 20 de tonalli."),
+    ],
+)

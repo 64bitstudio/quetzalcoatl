@@ -7,6 +7,7 @@ use super::motion::{self, Facing, TS};
 use super::ground::Ground;
 use super::zone::{self, Cell, Fade, Zone};
 use super::fight;
+use super::inventory::Inventory;
 use super::stats::{self, Attrs, Level};
 use super::traps::{Trap, TrapKind};
 use super::foe::{Foe, FoeKind};
@@ -37,6 +38,8 @@ pub struct Input {
     pub down: bool,
     /// Hablar / avanzar el diálogo (pulsación).
     pub talk: bool,
+    /// Usar el primer consumible que cura (atajo).
+    pub use_item: bool,
     /// Atacar: pulsación y mantenida (carga).
     pub attack: bool,
     pub attack_down: bool,
@@ -58,6 +61,7 @@ impl Input {
             dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)) || auto::pressed(auto::DASH),
             special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
             frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
+            use_item: is_key_pressed(KeyCode::R),
         }
     }
 
@@ -113,8 +117,8 @@ pub struct Hero {
     pub perfects: u32,
     /// Nivel y experiencia (ticket 036).
     pub level: Level,
-    /// Atributos que da el equipo puesto (ticket 037).
-    pub equip_bonus: Attrs,
+    /// Bolsa y equipo puesto (ticket 037).
+    pub inv: Inventory,
     /// Atributos que dan los dones de la mazmorra actual: se pierden al salir de ella.
     pub boons: Attrs,
 }
@@ -145,7 +149,7 @@ impl Hero {
             tonalli_max: 100.0,
             perfects: 0,
             level: Level::default(),
-            equip_bonus: Attrs::default(),
+            inv: Inventory::default(),
             boons: Attrs::default(),
         };
         h.recompute();
@@ -156,7 +160,7 @@ impl Hero {
 
     /// Atributos efectivos: nivel + equipo + dones de la mazmorra.
     pub fn attrs(&self) -> Attrs {
-        stats::attrs_at(self.level.level) + self.equip_bonus + self.boons
+        stats::attrs_at(self.level.level) + self.inv.bonus() + self.boons
     }
 
     /// Recalcula los valores derivados de los atributos (vida máxima, fuerza, defensa, tonalli máximo).
@@ -336,6 +340,23 @@ impl World {
         self.spawn_traps();
     }
 
+    /// Usa el primer consumible que cura (atajo R).
+    pub fn use_healing(&mut self) -> bool {
+        let Some(id) = self.hero.inv.first_healing() else { return false };
+        self.use_consumable(&id)
+    }
+
+    /// Gasta un consumible y aplica su efecto.
+    pub fn use_consumable(&mut self, id: &str) -> bool {
+        let Some((v, t)) = self.hero.inv.consume(id) else { return false };
+        let h = &mut self.hero;
+        h.hp = (h.hp + v).min(h.max_hp);
+        h.tonalli = (h.tonalli + t as f32).min(h.tonalli_max());
+        let name = super::inventory::consum_def(id).map(|d| d.nombre.clone()).unwrap_or_default();
+        self.ftexts.push(fight::FText { pos: self.hero.pos + vec2(5.0, -30.0), text: name, t: 0.0, big: false });
+        true
+    }
+
     /// Crea las trampas que marca el mapa de la zona.
     pub fn spawn_traps(&mut self) {
         let z = &self.zone;
@@ -418,6 +439,9 @@ impl World {
         self.shake = (self.shake - dt * 30.0).max(0.0);
         let busy = self.fade.busy();
         if !busy && self.hero.fall_t.is_none() {
+            if input.use_item {
+                self.use_healing();
+            }
             self.update_fight(dt, &input);
         }
         self.update_foes(dt);
@@ -945,7 +969,7 @@ mod tests {
         let need = stats::xp_to_next(1);
         w.gain_xp(need);
         assert_eq!(w.hero.level.level, 2);
-        assert_eq!(w.hero.max_hp, stats::attrs_at(2).vida);
+        assert_eq!(w.hero.max_hp, stats::attrs_at(2).vida + w.hero.inv.bonus().vida);
         assert_eq!(w.hero.hp, w.hero.max_hp, "subir de nivel cura");
         // matar a un enemigo suma su experiencia
         let xp0 = w.hero.level.xp;
@@ -955,6 +979,20 @@ mod tests {
             w.update(1.0 / 60.0, Input::default());
         }
         assert_eq!(w.hero.level.xp, xp0 + w.kills.min(1) * crate::rpg::foe::FoeKind::Esqueleto.stats().xp);
+    }
+
+    #[test]
+    fn equipment_feeds_the_attributes_and_consumables_heal() {
+        let mut w = World::at("prueba");
+        let f0 = w.hero.fuerza;
+        w.hero.inv.add("xiuhcoatl", 1);
+        w.hero.inv.equip("xiuhcoatl");
+        w.hero.recompute();
+        assert_eq!(w.hero.fuerza, f0 + 3);
+        w.hero.hp = 2;
+        assert!(w.use_healing());
+        assert_eq!(w.hero.hp, 6, "un tamal cura 4");
+        assert_eq!(w.hero.inv.count("tamal"), 2);
     }
 
     #[test]
