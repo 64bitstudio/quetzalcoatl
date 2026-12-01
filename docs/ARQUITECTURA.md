@@ -1,219 +1,92 @@
 # Arquitectura
 
-Juego de un solo binario en Rust con [macroquad](https://macroquad.rs). No hay servidor, red ni base de datos.
+Juego de un solo binario en Rust con [macroquad](https://macroquad.rs). No hay servidor, red ni base de datos. El juego es
+el **RPG de acción cenital** de `src/rpg/` (definición: [`definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md)).
+El juego de plataformas anterior sigue compilado para consulta (`QZ_JUEGO=plataformas`) y se describe en el anexo.
 
-## Flujo general (máquina de estados)
+## Visión general
 
-`flow.rs` define las escenas y una función pura `transition(escena, evento)`:
-
+```mermaid
+flowchart LR
+    main[main.rs] --> run[rpg::run<br/>ranuras, bucle, dibujo]
+    run --> world[World<br/>estado de la partida]
+    world --> zone[zone + ground<br/>mapas y terreno 3/4]
+    world --> fight[fight + combat + foe<br/>combate y enemigos]
+    world --> party[party<br/>grupo con IA y A*]
+    world --> delve[delve + dungeon + rooms<br/>mazmorras generadas]
+    world --> story[script + scene + quests + endings<br/>guion, escenas, misiones, finales]
+    world --> econ[inventory + economy + shop<br/>equipo, tianguis, artesano]
+    run --> art[hero_art, ally_art, npc_art,<br/>foe_art, props<br/>arte procedural]
+    run --> sound[music + sound<br/>temas y efectos]
+    run --> save[save<br/>3 ranuras JSON]
+    data[(assets/<br/>mapas, historia, datos)] --> zone
+    data --> story
+    data --> econ
 ```
-Título --Prologo (1.ª vez)--> Partida(prólogo) --FinPrologo / P--> Tamoanchan
-Título --Comenzar--> Tamoanchan --EntrarPortal--> Partida --Murio/Vencio--> Resumen --Continuar--> Tamoanchan
-Tamoanchan --Salir--> Título
-```
 
-`Game::go(evento)` aplica la transición y sus efectos: entrar a Partida crea una partida nueva (`new_run`, semilla fresca);
-entrar a Resumen arma el `RunSummary` y lo suma a las estadísticas permanentes; volver del Resumen a Tamoanchan guarda a disco. Morir o ganar **termina la partida** (ya no se reaparece en el último altar).
-Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
+- **`rpg::run` (`mod.rs`):**
+  - elige la ranura y carga o crea la `World`;
+  - lee la entrada; mientras haya menú, tienda u ofrenda de un dios abiertos, el mundo espera;
+  - llama a `World::update(dt, input)` y dibuja: mundo (y-sort), luz, HUD y pantallas;
+  - toca la música de la zona y los efectos que pidió el mundo;
+  - guarda cuando el mundo lo pide (`want_save`).
+- **`World` (`world.rs`):** todo el estado de una aventura.
+  - **Mundo y héroe:** zona, terreno, héroe, grupo, enemigos y trampas.
+  - **Mazmorra en curso.**
+  - **Historia:** banderas, diálogos y escenas vistas, misiones, registro y récords.
+  - **`to_partida`/`from_partida`:** la convierten en el JSON guardado.
+- **Lógica pura y probada:** la mayoría de los módulos (combate, IA y A*, generador, guion, escenas, misiones, finales,
+  economía, audio) no dibujan. Las pruebas los ejercitan sin ventana, y los pilotos automáticos juegan la historia
+  completa.
+- **Contenido como datos:** mapas, guion, escenas, misiones, objetos, progresión y compañeros viven en `assets/` y se
+  incluyen en el binario. Cada tipo tiene un validador en las pruebas: referencias, alcanzabilidad, banderas que alguien
+  escribe y glifos.
 
-## El descenso (salas y puertas)
+### Un cuadro de `World::update`
 
-- `rooms.rs` (puro, sin gráficos): cada nivel del Mictlán (1–9) tiene 5–7 salas (`level_rooms`); la última es de
-  **paso** (santuario cerrado con altar + puerta al siguiente nivel) o de **jefe** en los niveles 3, 6 y 9.
-- **Formas de sala (ticket 009)**: cada sala de combate tiene una `Shape` según el tema del nivel (`level_shapes`):
-  - **Pasillo** de cueva: bloques de 12×12 a mano con techo y estalactitas; en los niveles de río (1 y 8) los fosos son agua.
-  - **Arena** cerrada de 22–28 tiles (1–2 pantallas): paredes, techo, escalones y dos pisos de plataformas.
-  - **Descenso** vertical de 20 tiles de ancho y 27–35 de alto: cornisas con huecos que zigzaguean hasta una cámara al
-    fondo. La emboscada solo empieza al llegar ahí (`AmbushDef::y0`).
-- `reachable` (puro) modela el moveset de forma conservadora: caminar, caer, bajar de plataformas y saltar 2 de alto y
-  3 de largo. Al generar, una sala sin camino a sus puertas o a sus enemigos se descarta y se reintenta; las pruebas lo
-  comprueban con 1000 semillas en todos los niveles.
-- **Peligros** (`rooms::hazards` los coloca, `hazards.rs` los anima): corriente del río (1; Xólotl ayuda a cruzar),
-  cerros que chocan (2), navajas de obsidiana (3), ráfagas de viento con navajas (4), estandartes que protegen a los
-  enemigos y se rompen a golpes (5), lluvia de flechas sobre tu posición (6), robo de corazones al recibir daño (7),
-  oscuridad con luz alrededor del jugador (8) y respiraderos de humo (9). Todos avisan antes de dañar, dañan también a
-  los enemigos y se apagan al despejar la sala.
-- **Biomas** (`biomes.rs`): paleta, tiles, plataformas, decoraciones y fondo de cada nivel, generados al arrancar como
-  zonas 4..=12 de `Scenery` (las 0–3 quedan para el prólogo).
-- Todo sale de `room_seed(semilla, nivel, sala)`: la misma semilla da las mismas salas, oleadas y recompensas
-  ofrecidas, sin importar qué puertas se elijan.
-- `descent.rs`: `load_room` carga la sala (el jugador conserva vida, equipo y habilidades), la sala de combate usa el
-  motor de **emboscadas** (muros = bordes de la sala, oleadas por nivel), `room_cleared` entrega la recompensa elegida en
-  la puerta anterior y abre las puertas, `update_doors` cruza a la siguiente sala o nivel. Vencer al jefe del nivel 9 gana la partida.
-- Recompensas (`Reward`): bendición de un dios, pacto (desde el nivel 2), equipo, pluma, cacao (curación) y huesos.
-  La primera sala de cada nivel siempre da una bendición. Códices en el ticket 005.
+1. Antes del cuadro se toma una foto del estado que suena (golpes, vida, nivel…).
+2. `step_world`:
+   1. muerte y reaparición;
+   2. fundidos entre zonas;
+   3. escena en curso (el jugador solo avanza, acelera o salta);
+   4. misiones (`quests::advance`);
+   5. conversación;
+   6. combate del héroe;
+   7. grupo (`update_allies`);
+   8. enemigos y trampas;
+   9. mazmorra (`update_delve`);
+   10. efectos de los dones;
+   11. movimiento con colisión por ejes, caídas, salidas y disparadores;
+   12. cámara.
+3. Se comparan antes y después: los efectos de sonido quedan en `World::sfx`.
+4. Se acumula el registro de partida: tiempo por acto y por lugar, y muertes por nivel.
 
-## Bendiciones (boons.rs, choice.rs)
+### Módulos de `src/rpg/`
 
-- Catálogo de datos (`CATALOG`, 31 bendiciones) con rareza (común/rara/épica/legendaria = x1, x1.5, x2, x3).
-  Ehécatl gobierna la esquiva, Tláloc el ataque básico (rayos, mojar), Xiuhtecuhtli el especial y el fuego, Coatlicue el
-  lanzador/clavado y la defensa; Tezcatlipoca ofrece pactos con maldición; 4 bendiciones duales requieren dos dioses.
-- `Build` (en `Game`) guarda las de la partida. El combate consulta **puntos de enganche puros**: `on_hit`, `on_dodge`,
-  `on_kill`, `on_hurt`, `on_launch`, `on_slam`, más `stat_mods` (que entra en `compute_stats`) y `can_heal` (toda curación
-  pasa por `Game::heal`, que respeta la maldición "Sin curación").
-- Ciertas bendiciones conceden habilidades (`Ability`, consultadas con `Game::power`): Ráfaga, Torbellino, Serpiente de
-  fuego, Combustión, Fuego Nuevo, Sangre preciosa, Renacer. El árbol de habilidades y la XP se retiraron (ticket 006).
-
-## Migración del ticket 006
-
-- **Armas sagradas:** el arma (Macuahuitl, Bastón de Ehécatl, Xiuhcóatl, Lanza de Jade) se elige en Tamoanchan y define
-  el combate; `compute_stats` solo mira el arma y las bendiciones.
-- **Atavíos:** cabeza y capa son cosméticos; el penacho toma el color del dios dominante durante la partida
-  (`PlayerCache` indexa por arma, cabeza, capa y dios).
-- **Economía:** cada baja da huesos (multiplicados por el combo); la pluma de quetzal mejora la rareza de una bendición.
-- **Prólogo** (`level::build_prologue`): selva y templo del nivel lineal, 7 letreros de tutorial, una emboscada y una
-  puerta a Tamoanchan. Se juega una vez (`desbloqueos: "prologo"`), se salta con P.
-- Puertas con recompensa `Bendicion(dios)` o `Pacto` → orbe → `choice.rs` pausa el juego y ofrece 3 opciones (2 en los
-  pactos, que se pueden rechazar). Las ofertas son deterministas por semilla, sala y bendiciones ya tomadas.
-
-## Códices (codex.rs)
-
-13 reliquias que cambian **una regla** (no un número): Espejo (duplica la próxima bendición tras esquiva perfecta),
-Serpiente (el remate lanza), Jaguar (el combo sobrevive al daño, curas la mitad), Lluvia (rayo al morir un enemigo),
-Viento (esquiva aérea ilimitada con costo de energía), Fuego Nuevo (cada baja alarga el frenesí), Obsidiana (cada 5.º
-golpe es crítico), Colibrí (ráfaga hacia abajo en saltos aéreos), Luna (doble daño a aturdidos en el aire), Maíz (+1 vida
-máxima por sala sin daño, tope +3), Huesos (el cacao se vuelve huesos y valen el doble), Sol (recompensa doble si despejas
-en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una función pura de `Codices` con su prueba.
-
-## Tamoanchan (village.rs, dialogue.rs, refuge.rs)
-
-- `village.rs` (puro): 9 habitantes que cuestan huesos y abren **opciones horizontales**: armas sagradas (Bastón,
-  Xiuhcóatl, Lanza), atavíos por set, más Códices, siempre 3 puertas, más duales. Único poder permanente con tope:
-  +1 vida (Ticitl) y +1 revivir de Xólotl (ticket 008). `bones_kept`: al caer se conserva la mitad (redondeo hacia arriba),
-  al ganar todo (decisión P2).
-- `dialogue.rs` (puro): 19 diálogos de Cihuacóatl, Xólotl, el eco de Ehécatl y los primeros humanos, con condiciones
-  (partidas, muertes, nivel alcanzado, victorias, habitantes, Códices); `pick` da el primero no visto o repite el último.
-  `death_taunt` da la burla de Mictlantecuhtli según el nivel. **Narrativa en borrador** (decisión P8).
-- `refuge.rs`: pantalla de Tamoanchan con la aldea dibujada (templo, una casa por habitante, fogata, milpa, mercado)
-  y menú Descender / Crear habitantes / Hablar / Arma y atavíos (solo lo desbloqueado).
-
-## Xólotl (xolotl.rs)
-
-Compañero automático con una tecla de orden (decisión P5). Cada cuadro, `update_xolotl` (llamado desde `update_play`
-después de los enemigos) decide su tarea: **Seguir** (a un lado del jugador; si se queda a más de 230 px o cae, reaparece
-junto a él), **Traer** (cacao o huesos a menos de 110 px: los acerca al jugador) o **Atacar** (muerde con 1 + daño/2 a los
-enemigos aturdidos, manteniendo el malabar). La orden **Q** marca al enemigo más cercano al frente (`pick_target`, pura y
-probada) o, si no hay, un objeto. Física con `move_body`: salta paredes, huecos y desniveles.
-Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` gasta una revivición del nivel
-(`Xolotl::reset_level(1 + aldea)` al cargar un nivel nuevo; el criador de xolos da +1, topado). No actúa en el prólogo.
-
-## Jefes (boss.rs)
-
-- `BossKind::for_depth`: Tezcatlipoca (3), Itzpapálotl (6), Mictlantecuhtli (9). `phase` (puro) da la fase por vida:
-  Tezcatlipoca se vuelve **Itztlacoliuhqui** a la mitad (pilares de obsidiana helada); Itzpapálotl vuela, se lanza en
-  picada con mira visible y queda expuesta al aterrizar, y en su 2.ª fase hace llover navajas e invoca tzitzimime;
-  Mictlantecuhtli tiene 3 fases: al 60 % **la trampa** esparce 5 huesos sagrados (`PickK::Sacred`) y es inmune hasta
-  recuperarlos (Xólotl también los trae); después pelea enfurecido.
-- Todo ataque tiene preparación (`windup` ≥ 0.5 s, "!" sobre el jefe) y los de área marcan el suelo antes (`Mark`:
-  aviso 0.85 s, daño 0.45 s, una vez por marca).
-
-## Tonalli del día y Cinco Soles (calendar.rs)
-
-- Tonalpohualli desde el día juliano con la correlación **GMT 584283** (probada: 21-dic-2012 = 4 Xóchitl; caída de
-  Tenochtitlan, 13-ago-1521 juliano = 1 Cóatl). El día cuenta en hora del centro de México (UTC−6).
-- **Tonalli del día** (Tamoanchan → "Tonalli del día"): semilla `daily_seed(día)` igual para todos, Sol 1 y el
-  modificador del signo (20, uno por signo: `DayMod`). **Sin mejoras de la aldea** (`Game::run_village` →
-  `Village::for_run`): ni 3 puertas, ni más Códices o duales, ni vida o revivir extra, y arma y atavíos de Quetzal. El primer intento del día es el **oficial**; el resumen muestra la
-  línea para compartir y la copia con C. Récords en `save.diario`.
-- **Cinco Soles**: tras ganar en el Sol n se abre el n+1 (`max_sun`). Se acumulan: 2 Jaguar (enemigos atacan 40 % más
-  seguido), 3 Viento (ráfagas en todas las salas), 4 Lluvia de fuego (meteoros), 5 Agua (inundaciones). El Sol se ve en
-  el HUD y en el resumen.
-- Los peligros extra llegan a `rooms::build_room` por `RoomOpts` (viento, flechas, navajas, agua, inundación, meteoros,
-  enemigos extra), así la semilla del día da las mismas salas a todos.
-
-## Aleatoriedad
-
-- `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
-  (`rooms::room_seed`); el botín de cacao y la pieza de equipo concreta usan `self.run.rng`.
-- Efectos visuales y variaciones de IA siguen usando `macroquad::rand`.
-
-## Cómo fluye un frame
-
-1. `main.rs` crea el `Game`, lee las escenas de depuración y llama cada frame a `update(dt)` y `draw()`.
-2. `update` despacha según la escena. En Partida: jugador → enemigos → jefe → proyectiles → combate → objetos →
-   daño recibido → combo → emboscadas → efectos → cámara (`run.rs::update_play`).
-3. `draw` pinta en un render target de 768×432 (lógica en 384×216, 2 píxeles de arte por unidad; ticket 015) y lo escala a la ventana con `fit_scale`: entero si casi la llena, fraccionario si la escala entera dejaría mucho borde (la ventana por defecto de 1280×720). La cámara pasa por `run::clamp_cam`: centra las salas angostas y alinea al piso las bajas (las salas miden 12 bloques = 192 px, menos que los 216 de la vista).
-
-4. **Luz (ticket 017, `light.rs`):**
-   - **Acumulación:** tras dibujar el mundo, `gather_lights` junta las luces del cuadro (aura de Quetzalcóatl, proyectiles y recompensas). `LightMap::render` las suma en un render target de 384×216, que parte del color ambiente del bioma.
-   - **Composición:** `composite` lo multiplica sobre la escena al doble (`2 × escena × luz`). El ambiente gris 0.5 es neutro; más oscuro apaga la escena y las luces la aclaran hasta el doble.
-   - **Nivel 8:** las Aguas oscuras usan un ambiente casi negro en lugar de la antigua textura `darkness`.
-   - **Shaders:** son dos materiales GLSL mínimos, uno aditivo y otro multiplicativo.
-
-### Kit de estilo (ticket 017, `canvas.rs`)
-
-Primitivas para el rediseño visual (`docs/definiciones/rediseno-visual.md`, D3):
-
-- `Ramp6`: rampa de 6 tonos (contorno, oscuro, sombra, medio, luz, brillo) con sombras frías y luces cálidas. `shade6` elige el tono según la normal.
-- `outline_lit`: contorno casi negro abajo y a la derecha, con algo de color arriba y a la izquierda.
-- `rim`: brillo de borde.
-- `grain`: textura de material (roca, hueso, obsidiana).
-
-Las consumen los tickets 018–024 conforme se migra el arte.
-
-### Guerrero serpiente (ticket 022, `sprites.rs`)
-
-Quetzalcóatl ya no tiene cara humana: `serpent_face` dibuja una cabeza de serpiente emplumada con hocico, mandíbula con colmillos, ojo de pupila rasgada y escamas. El color sale del set de la cabeza, y Jade, Ehécatl y Xiuhcóatl agregan sus propios adornos.
-
-- **Tocado:** `crown` pone una diadema con medallón, o el sombrero cónico en el set de Ehécatl.
-- **Piel:** brazos y piernas usan `serpent_skin`, una piel de escamas verde azulada. Los guerreros jaguar y águila enemigos conservan `hair_and_face` y `serpent_helm`.
-- **Acabado:** `outline_lit` y brillo de borde.
-- **Muerte:** al morir cae de espaldas y se apaga (`render::death_fall`).
-- **Depuración:** `QZ_EQUIP=quetzal|viento|fuego|jade` viste las 3 ranuras con un set.
-
-### Terreno horneado (ticket 018, `terrain.rs`)
-
-**Cuándo se hornea:** el terreno sólido ya no se dibuja bloque a bloque. Cuando cambia de nivel (`Level::serial`), `Game::ensure_terrain` hornea la sala en texturas de 16 bloques de ancho; tarda 14–43 ms por sala, solo en el cambio.
-
-**Qué hace el horno:**
-- **Forma:** reduce la máscara de 8 vecinos a uno de los 47 casos ("blob"), redondea las esquinas exteriores, rellena las interiores y hace irregulares los bordes expuestos. Arriba casi plano, porque ahí se camina.
-- **Roca:** la pinta en coordenadas de mundo, así no se ve la rejilla. Estilos: natural con estratos y grietas, sillares labrados u obsidiana facetada.
-- **Superficie:** pega la costra de cada bioma, con variantes que no se repiten seguidas.
-- **Salientes:** cuelgan de los techos estalactitas, raíces, huesos, astillas o goteo, según el bioma.
-- **Acabado:** pasa `outline_lit` y brillo de borde.
-
-**Lo que no cambia:**
-- La colisión: todo es dibujo.
-- Los muros temporales (emboscadas, puerta del jefe) no se hornean y se pintan con los bloques de siempre encima.
-
-**Paralaje:** cada bioma tiene cielo, lejano, intermedio (pilares, agujas o peñascos) y cercano, más un primer plano semitransparente que se mueve más rápido que el mundo (`Scenery::draw_fg`).
-
-## Módulos
-
-| Módulo | Responsabilidad |
+| Módulo | Qué hace |
 |---|---|
-| `flow.rs` | Escenas y transiciones de alto nivel |
-| `rng.rs` | RNG con semilla (PCG32) |
-| `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
-| `rooms.rs` | Generador de salas (formas, puertas, oleadas y peligros) por semilla; puro, con pruebas de alcanzabilidad |
-| `biomes.rs` | Arte de los 9 biomas del Mictlán |
-| `hazards.rs` | Peligros de cada nivel en tiempo de juego |
-| `boss.rs` | Los tres jefes: fases, avisos y marcas de área |
-| `calendar.rs` | Tonalpohualli, Tonalli del día y Cinco Soles |
-| `descent.rs` | Cargar/despejar salas, recompensas y puertas |
-| `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
-| `choice.rs` | Pantalla de elección de bendición o pacto |
-| `codex.rs` | Códices: reglas puras que el juego consulta |
-| `village.rs` / `dialogue.rs` / `refuge.rs` | Aldea, diálogos y pantalla de Tamoanchan |
-| `xolotl.rs` | Compañero Xólotl |
-| `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
-| `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
-| `player.rs` | Movimiento y física del jugador |
-| `combat.rs` | Movimientos, IA de enemigos, daño, combo, frenesí, emboscadas |
-| `boss.rs` | IA de Tezcatlipoca |
-| `render.rs` | Dibujo del mundo |
-| `ui.rs` | HUD, menús, título, Tamoanchan (provisional), resumen |
-| `debug.rs` | Piloto automático `QZ_AUTO` |
-| `canvas.rs` / `sprites.rs` / `scenery.rs` | Arte procedural |
-| `level.rs` | Mapa, puntos de aparición, emboscadas |
-| `items.rs` | Armas sagradas (definen el combate) y atavíos cosméticos (cabeza y capa) |
-| `terrain.rs` / `light.rs` | Terreno horneado sin cuadrícula (018) y mapa de luz (017) |
-| `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel: Jersey 10 (OFL, `assets/fonts/`), incrustada y rasterizada con `fontdue` a su rejilla (ticket 016) |
+| `mod.rs` | Bucle principal, ranuras, hojas de arte y variables de depuración. |
+| `world.rs` | Estado de la aventura, actualización, dibujo del mundo y del HUD, guardado. |
+| `zone.rs`, `ground.rs`, `motion.rs`, `path.rs` | Mapas a mano (salidas, presencia, obras), terreno 3/4 horneado por trozos, movimiento y colisión, A*. |
+| `fight.rs`, `combat.rs`, `foe.rs`, `traps.rs`, `guardian.rs` | Combate (combo, carga, esquiva perfecta, especial, frenesí), enemigos, trampas y patrones de los guardianes y jefes. |
+| `party.rs` | Grupo de hasta 2 compañeros: IA con órdenes, A*, habilidades y caída. |
+| `dungeon.rs`, `rooms.rs`, `blocks.rs`, `delve.rs` | Generador de mazmorras con llaves y candados, salas, recorrido, cofres y mazmorra del día. |
+| `gifts.rs`, `gift_fx.rs` | Dones y Códices adaptados al RPG y sus efectos. |
+| `stats.rs`, `inventory.rs`, `economy.rs`, `shop.rs`, `menu.rs` | Niveles y atributos, equipo y bolsa, tianguis y artesano, menús. |
+| `script.rs`, `scene.rs`, `quests.rs`, `endings.rs` | Guion con ramas y banderas, escenas, misiones y la regla de los 3 finales. |
+| `music.rs`, `sound.rs` | Temas por región y jefe con fundido cruzado, efectos y su reproducción. |
+| `save.rs` | Ranuras, opciones, registro de partida y respaldo del guardado anterior. |
+| `hero_art.rs`, `ally_art.rs`, `npc_art.rs`, `foe_art.rs`, `props.rs` | Arte procedural en 4 direcciones y retratos. |
+| `story_tests.rs` | Pilotos de la historia, de las secundarias, de la mazmorra del día y de la duración. |
 
-## Modo cenital (`src/rpg/`, pivote a RPG)
+De la raíz se reusan `art`, `canvas`, `font`, `light`, `codice` (marcos), `rng`, `calendar`, `boons`, `codex`, `items` y
+`sprites` (paletas y piezas de arte).
 
-Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. Por ahora se entra con `QZ_SCENE=cenital`:
-`main.rs` llama a `rpg::run()`, que tiene su propio bucle, el mismo render target de 768×432 y la escala de `render::fit_scale`.
+## Detalle por ticket (026–058)
+
+Desde el ticket 058 es el juego por omisión: `main.rs` llama a `rpg::run()` salvo con `QZ_JUEGO=plataformas` o con una
+escena de depuración del plataformas. `rpg::run` tiene su propio bucle, el mismo render target de 768×432 y la escala de
+`render::fit_scale`. Lo que sigue es lo que agregó cada ticket, en orden.
 
 - **`rpg/motion.rs` (ticket 027), lógica pura:**
   - **Movimiento:** dirección de 8 vías normalizada y colisión por ejes de una caja de pies (10×6) contra un `trait Grid` (`solid`, `pit`).
@@ -570,10 +443,225 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - las misiones no avanzan mientras se está dentro (`World::in_daily`).
   - **Récord local por fecha (`World::tonalli`, guardado en `Partida::mazmorra_del_dia`):** intentos y mejor tiempo. Sale en la pestaña Estado.
 
-## Hacia dónde va
+## Estado y lo que sigue
 
-**Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
-Su decisión D9 dice qué módulos se conservan (arte, luz, fuente, RNG, calendario, audio), cuáles se adaptan y cuáles se
-reemplazan (`player`, `combat`, `level`, `rooms`, `descent`, `hazards`). Este documento describe el juego de plataformas hasta
-que cada ticket (026–058) actualice su sección. El estado anterior queda en la etiqueta git `v-plataformas`; la definición
-previa ([`roguelite-mictlan.md`](definiciones/roguelite-mictlan.md)) queda como sustituida.
+- **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
+- **Pendientes:** lo que queda por revisar o decidir está en [`PENDIENTES.md`](PENDIENTES.md).
+  - La duración medida frente a la meta de 8–12 h.
+  - Los textos en borrador.
+  - El audio sin escuchar.
+  - Retirar el código del plataformas.
+
+## Anexo: el juego de plataformas (`v-plataformas`)
+
+Lo que sigue describe el juego anterior, congelado en la etiqueta git `v-plataformas` y todavía en el código
+(`QZ_JUEGO=plataformas`). La definición previa es [`roguelite-mictlan.md`](definiciones/roguelite-mictlan.md).
+
+### Flujo general (máquina de estados)
+
+`flow.rs` define las escenas y una función pura `transition(escena, evento)`:
+
+```
+Título --Prologo (1.ª vez)--> Partida(prólogo) --FinPrologo / P--> Tamoanchan
+Título --Comenzar--> Tamoanchan --EntrarPortal--> Partida --Murio/Vencio--> Resumen --Continuar--> Tamoanchan
+Tamoanchan --Salir--> Título
+```
+
+`Game::go(evento)` aplica la transición y sus efectos: entrar a Partida crea una partida nueva (`new_run`, semilla fresca);
+entrar a Resumen arma el `RunSummary` y lo suma a las estadísticas permanentes; volver del Resumen a Tamoanchan guarda a disco. Morir o ganar **termina la partida** (ya no se reaparece en el último altar).
+Dentro de Partida, `State` (jugando / menú / cayendo) es la sub-escena.
+
+### El descenso (salas y puertas)
+
+- `rooms.rs` (puro, sin gráficos): cada nivel del Mictlán (1–9) tiene 5–7 salas (`level_rooms`); la última es de
+  **paso** (santuario cerrado con altar + puerta al siguiente nivel) o de **jefe** en los niveles 3, 6 y 9.
+- **Formas de sala (ticket 009)**: cada sala de combate tiene una `Shape` según el tema del nivel (`level_shapes`):
+  - **Pasillo** de cueva: bloques de 12×12 a mano con techo y estalactitas; en los niveles de río (1 y 8) los fosos son agua.
+  - **Arena** cerrada de 22–28 tiles (1–2 pantallas): paredes, techo, escalones y dos pisos de plataformas.
+  - **Descenso** vertical de 20 tiles de ancho y 27–35 de alto: cornisas con huecos que zigzaguean hasta una cámara al
+    fondo. La emboscada solo empieza al llegar ahí (`AmbushDef::y0`).
+- `reachable` (puro) modela el moveset de forma conservadora: caminar, caer, bajar de plataformas y saltar 2 de alto y
+  3 de largo. Al generar, una sala sin camino a sus puertas o a sus enemigos se descarta y se reintenta; las pruebas lo
+  comprueban con 1000 semillas en todos los niveles.
+- **Peligros** (`rooms::hazards` los coloca, `hazards.rs` los anima): corriente del río (1; Xólotl ayuda a cruzar),
+  cerros que chocan (2), navajas de obsidiana (3), ráfagas de viento con navajas (4), estandartes que protegen a los
+  enemigos y se rompen a golpes (5), lluvia de flechas sobre tu posición (6), robo de corazones al recibir daño (7),
+  oscuridad con luz alrededor del jugador (8) y respiraderos de humo (9). Todos avisan antes de dañar, dañan también a
+  los enemigos y se apagan al despejar la sala.
+- **Biomas** (`biomes.rs`): paleta, tiles, plataformas, decoraciones y fondo de cada nivel, generados al arrancar como
+  zonas 4..=12 de `Scenery` (las 0–3 quedan para el prólogo).
+- Todo sale de `room_seed(semilla, nivel, sala)`: la misma semilla da las mismas salas, oleadas y recompensas
+  ofrecidas, sin importar qué puertas se elijan.
+- `descent.rs`: `load_room` carga la sala (el jugador conserva vida, equipo y habilidades), la sala de combate usa el
+  motor de **emboscadas** (muros = bordes de la sala, oleadas por nivel), `room_cleared` entrega la recompensa elegida en
+  la puerta anterior y abre las puertas, `update_doors` cruza a la siguiente sala o nivel. Vencer al jefe del nivel 9 gana la partida.
+- Recompensas (`Reward`): bendición de un dios, pacto (desde el nivel 2), equipo, pluma, cacao (curación) y huesos.
+  La primera sala de cada nivel siempre da una bendición. Códices en el ticket 005.
+
+### Bendiciones (boons.rs, choice.rs)
+
+- Catálogo de datos (`CATALOG`, 31 bendiciones) con rareza (común/rara/épica/legendaria = x1, x1.5, x2, x3).
+  Ehécatl gobierna la esquiva, Tláloc el ataque básico (rayos, mojar), Xiuhtecuhtli el especial y el fuego, Coatlicue el
+  lanzador/clavado y la defensa; Tezcatlipoca ofrece pactos con maldición; 4 bendiciones duales requieren dos dioses.
+- `Build` (en `Game`) guarda las de la partida. El combate consulta **puntos de enganche puros**: `on_hit`, `on_dodge`,
+  `on_kill`, `on_hurt`, `on_launch`, `on_slam`, más `stat_mods` (que entra en `compute_stats`) y `can_heal` (toda curación
+  pasa por `Game::heal`, que respeta la maldición "Sin curación").
+- Ciertas bendiciones conceden habilidades (`Ability`, consultadas con `Game::power`): Ráfaga, Torbellino, Serpiente de
+  fuego, Combustión, Fuego Nuevo, Sangre preciosa, Renacer. El árbol de habilidades y la XP se retiraron (ticket 006).
+
+### Migración del ticket 006
+
+- **Armas sagradas:** el arma (Macuahuitl, Bastón de Ehécatl, Xiuhcóatl, Lanza de Jade) se elige en Tamoanchan y define
+  el combate; `compute_stats` solo mira el arma y las bendiciones.
+- **Atavíos:** cabeza y capa son cosméticos; el penacho toma el color del dios dominante durante la partida
+  (`PlayerCache` indexa por arma, cabeza, capa y dios).
+- **Economía:** cada baja da huesos (multiplicados por el combo); la pluma de quetzal mejora la rareza de una bendición.
+- **Prólogo** (`level::build_prologue`): selva y templo del nivel lineal, 7 letreros de tutorial, una emboscada y una
+  puerta a Tamoanchan. Se juega una vez (`desbloqueos: "prologo"`), se salta con P.
+- Puertas con recompensa `Bendicion(dios)` o `Pacto` → orbe → `choice.rs` pausa el juego y ofrece 3 opciones (2 en los
+  pactos, que se pueden rechazar). Las ofertas son deterministas por semilla, sala y bendiciones ya tomadas.
+
+### Códices (codex.rs)
+
+13 reliquias que cambian **una regla** (no un número): Espejo (duplica la próxima bendición tras esquiva perfecta),
+Serpiente (el remate lanza), Jaguar (el combo sobrevive al daño, curas la mitad), Lluvia (rayo al morir un enemigo),
+Viento (esquiva aérea ilimitada con costo de energía), Fuego Nuevo (cada baja alarga el frenesí), Obsidiana (cada 5.º
+golpe es crítico), Colibrí (ráfaga hacia abajo en saltos aéreos), Luna (doble daño a aturdidos en el aire), Maíz (+1 vida
+máxima por sala sin daño, tope +3), Huesos (el cacao se vuelve huesos y valen el doble), Sol (recompensa doble si despejas
+en < 30 s), Ehécatl (cuchillas de viento con cualquier arma). Cada regla es una función pura de `Codices` con su prueba.
+
+### Tamoanchan (village.rs, dialogue.rs, refuge.rs)
+
+- `village.rs` (puro): 9 habitantes que cuestan huesos y abren **opciones horizontales**: armas sagradas (Bastón,
+  Xiuhcóatl, Lanza), atavíos por set, más Códices, siempre 3 puertas, más duales. Único poder permanente con tope:
+  +1 vida (Ticitl) y +1 revivir de Xólotl (ticket 008). `bones_kept`: al caer se conserva la mitad (redondeo hacia arriba),
+  al ganar todo (decisión P2).
+- `dialogue.rs` (puro): 19 diálogos de Cihuacóatl, Xólotl, el eco de Ehécatl y los primeros humanos, con condiciones
+  (partidas, muertes, nivel alcanzado, victorias, habitantes, Códices); `pick` da el primero no visto o repite el último.
+  `death_taunt` da la burla de Mictlantecuhtli según el nivel. **Narrativa en borrador** (decisión P8).
+- `refuge.rs`: pantalla de Tamoanchan con la aldea dibujada (templo, una casa por habitante, fogata, milpa, mercado)
+  y menú Descender / Crear habitantes / Hablar / Arma y atavíos (solo lo desbloqueado).
+
+### Xólotl (xolotl.rs)
+
+Compañero automático con una tecla de orden (decisión P5). Cada cuadro, `update_xolotl` (llamado desde `update_play`
+después de los enemigos) decide su tarea: **Seguir** (a un lado del jugador; si se queda a más de 230 px o cae, reaparece
+junto a él), **Traer** (cacao o huesos a menos de 110 px: los acerca al jugador) o **Atacar** (muerde con 1 + daño/2 a los
+enemigos aturdidos, manteniendo el malabar). La orden **Q** marca al enemigo más cercano al frente (`pick_target`, pura y
+probada) o, si no hay, un objeto. Física con `move_body`: salta paredes, huecos y desniveles.
+Revivir: en `apply_hurt`, si el jugador muere y no hay Renacer, `xolotl_revive` gasta una revivición del nivel
+(`Xolotl::reset_level(1 + aldea)` al cargar un nivel nuevo; el criador de xolos da +1, topado). No actúa en el prólogo.
+
+### Jefes (boss.rs)
+
+- `BossKind::for_depth`: Tezcatlipoca (3), Itzpapálotl (6), Mictlantecuhtli (9). `phase` (puro) da la fase por vida:
+  Tezcatlipoca se vuelve **Itztlacoliuhqui** a la mitad (pilares de obsidiana helada); Itzpapálotl vuela, se lanza en
+  picada con mira visible y queda expuesta al aterrizar, y en su 2.ª fase hace llover navajas e invoca tzitzimime;
+  Mictlantecuhtli tiene 3 fases: al 60 % **la trampa** esparce 5 huesos sagrados (`PickK::Sacred`) y es inmune hasta
+  recuperarlos (Xólotl también los trae); después pelea enfurecido.
+- Todo ataque tiene preparación (`windup` ≥ 0.5 s, "!" sobre el jefe) y los de área marcan el suelo antes (`Mark`:
+  aviso 0.85 s, daño 0.45 s, una vez por marca).
+
+### Tonalli del día y Cinco Soles (calendar.rs)
+
+- Tonalpohualli desde el día juliano con la correlación **GMT 584283** (probada: 21-dic-2012 = 4 Xóchitl; caída de
+  Tenochtitlan, 13-ago-1521 juliano = 1 Cóatl). El día cuenta en hora del centro de México (UTC−6).
+- **Tonalli del día** (Tamoanchan → "Tonalli del día"): semilla `daily_seed(día)` igual para todos, Sol 1 y el
+  modificador del signo (20, uno por signo: `DayMod`). **Sin mejoras de la aldea** (`Game::run_village` →
+  `Village::for_run`): ni 3 puertas, ni más Códices o duales, ni vida o revivir extra, y arma y atavíos de Quetzal. El primer intento del día es el **oficial**; el resumen muestra la
+  línea para compartir y la copia con C. Récords en `save.diario`.
+- **Cinco Soles**: tras ganar en el Sol n se abre el n+1 (`max_sun`). Se acumulan: 2 Jaguar (enemigos atacan 40 % más
+  seguido), 3 Viento (ráfagas en todas las salas), 4 Lluvia de fuego (meteoros), 5 Agua (inundaciones). El Sol se ve en
+  el HUD y en el resumen.
+- Los peligros extra llegan a `rooms::build_room` por `RoomOpts` (viento, flechas, navajas, agua, inundación, meteoros,
+  enemigos extra), así la semilla del día da las mismas salas a todos.
+
+### Aleatoriedad
+
+- `rng.rs`: PCG32 con semilla. Las salas, oleadas y recompensas ofrecidas salen de semillas derivadas
+  (`rooms::room_seed`); el botín de cacao y la pieza de equipo concreta usan `self.run.rng`.
+- Efectos visuales y variaciones de IA siguen usando `macroquad::rand`.
+
+### Cómo fluye un frame
+
+1. `main.rs` crea el `Game`, lee las escenas de depuración y llama cada frame a `update(dt)` y `draw()`.
+2. `update` despacha según la escena. En Partida: jugador → enemigos → jefe → proyectiles → combate → objetos →
+   daño recibido → combo → emboscadas → efectos → cámara (`run.rs::update_play`).
+3. `draw` pinta en un render target de 768×432 (lógica en 384×216, 2 píxeles de arte por unidad; ticket 015) y lo escala a la ventana con `fit_scale`: entero si casi la llena, fraccionario si la escala entera dejaría mucho borde (la ventana por defecto de 1280×720). La cámara pasa por `run::clamp_cam`: centra las salas angostas y alinea al piso las bajas (las salas miden 12 bloques = 192 px, menos que los 216 de la vista).
+
+4. **Luz (ticket 017, `light.rs`):**
+   - **Acumulación:** tras dibujar el mundo, `gather_lights` junta las luces del cuadro (aura de Quetzalcóatl, proyectiles y recompensas). `LightMap::render` las suma en un render target de 384×216, que parte del color ambiente del bioma.
+   - **Composición:** `composite` lo multiplica sobre la escena al doble (`2 × escena × luz`). El ambiente gris 0.5 es neutro; más oscuro apaga la escena y las luces la aclaran hasta el doble.
+   - **Nivel 8:** las Aguas oscuras usan un ambiente casi negro en lugar de la antigua textura `darkness`.
+   - **Shaders:** son dos materiales GLSL mínimos, uno aditivo y otro multiplicativo.
+
+### Kit de estilo (ticket 017, `canvas.rs`)
+
+Primitivas para el rediseño visual (`docs/definiciones/rediseno-visual.md`, D3):
+
+- `Ramp6`: rampa de 6 tonos (contorno, oscuro, sombra, medio, luz, brillo) con sombras frías y luces cálidas. `shade6` elige el tono según la normal.
+- `outline_lit`: contorno casi negro abajo y a la derecha, con algo de color arriba y a la izquierda.
+- `rim`: brillo de borde.
+- `grain`: textura de material (roca, hueso, obsidiana).
+
+Las consumen los tickets 018–024 conforme se migra el arte.
+
+### Guerrero serpiente (ticket 022, `sprites.rs`)
+
+Quetzalcóatl ya no tiene cara humana: `serpent_face` dibuja una cabeza de serpiente emplumada con hocico, mandíbula con colmillos, ojo de pupila rasgada y escamas. El color sale del set de la cabeza, y Jade, Ehécatl y Xiuhcóatl agregan sus propios adornos.
+
+- **Tocado:** `crown` pone una diadema con medallón, o el sombrero cónico en el set de Ehécatl.
+- **Piel:** brazos y piernas usan `serpent_skin`, una piel de escamas verde azulada. Los guerreros jaguar y águila enemigos conservan `hair_and_face` y `serpent_helm`.
+- **Acabado:** `outline_lit` y brillo de borde.
+- **Muerte:** al morir cae de espaldas y se apaga (`render::death_fall`).
+- **Depuración:** `QZ_EQUIP=quetzal|viento|fuego|jade` viste las 3 ranuras con un set.
+
+### Terreno horneado (ticket 018, `terrain.rs`)
+
+**Cuándo se hornea:** el terreno sólido ya no se dibuja bloque a bloque. Cuando cambia de nivel (`Level::serial`), `Game::ensure_terrain` hornea la sala en texturas de 16 bloques de ancho; tarda 14–43 ms por sala, solo en el cambio.
+
+**Qué hace el horno:**
+- **Forma:** reduce la máscara de 8 vecinos a uno de los 47 casos ("blob"), redondea las esquinas exteriores, rellena las interiores y hace irregulares los bordes expuestos. Arriba casi plano, porque ahí se camina.
+- **Roca:** la pinta en coordenadas de mundo, así no se ve la rejilla. Estilos: natural con estratos y grietas, sillares labrados u obsidiana facetada.
+- **Superficie:** pega la costra de cada bioma, con variantes que no se repiten seguidas.
+- **Salientes:** cuelgan de los techos estalactitas, raíces, huesos, astillas o goteo, según el bioma.
+- **Acabado:** pasa `outline_lit` y brillo de borde.
+
+**Lo que no cambia:**
+- La colisión: todo es dibujo.
+- Los muros temporales (emboscadas, puerta del jefe) no se hornean y se pintan con los bloques de siempre encima.
+
+**Paralaje:** cada bioma tiene cielo, lejano, intermedio (pilares, agujas o peñascos) y cercano, más un primer plano semitransparente que se mueve más rápido que el mundo (`Scenery::draw_fg`).
+
+### Módulos
+
+| Módulo | Responsabilidad |
+|---|---|
+| `flow.rs` | Escenas y transiciones de alto nivel |
+| `rng.rs` | RNG con semilla (PCG32) |
+| `meta.rs` | Guardado persistente JSON versionado (ver `BASE_DE_DATOS.md`) |
+| `rooms.rs` | Generador de salas (formas, puertas, oleadas y peligros) por semilla; puro, con pruebas de alcanzabilidad |
+| `biomes.rs` | Arte de los 9 biomas del Mictlán |
+| `hazards.rs` | Peligros de cada nivel en tiempo de juego |
+| `boss.rs` | Los tres jefes: fases, avisos y marcas de área |
+| `calendar.rs` | Tonalpohualli, Tonalli del día y Cinco Soles |
+| `descent.rs` | Cargar/despejar salas, recompensas y puertas |
+| `boons.rs` | Catálogo de bendiciones/pactos y puntos de enganche puros |
+| `choice.rs` | Pantalla de elección de bendición o pacto |
+| `codex.rs` | Códices: reglas puras que el juego consulta |
+| `village.rs` / `dialogue.rs` / `refuge.rs` | Aldea, diálogos y pantalla de Tamoanchan |
+| `xolotl.rs` | Compañero Xólotl |
+| `game.rs` | Tipos (`Game`, `Player`, `Enemy`, `Stats`…), entrada, física `move_body`, despacho de `update` |
+| `run.rs` | Estado de partida (`RunState`, `RunSummary`), reinicio, orden del bucle, objetos, cámara, muerte |
+| `player.rs` | Movimiento y física del jugador |
+| `combat.rs` | Movimientos, IA de enemigos, daño, combo, frenesí, emboscadas |
+| `boss.rs` | IA de Tezcatlipoca |
+| `render.rs` | Dibujo del mundo |
+| `ui.rs` | HUD, menús, título, Tamoanchan (provisional), resumen |
+| `debug.rs` | Piloto automático `QZ_AUTO` |
+| `canvas.rs` / `sprites.rs` / `scenery.rs` | Arte procedural |
+| `level.rs` | Mapa, puntos de aparición, emboscadas |
+| `items.rs` | Armas sagradas (definen el combate) y atavíos cosméticos (cabeza y capa) |
+| `terrain.rs` / `light.rs` | Terreno horneado sin cuadrícula (018) y mapa de luz (017) |
+| `audio.rs` / `font.rs` | Audio sintetizado y fuente pixel: Jersey 10 (OFL, `assets/fonts/`), incrustada y rasterizada con `fontdue` a su rejilla (ticket 016) |
+

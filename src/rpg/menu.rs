@@ -217,7 +217,17 @@ fn attr_rows(a: Attrs) -> [(&'static str, i32); 5] {
 }
 
 /// Dibuja el menú abierto (cámara de pantalla activa).
-pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], ending: Option<&str>, daily: Option<&str>, time: f32) {
+/// Lo que la pestaña Estado muestra de la partida además del héroe: el final alcanzado (053), el récord del día
+/// (057) y el registro de partida (058).
+pub struct StatusInfo<'a> {
+    pub ending: Option<&'a str>,
+    /// Récord de hoy: (día del tonalpohualli, récord e intentos).
+    pub daily: Option<(&'a str, &'a str)>,
+    pub log: &'a super::save::Registro,
+}
+
+pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], info: &StatusInfo, time: f32) {
+    let (ending, daily, log) = (info.ending, info.daily, info.log);
     let (x, y, w, h) = (14.0, 12.0, crate::art::VW - 28.0, crate::art::VH - 24.0);
     draw_rectangle(0.0, 0.0, crate::art::VW, crate::art::VH, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_rectangle(x, y, w, h, PANEL);
@@ -334,19 +344,20 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
                     font::draw(&txt, lx + col, yy, 1.0, hex(if col == 64.0 { GOLD } else { DIM }));
                 }
             }
-            font::draw(&format!("Esquivas perfectas: {}", hero.perfects), lx, row(11), 1.0, hex(DIM));
-            // el final alcanzado (ticket 053)
+            font::draw(&format!("Esquivas perfectas: {}", hero.perfects), lx, row(10), 1.0, hex(DIM));
+            // registro de partida (ticket 058): cuánto dura cada acto (el grupo está en su pestaña)
+            let hm = |s: f64| format!("{}:{:02}", (s / 3600.0) as u32, ((s / 60.0) as u32) % 60);
+            font::draw(&format!("Tiempo por acto: {} · {} · {}", hm(log.acto[1]), hm(log.acto[2]), hm(log.acto[3])), lx, row(11), 1.0, hex(DIM));
+            let _ = party;
+            // columna derecha, abajo: el final alcanzado (053) y el récord del día (057)
+            let rx = x + w * 0.6;
             if let Some(e) = ending {
-                font::draw(&format!("Final: {e}"), lx, row(13), 1.0, hex(GOLD));
+                font::draw("Final:", rx, row(7), 1.0, hex(DIM));
+                font::draw(e, rx, row(8), 1.0, hex(GOLD));
             }
-            // el récord de la mazmorra del día (ticket 057)
-            if let Some(d) = daily {
-                font::draw(d, lx, row(14), 1.0, hex(DIM));
-            }
-            // el grupo (ticket 045)
-            let names: Vec<String> = party.members.iter().enumerate().map(|(i, m)| format!("{}{} nv {}", m.kind.name(), if party.active.contains(&i) { "" } else { " (en la aldea)" }, m.level.level)).collect();
-            if !names.is_empty() {
-                font::draw(&format!("Grupo: {}", names.join(" · ")), lx, row(12), 1.0, hex(DIM));
+            if let Some((day, rec)) = daily {
+                font::draw(&format!("Tonalli de hoy: {day}"), rx, row(10), 1.0, hex(DIM));
+                font::draw(rec, rx, row(11), 1.0, hex(DIM));
             }
             // dones y Códices de la mazmorra (ticket 042)
             let dx = x + w * 0.6;
@@ -356,11 +367,11 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
                 font::draw("esperan en el Mictlán.", dx, row(2), 1.0, hex(DIM));
             }
             let mut k = 1;
-            for o in hero.gifts.build.owned.iter().take(7) {
+            for o in hero.gifts.build.owned.iter().take(5) {
                 font::draw(crate::boons::def(o.id).name, dx, row(k), 1.0, hex(o.rarity.color()));
                 k += 1;
             }
-            for c in hero.gifts.codices.owned.iter().take(10 - k.min(10)) {
+            for c in hero.gifts.codices.owned.iter().take(6 - k.min(6)) {
                 font::draw(c.name(), dx, row(k), 1.0, hex(TEXT));
                 k += 1;
             }

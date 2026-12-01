@@ -224,8 +224,12 @@ async fn main() {
     let fixed = std::env::var("QZ_SEED").ok().and_then(|v| v.parse::<u64>().ok());
     rand::srand(fixed.unwrap_or(miniquad::date::now() as u64));
     prevent_quit();
-    // modo cenital del pivote a RPG (tickets 027+): por ahora solo como escena de depuración
-    if std::env::var("QZ_SCENE").is_ok_and(|s| s == "cenital") {
+    // el juego es el RPG cenital (pivote, tickets 026–058). El plataformas anterior sigue disponible para consulta
+    // con `QZ_JUEGO=plataformas` o con sus escenas de depuración (`QZ_SCENE=nivel1`, …); su versión completa está en
+    // la etiqueta `v-plataformas`.
+    let scene = std::env::var("QZ_SCENE").ok();
+    let platformer = std::env::var("QZ_JUEGO").is_ok_and(|j| j == "plataformas") || scene.as_deref().is_some_and(|s| s != "cenital");
+    if !platformer {
         rpg::run().await;
         return;
     }

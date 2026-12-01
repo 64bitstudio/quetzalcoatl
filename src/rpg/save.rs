@@ -38,6 +38,20 @@ pub struct Miembro {
     pub orden: String,
 }
 
+/// Registro de partida (ticket 058): para medir la duración real de la historia en el playtest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Registro {
+    /// Segundos jugados en cada acto (índice = acto, 1–3).
+    pub acto: [f64; 4],
+    pub mazmorra: f64,
+    pub superficie: f64,
+    /// En escenas y diálogos.
+    pub historia: f64,
+    /// Muertes en cada nivel del Mictlán (índice = nivel; 0 = superficie).
+    pub muertes: [u32; 10],
+}
+
 /// Una aventura guardada.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -72,6 +86,8 @@ pub struct Partida {
     pub grupo: Vec<Miembro>,
     /// Misiones abiertas y cumplidas (ticket 050): paso, rama y si terminó.
     pub misiones: BTreeMap<String, super::quests::QuestState>,
+    /// Registro de partida para medir la duración (ticket 058).
+    pub registro: Registro,
     /// Récords de la mazmorra del día por fecha (ticket 057).
     pub mazmorra_del_dia: BTreeMap<String, super::delve::DailyRecord>,
 }
@@ -103,6 +119,7 @@ impl Default for Partida {
             grupo: Vec::new(),
             misiones: BTreeMap::new(),
             mazmorra_del_dia: BTreeMap::new(),
+            registro: Registro::default(),
         }
     }
 }
