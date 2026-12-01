@@ -18,10 +18,11 @@ pub enum Tab {
     Estado,
     Grupo,
     Diario,
+    Codice,
     Opciones,
 }
 
-pub const TABS: [Tab; 6] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Grupo, Tab::Diario, Tab::Opciones];
+pub const TABS: [Tab; 7] = [Tab::Equipo, Tab::Bolsa, Tab::Estado, Tab::Grupo, Tab::Diario, Tab::Codice, Tab::Opciones];
 
 impl Tab {
     pub fn name(self) -> &'static str {
@@ -31,6 +32,7 @@ impl Tab {
             Tab::Estado => "Estado",
             Tab::Grupo => "Grupo",
             Tab::Diario => "Diario",
+            Tab::Codice => "Códice",
             Tab::Opciones => "Opciones",
         }
     }
@@ -73,6 +75,8 @@ pub struct Menu {
     pub party_n: usize,
     /// Entradas del diario (también las pone el mundo).
     pub journal_n: usize,
+    /// Entradas descubiertas del códice (075).
+    pub codice_n: usize,
 }
 
 /// Piezas de la bolsa que caben en una ranura.
@@ -84,7 +88,7 @@ pub fn candidates(inv: &Inventory, r: Ranura) -> Vec<String> {
 
 impl Menu {
     pub fn open_at(&mut self, tab: Tab) {
-        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), party_n: self.party_n, journal_n: self.journal_n, ..Default::default() };
+        *self = Menu { open: true, tab: TABS.iter().position(|t| *t == tab).unwrap_or(0), party_n: self.party_n, journal_n: self.journal_n, codice_n: self.codice_n, ..Default::default() };
     }
 
     pub fn tab(&self) -> Tab {
@@ -98,6 +102,7 @@ impl Menu {
             Tab::Estado => 0,
             Tab::Grupo => self.party_n,
             Tab::Diario => self.journal_n,
+            Tab::Codice => self.codice_n,
             Tab::Opciones => OPTIONS.len(),
         }
     }
@@ -154,7 +159,7 @@ impl Menu {
                 }
                 Tab::Estado => {}
                 Tab::Grupo if self.cursor < self.party_n => return Some(MenuAction::ToggleMember(self.cursor)),
-                Tab::Grupo | Tab::Diario => {}
+                Tab::Grupo | Tab::Diario | Tab::Codice => {}
                 Tab::Opciones => {
                     return Some(match self.cursor {
                         0 => MenuAction::ToggleFullscreen,
@@ -224,6 +229,8 @@ pub struct StatusInfo<'a> {
     /// Récord de hoy: (día del tonalpohualli, récord e intentos).
     pub daily: Option<(&'a str, &'a str)>,
     pub log: &'a super::save::Registro,
+    /// Lo descubierto del códice, en orden (075).
+    pub codice: &'a [&'static super::codice::Entrada],
 }
 
 pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], info: &StatusInfo, time: f32) {
@@ -431,6 +438,43 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
                             font::draw(&format!("Elegiste: {r}"), detail_x, ly + 50.0, 1.0, hex(TEXT));
                         }
                     }
+                }
+            }
+        }
+        Tab::Codice => {
+            // lo descubierto a la izquierda (con su etiqueta: A, T o M); a la derecha, la entrada marcada
+            let codice = info.codice;
+            if codice.is_empty() {
+                font::draw("El códice está en blanco.", lx, row(0), 1.0, hex(DIM));
+            }
+            let desde = m.cursor.saturating_sub(10);
+            for (i, e) in codice.iter().enumerate().skip(desde).take(11) {
+                let r = i - desde;
+                sel(r, i == m.cursor, w * 0.47);
+                let marca = &e.etiqueta.nombre()[..1];
+                font::draw(&format!("{marca} {}", e.nombre), lx, row(r), 1.0, hex(TEXT));
+            }
+            font::draw(&format!("{} entradas · A arqueológico, T tradicional, M mítico", codice.len()), lx, y + h - 29.0, 1.0, hex(DIM));
+            if let Some(e) = codice.get(m.cursor) {
+                font::draw_s(&e.nombre, detail_x, ly, 1.0, hex(GOLD));
+                font::draw(&format!("{} · {}", e.tipo.nombre(), e.etiqueta.nombre()), detail_x, ly + 12.0, 1.0, hex(UP));
+                // texto, libertad y fuente, hasta donde quepan (lo que no cabe termina en "...")
+                let tope = y + h - 40.0;
+                let mut lineas: Vec<(String, u32)> = font::wrap(&e.texto, 40).into_iter().map(|l| (l, TEXT)).collect();
+                if let Some(lib) = &e.libertad {
+                    lineas.push((String::new(), TEXT));
+                    lineas.extend(font::wrap(&format!("Libertad del juego: {lib}"), 40).into_iter().map(|l| (l, GOLD)));
+                }
+                lineas.push((String::new(), TEXT));
+                lineas.extend(font::wrap(&format!("Fuente: {}", e.fuente), 40).into_iter().map(|l| (l, DIM)));
+                let mut yy = ly + 26.0;
+                for (k, (l, col)) in lineas.iter().enumerate() {
+                    if yy + 9.0 > tope && k + 1 < lineas.len() {
+                        font::draw("...", detail_x, yy, 1.0, hex(DIM));
+                        break;
+                    }
+                    font::draw(l, detail_x, yy, 1.0, hex(*col));
+                    yy += if l.is_empty() { 3.0 } else { 9.0 };
                 }
             }
         }

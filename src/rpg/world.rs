@@ -388,6 +388,8 @@ pub struct World {
     pub mundo_vuelta: Option<(Zone, Vec2)>,
     /// Modo dios (073): nada daña al héroe. Para los pilotos (`QZ_DIOS=1`).
     pub dios: bool,
+    /// Entradas del códice recién descubiertas, para avisar (075; las vacía el bucle del juego).
+    pub codice_avisos: Vec<String>,
     /// Qué opción elige el piloto de la era en cada decisión (074).
     pub piloto_opcion: usize,
     /// Se están aplicando los efectos de una escena: las escenas que pidan esperan su turno (074).
@@ -660,6 +662,7 @@ impl World {
             dios: false,
             en_efectos_de_escena: false,
             piloto_opcion: 0,
+            codice_avisos: vec![],
             ruta_piloto: Default::default(),
             explorado: Default::default(),
             era: 1,
@@ -885,6 +888,73 @@ impl World {
         if *m.banderas != quiere {
             self.zone.abierto = Some(std::sync::Arc::new(m.con_banderas(quiere)));
             colocar_habitantes(&mut self.zone);
+        }
+    }
+
+    /// Descubre una entrada del códice (075): la recuerda en las banderas y la avisa, salvo las iniciales.
+    pub fn descubrir_codice(&mut self, id: &str) {
+        let b = super::codice::bandera(id);
+        if self.flags.contains_key(&b) {
+            return;
+        }
+        self.flags.insert(b, 1);
+        if !super::codice::entrada(id).is_some_and(|e| e.inicial) {
+            self.codice_avisos.push(id.to_string());
+        }
+    }
+
+    /// Lo descubierto del códice, en el orden del códice.
+    pub fn codice_descubierto(&self) -> Vec<&'static super::codice::Entrada> {
+        super::codice::codice().iter().filter(|e| self.flags.contains_key(&super::codice::bandera(&e.id))).collect()
+    }
+
+    /// Lo que descubre en el códice una línea dicha por `actor` (075): a quien habla y lo que nombra.
+    fn descubrir_en_linea(&mut self, actor: &str, texto: &str) {
+        let t = texto.to_lowercase();
+        let nuevas: Vec<&'static str> = super::codice::codice()
+            .iter()
+            .filter(|e| e.actor.as_deref() == Some(actor) || t.contains(&e.nombre.to_lowercase()) || e.alias.iter().any(|x| t.contains(&x.to_lowercase())))
+            .map(|e| e.id.as_str())
+            .collect();
+        for id in nuevas {
+            self.descubrir_codice(id);
+        }
+    }
+
+    /// Mira qué hay nuevo para el códice (075): lugares cercanos, quien habla, lo que se dice, misiones y banderas.
+    fn mirar_codice(&mut self) {
+        use super::codice::codice;
+        let c = self.hero_center();
+        let yo = ((c.x / TS) as i32, (c.y / TS) as i32);
+        // lo que se está diciendo ahora (conversación o escena)
+        let dicho: Option<(String, String)> = match (&self.talk, &self.scene) {
+            (Some(conv), _) => Some((conv.speaker().to_string(), conv.text().to_string())),
+            (None, Some(run)) => run.speech().map(|(a, t, _)| (a.to_string(), t.to_string())),
+            _ => None,
+        };
+        if let Some((a, t)) = dicho {
+            self.descubrir_en_linea(&a, &t);
+        }
+        let cerca_de = |nombre: &str| -> bool {
+            let Some(m) = self.zone.abierto.as_ref() else { return false };
+            let cu = crate::mundo::cuenca::cuenca();
+            let p = cu.lugares.iter().find(|l| l.nombre == nombre).map(crate::mundo::cuenca::Cuenca::en_mundo).or_else(|| m.red.anclas.iter().find(|a| a.nombre == nombre).map(|a| (a.tx, a.ty)));
+            p.is_some_and(|p| (p.0 - yo.0).pow(2) + (p.1 - yo.1).pow(2) <= 12 * 12)
+        };
+        let nuevas: Vec<&'static str> = codice()
+            .iter()
+            .filter(|e| !self.flags.contains_key(&super::codice::bandera(&e.id)))
+            .filter(|e| {
+                e.inicial
+                    || e.lugar.as_deref().is_some_and(cerca_de)
+                    || e.mision.as_ref().is_some_and(|m| self.quests.contains_key(m))
+                    || e.bandera.as_ref().is_some_and(|b| self.flags.get(b).is_some_and(|&v| v > 0))
+                    || (e.id == "cincalco" && self.boca_al_alcance().is_some())
+            })
+            .map(|e| e.id.as_str())
+            .collect();
+        for id in nuevas {
+            self.descubrir_codice(id);
         }
     }
 
@@ -1287,6 +1357,11 @@ impl World {
         let hero_cam = self.hero_cam_center();
         let seen = self.seen_scenes.contains(&run.escena().id);
         if input.special && seen {
+            // saltarla descubre en el códice lo mismo que verla (075)
+            let lineas: Vec<(String, String)> = run.escena().comandos.iter().filter_map(|c| if let super::scene::Cmd::Decir(a, t) = c { Some((a.clone(), t.clone())) } else { None }).collect();
+            for (a, t) in lineas {
+                self.descubrir_en_linea(&a, &t);
+            }
             run.skip(hero_cam);
         } else {
             run.step(dt, super::scene::Ctl { advance: input.talk || input.attack, fast: input.attack_down }, hero_cam);
@@ -1508,6 +1583,7 @@ impl World {
         let before = self.sound_snapshot();
         let was_dead = self.dead.is_some();
         self.step_world(dt, input);
+        self.mirar_codice();
         self.emit_sfx(before);
         self.log_time(dt, was_dead);
     }
@@ -3179,6 +3255,34 @@ mod tests {
         assert_ne!(dialogo(&a, "acamapichtli"), dialogo(&b, "acamapichtli"));
         // los dos caminos llegan al cierre (lo comprueba `jugar_era`) y capturan en la guerra
         assert!(b.cautivos() >= a.cautivos() + 2, "desafiar al tepaneca fue pelea: más cautivos");
+    }
+
+    #[test]
+    fn discovering_something_new_adds_it_to_the_codex_with_a_notice() {
+        let mut w = World::abierto(21);
+        w.update(1.0 / 60.0, Input::default());
+        let ids = |w: &World| w.codice_descubierto().iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+        // las iniciales entran sin aviso; el lugar donde se despierta, con aviso
+        assert!(ids(&w).contains(&"quetzalcoatl".to_string()));
+        assert!(!w.codice_avisos.contains(&"quetzalcoatl".to_string()), "las iniciales no se avisan");
+        assert!(w.codice_avisos.contains(&"l_tenochtitlan".to_string()), "{:?}", w.codice_avisos);
+        w.codice_avisos.clear();
+        // hablar con Tenoch lo agrega, y lo que nombra (Aztlán, Huitzilopochtli) también
+        let t = w.zone.extra.iter().find(|(_, c)| **c == Cell::Npc(b't')).map(|(&p, _)| p).unwrap();
+        w.place(t.0 as usize, t.1 as usize + 1);
+        w.hero.facing = Facing::Arriba;
+        for _ in 0..30 {
+            w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        }
+        for id in ["tenoch", "aztlan", "huitzilopochtli"] {
+            assert!(w.codice_avisos.contains(&id.to_string()), "{id}: {:?}", w.codice_avisos);
+        }
+        // no se avisa dos veces y se guarda con la partida
+        let n = w.codice_avisos.len();
+        w.descubrir_codice("tenoch");
+        assert_eq!(w.codice_avisos.len(), n);
+        let otra = World::from_partida(&w.to_partida());
+        assert!(ids(&otra).contains(&"tenoch".to_string()) && ids(&otra).contains(&"aztlan".to_string()));
     }
 
     #[test]

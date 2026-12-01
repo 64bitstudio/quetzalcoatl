@@ -708,6 +708,26 @@ flowchart LR
 - **Arreglos de paso:** el piloto da las diagonales por la casilla libre de al lado; los objetivos caben en el
   rastreador.
 
+## El códice-glosario (ticket 075)
+
+- **Entradas** (`assets/historia/codice.ron`, `rpg/codice.rs`):
+  - cada una tiene tipo (lugar, dios, persona, pueblo, suceso o concepto), etiqueta (arqueológico, tradicional o mítico), texto, fuente y, si aplica, la libertad que se toma el juego;
+  - lleva también alias y cómo se descubre: `actor`, `lugar`, `mision`, `bandera` o `inicial`.
+- **Descubrir** (`World::mirar_codice`, cada cuadro):
+  - al acercarse a 12 casillas de un lugar o ancla;
+  - al oír a un actor o un nombre (o alias) en lo que se dice, conversación o escena;
+  - al abrirse una misión, al cumplirse una bandera, y la boca de Cincalco al tenerla al alcance;
+  - saltar una escena descubre lo mismo que verla.
+  - Se guarda como banderas `codice:<id>`, sin cambiar el formato del guardado.
+- **Avisos:** lo nuevo pasa a `World::codice_avisos` y el bucle lo muestra en los avisos de la izquierda de la interfaz ("Tenochtitlan · Arqueológico"). Las iniciales entran sin aviso.
+- **Pestaña "Códice" del menú:** lista con la marca A, T o M y el detalle con texto, libertad y fuente.
+- **Validador** (pruebas de `codice.rs`):
+  - etiqueta, fuente y texto en cada entrada, y cada una se puede descubrir;
+  - entrada para cada actor que habla, cada lugar de la cuenca y ancla, y cada misión;
+  - entrada para toda palabra con forma de náhuatl (*tl*, *tz* o *x* inicial) de lo que se lee;
+  - cada entrada cabe completa en la pestaña.
+- `QZ_CODICE=todo` y `QZ_MENU=codice` (con `QZ_MENU_CURSOR`) para las capturas.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
