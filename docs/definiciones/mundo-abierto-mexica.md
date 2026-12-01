@@ -410,6 +410,9 @@ Vienen de la investigación (sección 6 del informe) y se tratan como criterios 
 
 ## Impacto estimado (tickets tentativos)
 
+> Desglosado tras el VoBo en los tickets **060–076** de `pending/`. El orden cambia respecto a esta lista: el retiro de
+> las zonas (067) va después del mundo nuevo, para que el juego nunca quede sin algo jugable.
+
 1. **Etiqueta `v-zonas`** y retiro de la historia y las zonas actuales (D10).
 2. **Mundo por trozos:** plan de región, detalle por trozo y colisión en el mundo continuo (D1).
 3. **La cuenca fija** a mano, con las ciudades de 1325 y las obras por era (D2).
