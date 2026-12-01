@@ -61,6 +61,8 @@ pub enum PiezaObra {
     TemploTule,
     /// El templo doble de piedra.
     Templo,
+    /// El templo doble en una etapa temprana, más chico (Tenochtitlan en 1376, 074).
+    TemploEtapa,
     /// Casas alrededor del lugar; `paja` es el porcentaje de jacales.
     Casas { n: u32, radio: i32, paja: u32 },
     /// Chinampas en el agua somera cercana.
@@ -341,6 +343,7 @@ pub fn caminos_cuenca() -> &'static Vec<Vec<(i32, i32)>> {
 pub enum Dibujo {
     Casa { x0: i32, y0: i32, z0: i32, w: i32, d: i32, h: i32, muro: u8, paja: bool },
     Templo { cx: i32, cy: i32, z0: i32 },
+    TemploEtapa { cx: i32, cy: i32, z0: i32 },
     TemploTule { cx: i32, cy: i32, z0: i32 },
     Cultivo { x0: i32, y0: i32, z0: i32, w: i32, d: i32, cultivo: i32 },
     Teotihuacan { cx: i32, cy: i32, z0: i32 },
@@ -359,6 +362,7 @@ impl Dibujo {
         match *self {
             Dibujo::Casa { x0, y0, w, d, .. } => (x0 - 2, y0 - 2, x0 + w + 2, y0 + d + 2),
             Dibujo::Templo { cx, cy, .. } => (cx - 32, cy - 32, cx + 32, cy + 62),
+            Dibujo::TemploEtapa { cx, cy, .. } => (cx - 26, cy - 26, cx + 26, cy + 50),
             Dibujo::TemploTule { cx, cy, .. } => (cx - 14, cy - 14, cx + 14, cy + 22),
             Dibujo::Cultivo { x0, y0, w, d, .. } => (x0 - 3, y0 - 3, x0 + w + 3, y0 + d + 3),
             Dibujo::Teotihuacan { cx, cy, .. } => (cx - 45, cy - 190, cx + 45, cy + 160),
@@ -374,6 +378,7 @@ impl Dibujo {
         match *self {
             Dibujo::Casa { x0, y0, z0, w, d, h, muro, paja } => piezas::casa(lz, x0, y0, z0, w, d, h, muro, paja),
             Dibujo::Templo { cx, cy, z0 } => piezas::templo(lz, cx, cy, z0),
+            Dibujo::TemploEtapa { cx, cy, z0 } => piezas::templo_etapa(lz, cx, cy, z0),
             Dibujo::TemploTule { cx, cy, z0 } => piezas::templo_tule(lz, cx, cy, z0),
             Dibujo::Cultivo { x0, y0, z0, w, d, cultivo } => piezas::cultivo(lz, x0, y0, z0, w, d, cultivo),
             Dibujo::Teotihuacan { cx, cy, z0 } => piezas::teotihuacan(lz, cx, cy, z0),
@@ -459,12 +464,19 @@ impl Obras {
             let Some(l) = c.lugar(&ob.lugar) else { continue };
             let (lx, ly) = Cuenca::en_mundo(l);
             match &ob.pieza {
-                PiezaObra::Templo | PiezaObra::TemploTule => {
-                    let grande = matches!(ob.pieza, PiezaObra::Templo);
-                    let r = if grande { 4 } else { 2 };
+                PiezaObra::Templo | PiezaObra::TemploEtapa | PiezaObra::TemploTule => {
+                    let r = match ob.pieza {
+                        PiezaObra::Templo => 4,
+                        PiezaObra::TemploEtapa => 3,
+                        _ => 2,
+                    };
                     let z0 = base(lx, ly).alt as i32;
                     let (cx, cy) = (lx * VOX + VOX / 2, ly * VOX + VOX / 2);
-                    o.dibujos.push(if grande { Dibujo::Templo { cx, cy, z0 } } else { Dibujo::TemploTule { cx, cy, z0 } });
+                    o.dibujos.push(match ob.pieza {
+                        PiezaObra::Templo => Dibujo::Templo { cx, cy, z0 },
+                        PiezaObra::TemploEtapa => Dibujo::TemploEtapa { cx, cy, z0 },
+                        _ => Dibujo::TemploTule { cx, cy, z0 },
+                    });
                     for ty in ly - r..ly + r {
                         for tx in lx - r..lx + r {
                             o.ocupadas.insert((tx, ty));

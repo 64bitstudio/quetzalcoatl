@@ -685,6 +685,29 @@ flowchart LR
   - en las salas la cámara sigue al héroe sin el tope del cuadro cenital.
 - `QZ_PROLOGO=1` empieza en el prólogo como una aventura nueva.
 
+## La era de la fundación (ticket 074)
+
+- **Misiones encadenadas** (`assets/historia/misiones.ron`): fundación → chinampas → tributo → Tlatelolco →
+  Acamapichtli → la guerra tepaneca. Cada una abre la siguiente en su `recompensa`, y ahí avanza el año por hitos
+  (`Anio`: 1337, 1376, 1426, 1427 en escena, 1428) y se levantan obras (`Pon` de banderas de obra).
+- **Destino de cada paso:** `Paso::hacia` nombra al actor al que hay que ir; el rastreador da su rumbo y distancia, y
+  el piloto lo usa.
+- **Habitantes de la era** (`assets/historia/habitantes.ron`): actor, lugar, desplazamiento y condiciones de presencia.
+  `colocar_habitantes` los pone en la casilla pisable más cercana y los recoloca cuando cambian las obras.
+- **Obras en vivo:** `World::actualizar_obras` compara las banderas de la historia con las del `Mundo`; si cambian,
+  rehace el mundo abierto (`con_banderas`) y la vista vuelve a hornear. Tenochtitlan en 1376 usa `TemploEtapa`, el
+  templo doble de tres cuerpos, para que el islote conserve su paso de tierra.
+- **Decisiones mayores** (`fundacion.ron`): `tributo`, `tlatelolco` y `acama`. Cambian la rama de la misión, los
+  diálogos de los actores, las obras (mercado de Tlatelolco) y el grupo (guerrero águila, Cihuacóatl).
+- **Peleas de la historia:** el efecto `Guerreros(n)` hace aparecer guerreros humanos alrededor del héroe y cuenta sus
+  capturas en `capturas_mision`. Los pasos esperan `Bandera("capturas_mision", n)`.
+- **Cierre:** la escena `fin_era` termina con `FuegoNuevo`. Las escenas que pide otra escena se encolan
+  (`en_efectos_de_escena`). `fuego_nuevo` despierta en 1455 y marca `fin_tramo`.
+- **Piloto de la era** (`rpg/piloto.rs`, `QZ_AUTO=era`, `World::piloto_opcion`): va hacia el actor del paso con A*
+  (ruta guardada), habla, elige la opción indicada, pelea y captura.
+- **Arreglos de paso:** el piloto da las diagonales por la casilla libre de al lado; los objetivos caben en el
+  rastreador.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

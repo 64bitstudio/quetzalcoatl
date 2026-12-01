@@ -41,6 +41,9 @@ pub struct Paso {
     pub id: String,
     /// Lo que dice el diario.
     pub objetivo: String,
+    /// A quién hay que ir a ver (actor): el rastreador da su rumbo y distancia, y el piloto va hacia él (074).
+    #[serde(default)]
+    pub hacia: Option<String>,
     pub salidas: Vec<Salida>,
 }
 
@@ -137,6 +140,8 @@ pub struct Entry {
     pub objetivo: Option<String>,
     pub rama: Option<String>,
     pub secundaria: bool,
+    /// Actor al que lleva el paso actual (074).
+    pub hacia: Option<String>,
 }
 
 /// El diario: primero las abiertas (en el orden de los datos), luego las cumplidas.
@@ -147,6 +152,7 @@ pub fn journal(states: &BTreeMap<String, QuestState>) -> Vec<Entry> {
         objetivo: (!s.terminada).then(|| m.pasos.iter().find(|p| p.id == s.paso).map(|p| p.objetivo.clone()).unwrap_or_default()),
         rama: s.rama.clone(),
         secundaria: m.secundaria,
+        hacia: (!s.terminada).then(|| m.pasos.iter().find(|p| p.id == s.paso).and_then(|p| p.hacia.clone())).flatten(),
     };
     let open = misiones().iter().filter_map(|m| states.get(&m.id).filter(|s| !s.terminada).map(|s| entry(m, s)));
     let done = misiones().iter().filter_map(|m| states.get(&m.id).filter(|s| s.terminada).map(|s| entry(m, s)));

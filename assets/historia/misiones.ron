@@ -12,12 +12,13 @@
             pasos: [
                 (
                     id: "pedir",
-                    objetivo: "Cruza los pasos del Mictlán y pide los huesos a Mictlantecuhtli.",
+                    objetivo: "Pide los huesos a Mictlantecuhtli.",
                     salidas: [(si: [Bandera("huesos", 1)], va: Some("huir"))],
                 ),
                 (id: "huir", objetivo: "Huye del Mictlán con los huesos.", salidas: [(si: [Bandera("prologo", 1)])]),
             ],
         ),
+        // ---- la era de la fundación (074): cada misión abre la siguiente; el año avanza por hitos
         (
             id: "fundacion",
             nombre: "La fundación",
@@ -27,6 +28,7 @@
                 (
                     id: "hablar",
                     objetivo: "Habla con Tenoch frente al templo de tule.",
+                    hacia: Some("tenoch"),
                     salidas: [
                         (si: [Igual("tenoch_trato", 1)], va: Some("recorrer"), rama: Some("dios")),
                         (si: [Igual("tenoch_trato", 2)], va: Some("recorrer"), rama: Some("testigo")),
@@ -34,11 +36,90 @@
                 ),
                 (
                     id: "recorrer",
-                    objetivo: "Recorre la cuenca y vuelve con Tenoch: Tlatelolco, Chapultepec, Azcapotzalco.",
+                    objetivo: "Recorre el islote y vuelve con Tenoch.",
+                    hacia: Some("tenoch"),
                     salidas: [(si: [Visto("te2")])],
                 ),
             ],
-            recompensa: [Xp(40)],
+            recompensa: [Xp(40), Mision("chinampas")],
+        ),
+        (
+            id: "chinampas",
+            nombre: "Sembrar sobre el agua",
+            dada_por: "tenoch",
+            lugar: "Tenochtitlan",
+            pasos: [
+                (id: "xochimilco", objetivo: "Aprende en Xochimilco a sembrar sobre el agua.", hacia: Some("xochimilca"), salidas: [(si: [Visto("xo1")], va: Some("volver"))]),
+                (id: "volver", objetivo: "Lleva a Tenoch lo que aprendiste.", hacia: Some("tenoch"), salidas: [(si: [Visto("te_chinampas")])]),
+            ],
+            recompensa: [Xp(40), Pon("chinampas_tenochtitlan", 1), Mision("tributo")],
+        ),
+        (
+            id: "tributo",
+            nombre: "El tributo de Azcapotzalco",
+            dada_por: "tenoch",
+            lugar: "Tenochtitlan",
+            pasos: [
+                (
+                    id: "azcapotzalco",
+                    objetivo: "Azcapotzalco pide tributo: ve a escucharlo.",
+                    hacia: Some("recaudador"),
+                    salidas: [
+                        (si: [Igual("tributo", 1)], va: Some("flotante"), rama: Some("astucia")),
+                        (si: [Igual("tributo", 2)], va: Some("pelea"), rama: Some("desafio")),
+                    ],
+                ),
+                (id: "flotante", objetivo: "Vuelve con Tenoch: hay que cumplir el tributo.", hacia: Some("tenoch"), salidas: [(si: [Visto("te_tributo")])]),
+                (
+                    id: "pelea",
+                    objetivo: "Somete y captura a los guerreros tepanecas.",
+                    salidas: [(si: [Bandera("capturas_mision", 2)], efectos: [Recluta("aguila")])],
+                ),
+            ],
+            recompensa: [Xp(50), Anio(1337), Mision("tlatelolco")],
+        ),
+        (
+            id: "tlatelolco",
+            nombre: "El islote del norte",
+            dada_por: "tenoch",
+            lugar: "Tenochtitlan",
+            pasos: [
+                (id: "tenoch", objetivo: "Tenoch quiere hablar del islote del norte.", hacia: Some("tenoch"), salidas: [(si: [Visto("te_tlatelolco")], va: Some("tlatelolco"))]),
+                (
+                    id: "tlatelolco",
+                    objetivo: "Habla en Tlatelolco con los que se separaron.",
+                    hacia: Some("tlatelolca"),
+                    salidas: [(si: [Igual("tlatelolco", 1)], rama: Some("hermanos")), (si: [Igual("tlatelolco", 2)], rama: Some("rivales"))],
+                ),
+            ],
+            recompensa: [Xp(50), Anio(1376), Pon("tenoch_murio", 1), Escena("acamapichtli"), Mision("acamapichtli")],
+        ),
+        (
+            id: "acamapichtli",
+            nombre: "Un señor de linaje tolteca",
+            dada_por: "xolotl",
+            lugar: "Tenochtitlan",
+            pasos: [
+                (
+                    id: "culhuacan",
+                    objetivo: "Busca en Culhuacan a Acamapichtli, el elegido.",
+                    hacia: Some("acamapichtli"),
+                    salidas: [(si: [Igual("acama", 1)], rama: Some("revelado")), (si: [Igual("acama", 2)], rama: Some("oculto"))],
+                ),
+            ],
+            recompensa: [Xp(60), Pon("templo_de_piedra", 1), Pon("ciudad_crece", 1), Anio(1426), Pon("maxtla", 1), Escena("chimalpopoca"), Mision("maxtla")],
+        ),
+        (
+            id: "maxtla",
+            nombre: "La guerra tepaneca",
+            dada_por: "itzcoatl",
+            lugar: "Tenochtitlan",
+            pasos: [
+                (id: "itzcoatl", objetivo: "Habla con Itzcóatl en Tenochtitlan.", hacia: Some("itzcoatl"), salidas: [(si: [Visto("it1")], va: Some("texcoco"))]),
+                (id: "texcoco", objetivo: "Busca a Nezahualcóyotl cerca de Texcoco.", hacia: Some("nezahualcoyotl"), salidas: [(si: [Visto("ne1")], va: Some("guerra"))]),
+                (id: "guerra", objetivo: "Somete y captura a los guerreros tepanecas.", salidas: [(si: [Bandera("capturas_mision", 3)])]),
+            ],
+            recompensa: [Xp(80), Anio(1428), Pon("triple_alianza", 1), Escena("fin_era")],
         ),
     ],
 )

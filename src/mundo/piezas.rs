@@ -281,8 +281,18 @@ pub fn casa(lz: &mut dyn Lienzo, x0: i32, y0: i32, z0: i32, sw: i32, sd: i32, sh
 /// El templo doble (Huitzilopochtli en rojo, Tláloc en azul) con escalinatas hacia +y, sobre una base de 60×60
 /// vóxeles centrada en `(cx, cy)`.
 pub fn templo(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
-    let base = 30;
-    for k in 0..4 {
+    templo_cuerpos(lz, cx, cy, z0, 4);
+}
+
+/// El templo doble en una etapa temprana (074): tres cuerpos en vez de cuatro, 48 vóxeles de lado. Es el de
+/// Tenochtitlan en tiempos de Acamapichtli: cabe en el islote y deja paso alrededor.
+pub fn templo_etapa(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
+    templo_cuerpos(lz, cx, cy, z0, 3);
+}
+
+fn templo_cuerpos(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32, cuerpos: i32) {
+    let base = 12 + 6 * (cuerpos - 1);
+    for k in 0..cuerpos {
         let h = base - 6 * k;
         let zk = z0 + 7 * k;
         lz.fill(cx - h, cy - h, zk, cx + h, cy + h, zk + 7, STONE);
@@ -294,8 +304,8 @@ pub fn templo(lz: &mut dyn Lienzo, cx: i32, cy: i32, z0: i32) {
             }
         }
     }
-    let ztop = z0 + 28;
-    let htop = base - 18;
+    let ztop = z0 + 7 * cuerpos;
+    let htop = 12;
     for (sx0, sx1) in [(cx - 11, cx - 2), (cx + 2, cx + 11)] {
         for y in (cy + htop)..(cy + htop + 30) {
             let hz = ztop - (y - (cy + htop));

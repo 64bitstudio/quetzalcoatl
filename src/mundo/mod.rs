@@ -914,8 +914,8 @@ mod tests {
         let z0 = m.casilla(tx, ty).alt as i32;
         assert_eq!(m.get(cx - 9, cy - 9, z0 + 2), mat::ADOBE, "plataforma de tierra en 1325");
         let m3 = m.con_banderas(["templo_de_piedra".to_string()].into_iter().collect());
-        assert_eq!(m3.get(cx - 25, cy - 25, z0 + 2), mat::STONE, "templo de piedra con la bandera");
-        assert_ne!(m.get(cx - 25, cy - 25, z0 + 2), mat::STONE);
+        assert_eq!(m3.get(cx - 20, cy - 20, z0 + 2), mat::STONE, "templo de piedra con la bandera");
+        assert_ne!(m.get(cx - 20, cy - 20, z0 + 2), mat::STONE);
     }
 
     #[test]

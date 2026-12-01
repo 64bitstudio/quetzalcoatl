@@ -6,6 +6,14 @@
         (id: "xolotl", nombre: "Xólotl", color: 0xc8a070, letra: Some('x')),
         // el mundo abierto (ticket 067): Tenoch, guía de los mexicas en la fundación
         (id: "tenoch", nombre: "Tenoch", color: 0xf2e6c9, letra: Some('t')),
+        // la era de la fundación (074): habitantes del mundo abierto, no aparecen en los mapas de archivo
+        (id: "xochimilca", nombre: "Chinampero de Xochimilco", color: 0x9ccf7a, letra: Some('u')),
+        (id: "recaudador", nombre: "Recaudador tepaneca", color: 0xc89a6a, letra: Some('f')),
+        (id: "tlatelolca", nombre: "Tlatelolca", color: 0xd8c08a, letra: Some('L')),
+        (id: "acamapichtli", nombre: "Acamapichtli", color: 0xf0d8a0, letra: Some('O')),
+        (id: "itzcoatl", nombre: "Itzcóatl", color: 0xa0b0c8, letra: Some('+')),
+        (id: "nezahualcoyotl", nombre: "Nezahualcóyotl", color: 0xb8e0a0, letra: Some('=')),
+        (id: "maxtla", nombre: "Maxtla", color: 0xb07060),
         (id: "ehecatl", nombre: "Eco de Ehécatl", color: 0x9ad8ff, letra: Some('e')),
         (id: "macehualtin", nombre: "Los primeros humanos", color: 0xf0dcb0, letra: Some('m')),
         (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060, letra: Some('g')),

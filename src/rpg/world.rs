@@ -299,6 +299,47 @@ pub fn rango(cautivos: u32) -> &'static Rango {
     rangos().iter().rev().find(|r| cautivos >= r.cautivos).unwrap_or(&rangos()[0])
 }
 
+/// Un habitante del mundo abierto (`assets/historia/habitantes.ron`, ticket 074).
+#[derive(serde::Deserialize)]
+struct Habitante {
+    actor: String,
+    lugar: String,
+    cerca: (i32, i32),
+    #[serde(default)]
+    si: Vec<super::script::Cond>,
+}
+
+#[derive(serde::Deserialize)]
+struct Habitantes {
+    habitantes: Vec<Habitante>,
+}
+
+fn habitantes() -> &'static Vec<Habitante> {
+    static H: std::sync::OnceLock<Vec<Habitante>> = std::sync::OnceLock::new();
+    H.get_or_init(|| ron::from_str::<Habitantes>(include_str!("../../assets/historia/habitantes.ron")).expect("assets/historia/habitantes.ron").habitantes)
+}
+
+/// Pone a los habitantes de la era (074) en la casilla pisable más cercana a su lugar, sobre el mundo tal como está
+/// (con sus obras). Se repite cuando las obras cambian, para que ninguna casa nueva les caiga encima.
+fn colocar_habitantes(zone: &mut Zone) {
+    let cu = crate::mundo::cuenca::cuenca();
+    let letras: Vec<u8> = habitantes().iter().filter_map(|h| super::script::actor(&h.actor).and_then(|a| a.letra)).map(|l| l as u8).collect();
+    zone.extra.retain(|_, c| !matches!(c, Cell::Npc(k) if letras.contains(k)));
+    for h in habitantes() {
+        let Some(l) = cu.lugares.iter().find(|l| l.nombre == h.lugar) else { continue };
+        let Some(letra) = super::script::actor(&h.actor).and_then(|a| a.letra) else { continue };
+        let (lx, ly) = crate::mundo::cuenca::Cuenca::en_mundo(l);
+        let p = cerca_pisable(zone, (lx + h.cerca.0, ly + h.cerca.1), None);
+        zone.extra.insert(p, Cell::Npc(letra as u8));
+        if !h.si.is_empty() {
+            zone.presence.insert(letra as u8, h.si.clone());
+        }
+    }
+}
+
+/// La ruta del piloto de la era: destino, casillas y un contador libre (074).
+pub(super) type RutaPiloto = ((i32, i32), Vec<(i32, i32)>, u32);
+
 /// Datos del reloj del mundo (`assets/datos/reloj.ron`, ticket 069).
 #[derive(serde::Deserialize)]
 pub struct Reloj {
@@ -347,6 +388,12 @@ pub struct World {
     pub mundo_vuelta: Option<(Zone, Vec2)>,
     /// Modo dios (073): nada daña al héroe. Para los pilotos (`QZ_DIOS=1`).
     pub dios: bool,
+    /// Qué opción elige el piloto de la era en cada decisión (074).
+    pub piloto_opcion: usize,
+    /// Se están aplicando los efectos de una escena: las escenas que pidan esperan su turno (074).
+    en_efectos_de_escena: bool,
+    /// Ruta del piloto de la era: destino y casillas (se recalcula cada tanto, 074).
+    pub(super) ruta_piloto: std::cell::RefCell<RutaPiloto>,
     /// Lo explorado del mundo abierto, una casilla por bit (se guarda, 068).
     pub explorado: crate::iso::hud::Explorado,
     /// Era (1 = la fundación) y año de la historia (068; los mueve el reloj y la era, 069 y 074).
@@ -567,6 +614,10 @@ impl World {
         let tenoch = cerca_pisable(&zone, (tx - 2, ty + 5), Some(start));
         zone.start = Some(zone::tile_center(start.0 as usize, start.1 as usize));
         zone.extra.insert(tenoch, Cell::Npc(b't'));
+        // Tenoch muere hacia 1363: después de la misión de Tlatelolco ya no está (074)
+        zone.presence.insert(b't', vec![super::script::Cond::SinBandera("tenoch_murio".into())]);
+        // los demás habitantes de la era, en las afueras de su lugar (074)
+        colocar_habitantes(&mut zone);
         // los altares del viento del mundo (070)
         for (a, _) in m.altares() {
             zone.extra.insert(a, Cell::Altar);
@@ -607,6 +658,9 @@ impl World {
             zone,
             mundo_vuelta: None,
             dios: false,
+            en_efectos_de_escena: false,
+            piloto_opcion: 0,
+            ruta_piloto: Default::default(),
             explorado: Default::default(),
             era: 1,
             anio: 1325,
@@ -817,6 +871,23 @@ impl World {
         i
     }
 
+    /// Las obras de la cuenca siguen a las banderas de la historia (074): si cambió alguna de las que piden o
+    /// excluyen obras, el mundo abierto se rehace con ellas (la vista lo nota y vuelve a hornear).
+    pub fn actualizar_obras(&mut self) {
+        let Some(m) = self.zone.abierto.clone() else { return };
+        let quiere: std::collections::BTreeSet<String> = crate::mundo::cuenca::cuenca()
+            .obras
+            .iter()
+            .flat_map(|o| o.si.iter().chain(o.no.iter()))
+            .filter(|b| self.flags.get(*b).is_some_and(|&v| v > 0))
+            .cloned()
+            .collect();
+        if *m.banderas != quiere {
+            self.zone.abierto = Some(std::sync::Arc::new(m.con_banderas(quiere)));
+            colocar_habitantes(&mut self.zone);
+        }
+    }
+
     /// ¿Se dibuja en isométrico? El mundo abierto y las dimensiones (067, 072).
     pub fn isometrica(&self) -> bool {
         self.zone.abierto.is_some() || self.zone.dungeon
@@ -849,6 +920,7 @@ impl World {
         self.kills += 1;
         let antes = rango(self.cautivos()).nombre.clone();
         *self.flags.entry("cautivos".into()).or_insert(0) += 1;
+        *self.flags.entry("capturas_mision".into()).or_insert(0) += 1;
         self.gain_xp(f.kind.stats().xp + 10);
         let r = rango(self.cautivos());
         self.notice = Some((
@@ -856,6 +928,29 @@ impl World {
             NOTICE_TIME,
         ));
         self.sfx.push(super::music::Sfx::Tambor);
+    }
+
+    /// Aparecen `n` guerreros humanos (tepanecas) alrededor del héroe, en suelo pisable (074).
+    pub fn guerreros(&mut self, n: u32) {
+        self.flags.insert("capturas_mision".into(), 0);
+        let c = self.hero_center();
+        let t = ((c.x / TS) as i32, (c.y / TS) as i32);
+        let mut puestos = 0;
+        for r in 3..12 {
+            for k in 0..16 {
+                if puestos >= n {
+                    return;
+                }
+                let a = k as f32 / 16.0 * std::f32::consts::TAU + r as f32;
+                let p = (t.0 + (a.cos() * r as f32) as i32, t.1 + (a.sin() * r as f32) as i32);
+                let centro = vec2(p.0 as f32 * TS + 8.0, p.1 as f32 * TS + 8.0);
+                if super::path::walkable(&self.zone, p) && !self.foes.iter().any(|f| (f.center() - centro).length() < 2.0 * TS) {
+                    let kind = if puestos % 3 == 2 { FoeKind::Arquero } else { FoeKind::Escudo };
+                    self.foes.push(Foe::humano(kind, zone::tile_center(p.0 as usize, p.1 as usize)));
+                    puestos += 1;
+                }
+            }
+        }
     }
 
     /// El altar al alcance, si hay (tile).
@@ -1157,6 +1252,11 @@ impl World {
     pub fn try_trigger(&mut self, t: &super::scene::Disparador) -> bool {
         let found = super::scene::escenas().iter().position(|e| &e.disparador == t && (e.repite || !self.seen_scenes.contains(&e.id)) && self.with_facts(|f| e.si.iter().all(|c| c.ok(f))));
         match found {
+            // pedida por los efectos de otra escena (el Fuego Nuevo al cerrar la era, 074): corre cuando esa termine
+            Some(i) if self.en_efectos_de_escena => {
+                self.queued_scene = Some(i);
+                true
+            }
             Some(i) => {
                 self.start_scene(i);
                 true
@@ -1192,7 +1292,9 @@ impl World {
             run.step(dt, super::scene::Ctl { advance: input.talk || input.attack, fast: input.attack_down }, hero_cam);
         }
         let effects = std::mem::take(&mut run.effects);
+        self.en_efectos_de_escena = true;
         self.apply_effects(&effects);
+        self.en_efectos_de_escena = false;
         self.scene_sounds.append(&mut run.sounds);
         // el héroe va donde su actor
         if let Some(h) = run.actors.get(super::scene::HERO) {
@@ -1283,6 +1385,7 @@ impl World {
                 Efecto::FuegoNuevo => self.fuego_nuevo(),
                 Efecto::Anio(a) => self.anio = *a,
                 // la escena que lo pide ya está a oscuras: el fundido de salida empieza en negro
+                Efecto::Guerreros(n) => self.guerreros(*n),
                 Efecto::Ir(z) => self.fade = Fade::Sale(zone::FADE_TIME, z.clone(), b'A'),
                 Efecto::Tonalli => {
                     let jdn = crate::calendar::today_jdn(macroquad::miniquad::date::now());
@@ -1394,6 +1497,7 @@ impl World {
             return;
         }
         if self.zone.abierto.is_some() {
+            self.actualizar_obras();
             let c = self.hero_center();
             self.explorado.marcar((c.x / TS) as i32, (c.y / TS) as i32, 14);
             // el reloj corre mientras se juega (no en escenas ni conversaciones)
@@ -3011,6 +3115,70 @@ mod tests {
         // despierta en la cuenca, frente al templo de tule (el inicio del mundo)
         let inicio = World::abierto(21).hero.pos;
         assert!((w.hero.pos - inicio).length() < 2.0 * TS);
+    }
+
+    /// Juega la era con el piloto en modo dios, eligiendo siempre la opción `opcion`; devuelve el mundo y los años.
+    fn jugar_era(opcion: usize) -> (World, Vec<i32>, usize) {
+        use super::super::scene::Disparador;
+        let mut w = World::abierto(21);
+        w.dios = true;
+        w.piloto_opcion = opcion;
+        let obras0 = w.zone.abierto.as_ref().unwrap().obras.dibujos.len();
+        assert!(w.try_trigger(&Disparador::EntrarZona(zone::MUNDO.into())), "el despertar abre la era");
+        let mut anios = vec![w.anio];
+        let mut frames = 0u32;
+        while frames < 60 * 60 * 40 && !w.flags.contains_key("fin_tramo") {
+            let i = w.auto_era(frames);
+            w.update(1.0 / 60.0, i);
+            if anios.last() != Some(&w.anio) {
+                anios.push(w.anio);
+            }
+            frames += 1;
+        }
+        let estado: Vec<String> = super::super::quests::journal(&w.quests).iter().filter_map(|e| e.objetivo.clone().map(|o| format!("{}: {o}", e.nombre))).collect();
+        assert_eq!(w.flags.get("fin_tramo"), Some(&1), "llega al cierre (opción {opcion}, {frames} cuadros, años {anios:?}, misión {estado:?})");
+        (w, anios, obras0)
+    }
+
+    #[test]
+    fn the_god_mode_pilot_plays_the_founding_era_to_the_new_fire() {
+        let (w, anios, obras0) = jugar_era(0);
+        // el año avanzó por los hitos de la crónica
+        assert_eq!(anios, vec![1325, 1337, 1376, 1426, 1427, 1428, 1455]);
+        assert_eq!(w.era, 2, "el Fuego Nuevo abrió la era siguiente");
+        // la ciudad creció con obras visibles
+        let m = w.zone.abierto.clone().unwrap();
+        for b in ["chinampas_tenochtitlan", "templo_de_piedra", "ciudad_crece"] {
+            assert!(m.banderas.contains(b), "la obra {b} está en el mundo");
+        }
+        assert!(m.obras.dibujos.len() > obras0, "hay más obras que al empezar");
+        assert!(w.cautivos() >= 3, "capturó en la guerra tepaneca");
+    }
+
+    #[test]
+    fn each_major_decision_changes_a_companion_a_quest_a_dialog_or_the_city() {
+        use super::super::party::AllyKind;
+        let (a, _, _) = jugar_era(0);
+        let (b, _, _) = jugar_era(1);
+        let rama = |w: &World, m: &str| w.quests.get(m).and_then(|s| s.rama.clone());
+        let tiene = |w: &World, k: AllyKind| w.party.members.iter().any(|m| m.kind == k);
+        let dialogo = |w: &World, actor: &str| {
+            let mut w2 = World::con_zona(w.zone.clone());
+            w2.flags = w.flags.clone();
+            w2.with_facts(|f| script::pick(actor, f)).map(|(i, _)| script::script().dialogos[i].id.clone())
+        };
+        // 1. el tributo: cumplir con astucia o desafiar (misión distinta; desafiar trae al guerrero águila y otro trato)
+        assert_eq!((rama(&a, "tributo").as_deref(), rama(&b, "tributo").as_deref()), (Some("astucia"), Some("desafio")));
+        assert!(!tiene(&a, AllyKind::Aguila) && tiene(&b, AllyKind::Aguila), "desafiar suma al guerrero águila");
+        // 2. Tlatelolco: hermanos (mercado y chinampas en el islote del norte) o rivales
+        assert!(a.zone.abierto.as_ref().unwrap().banderas.contains("tlatelolco_mercado"));
+        assert!(!b.zone.abierto.as_ref().unwrap().banderas.contains("tlatelolco_mercado"));
+        assert_ne!(dialogo(&a, "tlatelolca"), dialogo(&b, "tlatelolca"), "el tlatelolca habla distinto");
+        // 3. Acamapichtli: revelarse o callar (callar trae a Cihuacóatl, la de Culhuacan)
+        assert!(!tiene(&a, AllyKind::Cihuacoatl) && tiene(&b, AllyKind::Cihuacoatl));
+        assert_ne!(dialogo(&a, "acamapichtli"), dialogo(&b, "acamapichtli"));
+        // los dos caminos llegan al cierre (lo comprueba `jugar_era`) y capturan en la guerra
+        assert!(b.cautivos() >= a.cautivos() + 2, "desafiar al tepaneca fue pelea: más cautivos");
     }
 
     #[test]

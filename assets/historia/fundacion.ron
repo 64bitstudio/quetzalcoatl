@@ -1,12 +1,14 @@
-// La fundación de Tenochtitlan (1325): los primeros diálogos en el mundo abierto (ticket 067). Borrador para el PO:
-// el guion completo de la era (arcos, decisiones, escenas) llega con el ticket 074.
+// La era de la fundación de Tenochtitlan (1325–1428), ticket 074 (`docs/definiciones/mundo-abierto-mexica.md`, HU-5).
+// Borrador para el PO. Tres decisiones mayores: el tributo (`tributo`), Tlatelolco (`tlatelolco`) y Acamapichtli
+// (`acama`). El orden importa: de cada actor se abre el primer diálogo no visto cuyas condiciones se cumplen.
 (
     dialogos: [
+        // ---- Tenoch (1325–1363)
         (id: "te1", actor: "tenoch", si: [SinBandera("tenoch_saludo")], nodos: [
             (
                 lineas: [
                     "¿Quién eres, viento que sopla del oriente? Somos los mexicas. Caminamos desde Aztlán.",
-                    "En este islote vimos al águila sobre el nopal. Aquí levantaremos la casa de Huitzilopochtli.",
+                    "En este islote vimos al águila sobre el nopal: la señal que buscábamos. Aquí levantaremos la casa de Huitzilopochtli.",
                 ],
                 opciones: [
                     (
@@ -25,9 +27,114 @@
             (id: "soy", lineas: ["Quetzalcóatl... los toltecas te recordaban. Que tu viento nos acompañe en el lago."]),
             (id: "mira", lineas: ["Mira, pues. Pero el lago no perdona a los que solo miran."]),
         ]),
+        (id: "te_chinampas", actor: "tenoch", si: [Mision("chinampas", "volver")], nodos: [(lineas: [
+            "¿Estacas de ahuejote, varas tejidas y lodo del fondo, capa sobre capa? Así le ganaremos tierra al lago.",
+            "Mañana empezamos. Que nadie diga que los mexicas no saben sembrar sobre el agua.",
+        ])]),
+        (id: "te_tributo", actor: "tenoch", si: [Mision("tributo", "flotante")], nodos: [(lineas: [
+            "Tezozómoc pidió una chinampa que flotara con su milpa ya crecida. Se burla de nosotros.",
+            "La hicimos de noche, con maíz, chile y calabaza. Y encima pusimos una garza empollando: sus pichones nacieron al llegar a Azcapotzalco.",
+            "Así lo cuentan los viejos, al menos. El tepaneca calló: los mexicas cumplen hasta lo imposible.",
+        ])]),
+        (id: "te_tlatelolco", actor: "tenoch", si: [Mision("tlatelolco", "tenoch")], nodos: [(lineas: [
+            "Han pasado los años, señor del viento. Algunos de los nuestros se fueron al islote del norte, a Tlatelolco.",
+            "Dicen que allá no los manda nadie. Ve con ellos: tú sabrás si son hermanos o rivales.",
+        ])]),
         (id: "te2", actor: "tenoch", si: [Bandera("tenoch_saludo", 1)], nodos: [(lineas: [
             "Pagamos tributo a Azcapotzalco y el tule no alcanza para todos.",
             "Recorre la cuenca, señor del viento: mira con tus ojos lo que somos y lo que nos rodea.",
         ])]),
+        // ---- Xochimilco: las chinampas
+        (id: "xo1", actor: "xochimilca", si: [Mision("chinampas", "xochimilco")], nodos: [(lineas: [
+            "¿Los mexicas quieren sembrar en el agua? Mira: clavas estacas de ahuejote en el fondo y tejes varas entre ellas.",
+            "Luego subes lodo y plantas acuáticas, capa sobre capa, hasta que asoma la tierra. Los ahuejotes echan raíz y la sostienen.",
+            "El lago da de comer a quien lo trabaja. Díselo a tu gente.",
+        ])]),
+        (id: "xo2", actor: "xochimilca", nodos: [(lineas: ["Mi chinampa da cuatro cosechas si el agua no sube. El lago da de comer a quien lo trabaja."])]),
+        // ---- Azcapotzalco: el tributo (decisión 1)
+        (id: "rc1", actor: "recaudador", si: [Mision("tributo", "azcapotzalco")], nodos: [
+            (
+                lineas: [
+                    "Tezozómoc, señor de Azcapotzalco, os dejó vivir en ese islote. A cambio, tributo.",
+                    "Este año quiere una chinampa que flote hasta aquí con su milpa crecida. Si no, que los mexicas busquen otro lago.",
+                ],
+                opciones: [
+                    (texto: "Los mexicas cumplirán, por imposible que parezca.", efectos: [Pon("tributo", 1)], va: Some("cumple")),
+                    (texto: "Los mexicas no son siervos de Azcapotzalco.", efectos: [Pon("tributo", 2)], va: Some("reta"), recuerda: true),
+                ],
+            ),
+            (id: "cumple", lineas: ["Ya veremos. Tezozómoc ríe poco, pero ríe cuando alguien lo sorprende."]),
+            (id: "reta", lineas: ["¿Un viento extranjero habla por ellos? Guerreros, enseñadle a callar."], efectos: [Guerreros(2)]),
+        ]),
+        (id: "rc2", actor: "recaudador", si: [Igual("tributo", 1), SinBandera("maxtla")], nodos: [(lineas: ["Tezozómoc todavía cuenta lo de la chinampa con la garza. Los mexicas cumplen."])]),
+        (id: "rc3", actor: "recaudador", si: [Igual("tributo", 2), SinBandera("maxtla")], nodos: [(lineas: ["Tus mexicas pagan, pero de mala gana. Azcapotzalco no olvida a quien le levantó la mano."])]),
+        (id: "rc4", actor: "recaudador", si: [Bandera("maxtla", 1)], nodos: [(lineas: ["Tezozómoc murió. Maxtla manda ahora, y Maxtla no perdona a nadie."])]),
+        (id: "rc0", actor: "recaudador", nodos: [(lineas: ["Todos los pueblos del lago pagan a Azcapotzalco: culhuas, xochimilcas, mexicas. Así es el orden tepaneca."])]),
+        // ---- Tlatelolco (1337, decisión 2)
+        (id: "tl1", actor: "tlatelolca", si: [Mision("tlatelolco", "tlatelolco")], nodos: [
+            (
+                lineas: [
+                    "Somos mexicas, como los de Tenochtitlan, pero aquí nadie nos manda. Este islote es nuestro.",
+                    "¿Vienes a llevarnos de vuelta?",
+                ],
+                opciones: [
+                    (
+                        texto: "Sigan su camino, pero como hermanos: que haya mercado entre los dos islotes.",
+                        efectos: [Pon("tlatelolco", 1), Pon("tlatelolco_mercado", 1)],
+                        va: Some("hermanos"),
+                    ),
+                    (texto: "Si se van, que se vayan solos. Tenochtitlan no los necesita.", efectos: [Pon("tlatelolco", 2)], va: Some("rivales"), recuerda: true),
+                ],
+            ),
+            (id: "hermanos", lineas: ["Un mercado... Sí. Aquí se juntarán las canoas de todo el lago."]),
+            (id: "rivales", lineas: ["Entonces Tlatelolco será Tlatelolco, y Tenochtitlan, Tenochtitlan."]),
+        ]),
+        (id: "tl2", actor: "tlatelolca", si: [Igual("tlatelolco", 1)], nodos: [(lineas: ["Nuestro tianguis está abierto para Tenochtitlan. Las canoas van y vienen todo el día."])]),
+        (id: "tl3", actor: "tlatelolca", si: [Igual("tlatelolco", 2)], nodos: [(lineas: ["Dos islotes, dos pueblos. No nos busques, viento de Tenochtitlan."])]),
+        (id: "tl0", actor: "tlatelolca", nodos: [(lineas: ["Los mexicas de este islote miramos al norte, al Tepeyac. Allá también hay dioses."])]),
+        // ---- Culhuacan: Acamapichtli (1376, decisión 3)
+        (id: "ac1", actor: "acamapichtli", si: [Mision("acamapichtli", "culhuacan")], nodos: [
+            (
+                lineas: [
+                    "Los mexicas me piden que sea su tlatoani. Mi madre es mexica; mi padre, de linaje culhua.",
+                    "Dicen que los culhuas guardan la sangre de los toltecas, la de Tollan. ¿Quién eres tú, que me miras así?",
+                ],
+                opciones: [
+                    (
+                        texto: "Soy Quetzalcóatl, el de Tollan. Gobierna bien a mi gente.",
+                        efectos: [Pon("acama", 1)],
+                        va: Some("revela"),
+                    ),
+                    (texto: "Solo un viento. Ve con ellos: te esperan.", efectos: [Pon("acama", 2), Recluta("cihuacoatl")], va: Some("calla"), recuerda: true),
+                ],
+            ),
+            (id: "revela", lineas: ["...Señor de Tollan. En Tenochtitlan tendrás tu lugar junto a Huitzilopochtli, te lo juro."]),
+            (
+                id: "calla",
+                actor: Some("cihuacoatl"),
+                lineas: ["Un dios que calla y camina con los hombres... Soy Cihuacóatl, la de Culhuacan. Iré contigo a ver qué hacen esos mexicas."],
+            ),
+        ]),
+        (id: "ac2", actor: "acamapichtli", si: [Igual("acama", 1)], nodos: [(lineas: ["Señor de Tollan: el templo de Tenochtitlan ya es de piedra, y en él te recuerdan."])]),
+        (id: "ac3", actor: "acamapichtli", si: [Igual("acama", 2)], nodos: [(lineas: ["Un viento me acompañó desde Culhuacan. Desde entonces gobierno con calma."])]),
+        (id: "ac0", actor: "acamapichtli", nodos: [(lineas: ["Culhuacan es vieja: aquí se guarda la memoria de Tollan."])]),
+        // ---- la guerra tepaneca (1426–1428)
+        (id: "it1", actor: "itzcoatl", si: [Mision("maxtla", "itzcoatl")], nodos: [(lineas: [
+            "Maxtla mató a Chimalpopoca, nuestro tlatoani. Ahora me eligieron a mí, Itzcóatl.",
+            "Solos no podemos con Azcapotzalco. Busca a Nezahualcóyotl de Texcoco: a él también le quitaron todo.",
+        ])]),
+        (id: "it2", actor: "itzcoatl", si: [Igual("tlatelolco", 1)], nodos: [(lineas: ["Tlatelolco pelea a nuestro lado. Hiciste bien en llamarlos hermanos."])]),
+        (id: "it3", actor: "itzcoatl", nodos: [(lineas: ["Azcapotzalco caerá. Después, el lago será de quien lo trabaja."])]),
+        (id: "ne1", actor: "nezahualcoyotl", si: [Mision("maxtla", "texcoco")], nodos: [
+            (
+                lineas: [
+                    "Los tepanecas mataron a mi padre y me quitaron Texcoco. Llevo años escondido.",
+                    "Tenochtitlan, Texcoco y Tlacopan, juntos: así cae Azcapotzalco.",
+                ],
+                sigue: Some("emboscada"),
+            ),
+            (id: "emboscada", actor: Some("quetzalcoatl"), lineas: ["¡Cuidado! Guerreros tepanecas nos siguieron hasta aquí."], efectos: [Guerreros(3)]),
+        ]),
+        (id: "ne2", actor: "nezahualcoyotl", nodos: [(lineas: ["Cuando esto acabe, Texcoco volverá a ser casa de cantos y de leyes."])]),
     ],
 )
