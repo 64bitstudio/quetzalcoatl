@@ -28,6 +28,12 @@ cargo clippy --all-targets -- -D warnings
 
 ## Progreso guardado
 
+**Modo cenital (RPG):** 3 ranuras en `<datos del usuario>/quetzalcoatl/rpg-1.json`…`rpg-3.json` y `opciones.json`. Se
+guarda al orar en un altar (E) y al caer. El progreso del juego de plataformas (`save.json`) se respalda una vez en
+`save.v1.bak` y no se migra (decisión del PO, regla 9).
+
+**Juego de plataformas:**
+
 Se guarda solo en un JSON local (ver `docs/BASE_DE_DATOS.md` para la ruta y el formato). Para probar sin tocar tu
 progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 
@@ -41,6 +47,8 @@ QZ_SCENE=cenital QZ_HOJA=enemigos cargo run     # hoja de enemigos en sus tres v
 QZ_SCENE=cenital QZ_ZONA=bestias cargo run      # sala con las cinco bestias de los biomas
 QZ_SCENE=cenital QZ_ZONA=trampas cargo run      # pasillo de trampas
 QZ_SCENE=cenital QZ_BOLSA=xiuhcoatl,atole QZ_MENU=elegir cargo run   # objetos a la bolsa y menú abierto (equipo|elegir|bolsa|estado|opciones)
+QZ_SCENE=cenital QZ_SAVE_DIR=/tmp/qz QZ_RANURA=1 cargo run   # guarda en otra carpeta, en la ranura 1 (sin QZ_RANURA ni QZ_ZONA sale la pantalla de ranuras)
+QZ_SCENE=cenital QZ_VIDA=0 QZ_FRAMES=40 QZ_SHOT=shots/c.png cargo run   # captura de "Caíste" (QZ_TITULO=1: de la pantalla de ranuras)
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 QZ_SCENE=cenital QZ_HOJA=frente cargo run       # hoja de animaciones del héroe (frente|espaldas|lado)

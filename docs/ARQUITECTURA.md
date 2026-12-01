@@ -324,6 +324,15 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - Opciones: pantalla completa, volver y salir.
   - **Navegación:** lógica pura (`Menu::navigate` → `MenuAction`).
   - **Contraste:** colores con prueba de contraste ≥ 4.5 sobre el panel y sobre la selección.
+- **Guardado v2 y muerte híbrida (ticket 039, `rpg/save.rs`):**
+  - **Archivos:** 3 ranuras `rpg-1.json`…`rpg-3.json` y `opciones.json` (pantalla completa, última ranura) en el directorio de datos; `QZ_SAVE_DIR` lo cambia.
+  - **Robustez:** escritura atómica y respaldo de archivos dañados o de otra versión (`*.json.bak`). Cada campo tiene valor por defecto.
+  - **Contenido de `Partida`:** zona y altar de reaparición, nivel, experiencia, vida, tonalli, cacao, bolsa, equipo puesto, banderas de historia, diálogos y avisos vistos, tiempo jugado, muertes, bajas, esquivas perfectas y progreso por mazmorra.
+  - **Rompe compatibilidad** (regla 9, VoBo 2026-11-30): el `save.json` del plataformas (v1) se copia a `save.v1.bak` sin borrarse y no se migra. El modo cenital ya no lo lee para los diálogos (`World::refresh_ctx` los saca de la partida).
+  - **Altares (`X`):** se ora con E y el altar guarda, cura, llena el tonalli y marca dónde reaparecer. El altar activo se ve encendido y alumbra.
+  - **Muerte:** con la vida en 0 sale "Caíste" 1.6 s. Luego se reaparece curado junto al último altar, con nivel, experiencia, equipo e inventario, sin los dones de la mazmorra y con la mitad del cacao sin gastar (P1); la partida se guarda.
+  - **Cacao:** cada derrota da la mitad de su experiencia en cacao.
+  - **Pantalla de ranuras al entrar al modo cenital:** muestra zona, nivel y tiempo jugado; `QZ_RANURA` la salta y, sin ranura, no se guarda nada.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 

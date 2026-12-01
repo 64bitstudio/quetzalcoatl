@@ -121,6 +121,8 @@ pub struct Hero {
     pub inv: Inventory,
     /// Atributos que dan los dones de la mazmorra actual: se pierden al salir de ella.
     pub boons: Attrs,
+    /// Moneda (cacao). Al caer se pierde la mitad de lo que no se ha gastado (P1).
+    pub cacao: u32,
 }
 
 impl Hero {
@@ -151,6 +153,7 @@ impl Hero {
             level: Level::default(),
             inv: Inventory::default(),
             boons: Attrs::default(),
+            cacao: 0,
         };
         h.recompute();
         h.hp = h.max_hp;
@@ -214,7 +217,22 @@ pub struct World {
     pub kills: u32,
     /// Trampas de la zona (ticket 035).
     pub traps: Vec<Trap>,
+    /// Dónde se reaparece al caer: zona y altar (ticket 039). Sin altar, en el inicio de la zona.
+    pub respawn: (String, Option<(usize, usize)>),
+    /// Caído: segundos desde que la vida llegó a 0.
+    pub dead: Option<f32>,
+    pub deaths: u32,
+    /// Segundos jugados en la partida.
+    pub play_time: f64,
+    /// El bucle debe guardar la ranura (se tocó un altar o se cayó).
+    pub want_save: bool,
+    /// Progreso de las mazmorras y banderas de la historia (se guardan con la partida).
+    pub dungeons: std::collections::BTreeMap<u8, super::save::Mazmorra>,
+    pub flags: std::collections::BTreeMap<String, i32>,
 }
+
+/// Cuánto dura la pantalla de "Caíste" antes de reaparecer.
+pub const DEATH_TIME: f32 = 1.6;
 
 /// Proyectil enemigo (ticket 033).
 #[derive(Clone, Copy, Debug)]
@@ -297,6 +315,13 @@ impl World {
             projs: Vec::new(),
             kills: 0,
             traps: Vec::new(),
+            respawn: ("tamoanchan".into(), None),
+            dead: None,
+            deaths: 0,
+            play_time: 0.0,
+            want_save: false,
+            dungeons: Default::default(),
+            flags: Default::default(),
         };
         w.spawn_foes();
         w.snap_camera();
@@ -338,6 +363,126 @@ impl World {
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
+    }
+
+    /// El altar al alcance, si hay (tile).
+    pub fn altar_in_reach(&self) -> Option<(usize, usize)> {
+        let c = self.hero_center();
+        self.zone.tiles_of(Cell::Altar).into_iter().find(|&(x, y)| (vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0) - c).length() <= TALK_REACH)
+    }
+
+    /// Tocar un altar: cura, llena el tonalli, marca el punto de reaparición y pide guardar.
+    pub fn use_altar(&mut self, a: (usize, usize)) {
+        self.hero.hp = self.hero.max_hp;
+        self.hero.tonalli = self.hero.tonalli_max();
+        self.respawn = (self.zone.id.clone(), Some(a));
+        self.want_save = true;
+        self.notice = Some(("El altar de Quetzalcóatl guarda tu camino.".into(), NOTICE_TIME));
+    }
+
+    /// Dónde reaparecer junto a un altar: el primer tile pisable de alrededor (abajo primero).
+    fn beside(z: &Zone, a: (usize, usize)) -> Option<Vec2> {
+        [(0, 1), (-1, 1), (1, 1), (-1, 0), (1, 0), (0, -1)].iter().find_map(|&(dx, dy)| {
+            let (x, y) = (a.0 as i32 + dx, a.1 as i32 + dy);
+            (x >= 0 && y >= 0 && super::path::walkable(z, (x, y))).then(|| zone::tile_center(x as usize, y as usize))
+        })
+    }
+
+    /// Muerte híbrida (D8 y P1): conserva nivel, experiencia, equipo e inventario; pierde los dones de la
+    /// mazmorra y la mitad del cacao sin gastar; reaparece curado en el último altar.
+    pub fn respawn_after_death(&mut self) {
+        self.dead = None;
+        let (keep, lost) = super::save::death_cacao(self.hero.cacao);
+        self.hero.cacao = keep;
+        self.hero.boons = Attrs::default();
+        self.hero.recompute();
+        self.hero.hp = self.hero.max_hp;
+        self.hero.tonalli = self.hero.tonalli_max();
+        self.hero.action = fight::Action::Libre;
+        self.hero.fall_t = None;
+        self.hero.frenzy = 0.0;
+        self.hero.frenzy_t = 0.0;
+        let (zone_id, altar) = self.respawn.clone();
+        self.enter(&zone_id, 0);
+        if let Some(p) = altar.and_then(|a| World::beside(&self.zone, a)) {
+            self.hero.pos = p;
+            self.hero.last_safe = p;
+            self.snap_camera();
+        }
+        self.hero.safe_t = 1.5;
+        if lost > 0 {
+            self.notice = Some((format!("Caíste. Perdiste {lost} de cacao."), NOTICE_TIME));
+        } else {
+            self.notice = Some(("Caíste, pero tu camino sigue.".into(), NOTICE_TIME));
+        }
+        self.want_save = true;
+    }
+
+    /// La partida para guardar.
+    pub fn to_partida(&self) -> super::save::Partida {
+        let h = &self.hero;
+        let (zona, altar) = self.respawn.clone();
+        let nombre_zona = zone::load(&zona).map(|z| z.name).unwrap_or_else(|_| zona.clone());
+        super::save::Partida {
+            zona,
+            nombre_zona,
+            altar,
+            nivel: h.level.level,
+            xp: h.level.xp,
+            vida: h.hp,
+            tonalli: h.tonalli,
+            cacao: h.cacao,
+            bolsa: h.inv.bag.iter().map(|s| (s.id.clone(), s.count)).collect(),
+            puesto: h.inv.worn.clone(),
+            banderas: self.flags.clone(),
+            dialogos_vistos: self.seen_dialogs.clone(),
+            avisos_vistos: self.seen.clone(),
+            tiempo: self.play_time,
+            muertes: self.deaths,
+            bajas: self.kills,
+            esquivas_perfectas: h.perfects,
+            mazmorras: self.dungeons.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// Continúa una partida guardada: en su altar (o en el inicio de su zona).
+    pub fn from_partida(p: &super::save::Partida) -> World {
+        let zona = if zone::load(&p.zona).is_ok() { p.zona.as_str() } else { "tamoanchan" };
+        let mut w = World::at(zona);
+        let h = &mut w.hero;
+        h.level = Level { level: p.nivel.max(1), xp: p.xp };
+        h.inv.bag = p.bolsa.iter().map(|(id, n)| super::inventory::Stack { id: id.clone(), count: *n }).collect();
+        if p.puesto.iter().any(|s| s.is_some()) {
+            h.inv.worn = p.puesto.clone();
+        }
+        h.cacao = p.cacao;
+        h.perfects = p.esquivas_perfectas;
+        h.recompute();
+        h.hp = if p.vida > 0 { p.vida.min(h.max_hp) } else { h.max_hp };
+        h.tonalli = if p.tonalli > 0.0 { p.tonalli.min(h.tonalli_max()) } else { h.tonalli_max() };
+        w.flags = p.banderas.clone();
+        w.seen_dialogs = p.dialogos_vistos.clone();
+        w.seen = p.avisos_vistos.clone();
+        w.play_time = p.tiempo;
+        w.deaths = p.muertes;
+        w.kills = p.bajas;
+        w.dungeons = p.mazmorras.clone();
+        w.respawn = (zona.to_string(), p.altar);
+        if let Some(pos) = p.altar.and_then(|a| World::beside(&w.zone, a)) {
+            w.hero.pos = pos;
+            w.hero.last_safe = pos;
+            w.snap_camera();
+        }
+        w.refresh_ctx();
+        w
+    }
+
+    /// Progreso que abre diálogos, a partir de la partida (ya no del guardado del juego anterior).
+    pub fn refresh_ctx(&mut self) {
+        let depth = self.dungeons.iter().filter(|(_, m)| m.superada).map(|(l, _)| *l).max().unwrap_or(0);
+        let visits: u32 = self.dungeons.values().map(|m| m.visitas).sum();
+        self.ctx = Ctx { runs: visits, deaths: self.deaths, victories: 0, depth, habitants: *self.flags.get("habitantes").unwrap_or(&0) as usize, codices: 0 };
     }
 
     /// Usa el primer consumible que cura (atajo R).
@@ -388,6 +533,21 @@ impl World {
 
     pub fn update(&mut self, dt: f32, input: Input) {
         self.time += dt;
+        self.play_time += dt as f64;
+        // caído: la pantalla de "Caíste" y luego se reaparece en el último altar
+        if let Some(t) = self.dead.as_mut() {
+            *t += dt;
+            if *t >= DEATH_TIME {
+                self.respawn_after_death();
+            }
+            return;
+        }
+        if self.hero.hp <= 0 {
+            self.dead = Some(0.0);
+            self.deaths += 1;
+            self.talk = None;
+            return;
+        }
         if let Some((_, t)) = self.notice.as_mut() {
             *t -= dt;
             if *t <= 0.0 {
@@ -415,6 +575,12 @@ impl World {
             return;
         }
         let wants_talk = input.talk || (input.attack && self.hero.action == fight::Action::Libre);
+        if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() && self.npc_in_reach().is_none() {
+            if let Some(a) = self.altar_in_reach() {
+                self.use_altar(a);
+                return;
+            }
+        }
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() {
             if let Some(npc) = self.npc_in_reach() {
                 let seen = |id: &str| self.seen_dialogs.contains(id);
@@ -550,6 +716,11 @@ impl World {
         for (x, y) in self.zone.exits.keys().flat_map(|l| self.zone.tiles_of(Cell::Salida(*l))) {
             v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0), 34.0, accent, 0.18));
         }
+        // altares: el encendido alumbra más
+        for (x, y) in self.zone.tiles_of(Cell::Altar) {
+            let lit = self.respawn.0 == self.zone.id && self.respawn.1 == Some((x, y));
+            v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS - 2.0), if lit { 48.0 } else { 26.0 }, hex(0xffb050), if lit { 0.3 } else { 0.12 }));
+        }
         // los enemigos que preparan un golpe se iluminan en rojo (como en el juego anterior)
         for f in self.foes.iter().filter(|f| f.winding_up()) {
             v.push(Light::new(f.body(), 30.0, hex(0xff3020), 0.3));
@@ -604,6 +775,7 @@ impl World {
         self.draw_telegraphs();
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
+            Altar(f32, f32, bool),
             Foe(usize),
             Pilar(f32, f32),
             Vasija(f32, f32),
@@ -618,6 +790,7 @@ impl World {
                 match self.zone.at(tx, ty) {
                     Cell::Pilar => ents.push((py + TS, Ent::Pilar(px, py))),
                     Cell::Vasija => ents.push((py + TS, Ent::Vasija(px, py))),
+                    Cell::Altar => ents.push((py + TS, Ent::Altar(px, py, self.respawn.0 == self.zone.id && self.respawn.1 == Some((tx as usize, ty as usize))))),
                     Cell::Arbol => ents.push((py + TS, Ent::Arbol(px, py, hash(tx as i64, ty as i64) % 3))),
                     Cell::Npc(k) if npc_present(k, &self.ctx) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
                     _ => {}
@@ -634,6 +807,11 @@ impl World {
                 Ent::Pilar(px, py) => {
                     draw_ellipse(px + 8.0, py + 13.0, 9.0, 3.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.3));
                     art.props.stela.draw(px + 8.0, py + 14.0, false, 0.5, WHITE, false);
+                }
+                Ent::Altar(px, py, lit) => {
+                    draw_ellipse(px + 8.0, py + 13.0, 11.0, 3.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+                    let s = if lit { &art.props.altar_lit } else { &art.props.altar };
+                    s.draw(px + 8.0, py + 14.0, false, 0.5, WHITE, false);
                 }
                 Ent::Vasija(px, py) => {
                     draw_ellipse(px + 8.0, py + 13.0, 7.0, 2.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.3));
@@ -687,8 +865,17 @@ impl World {
             if ((self.time * 2.0) as i32) % 2 == 0 {
                 font::draw("E", x + w - 16.0, y + h - 13.0, 1.0, crate::art::with_alpha(hex(0xc8b8a0), 0.9));
             }
+        } else if self.dead.is_some() {
         } else if self.npc_in_reach().is_some() && !self.fade.busy() {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
+        } else if self.altar_in_reach().is_some() && !self.fade.busy() {
+            font::draw_centered("E: orar en el altar (guardar)", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
+        }
+        if let Some(t) = self.dead {
+            let a = (t / 0.4).min(1.0);
+            draw_rectangle(0.0, 0.0, VW, VH, Color::new(0.08, 0.0, 0.02, 0.75 * a));
+            font::draw_centered("Caíste", VW / 2.0, VH / 2.0 - 8.0, 2.0, Color::new(1.0, 0.42, 0.35, a));
+            font::draw_centered("Vuelves al último altar con tu nivel y tu equipo.", VW / 2.0, VH / 2.0 + 14.0, 1.0, Color::new(0.95, 0.9, 0.8, a));
         }
         let fa = self.fade.alpha();
         if fa > 0.0 {
@@ -993,6 +1180,56 @@ mod tests {
         assert!(w.use_healing());
         assert_eq!(w.hero.hp, 6, "un tamal cura 4");
         assert_eq!(w.hero.inv.count("tamal"), 2);
+    }
+
+    #[test]
+    fn dying_keeps_level_equipment_and_bag_but_loses_boons_and_half_the_cacao() {
+        let mut w = World::at("sala5");
+        // el último altar tocado está en la sala de los cinco
+        let altar = w.zone.tiles_of(Cell::Altar)[0];
+        w.use_altar(altar);
+        w.hero.level = Level { level: 3, xp: 5 };
+        w.hero.inv.add("xiuhcoatl", 1);
+        w.hero.inv.equip("xiuhcoatl");
+        w.hero.cacao = 101;
+        w.hero.boons = Attrs { fuerza: 5, ..Default::default() };
+        w.hero.recompute();
+        let bag = w.hero.inv.clone();
+        w.enter("bestias", b'A');
+        w.hero.hp = 0;
+        for _ in 0..(60.0 * (DEATH_TIME + 0.2)) as usize {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert!(w.dead.is_none(), "ya reapareció");
+        assert_eq!(w.deaths, 1);
+        assert_eq!(w.hero.level, Level { level: 3, xp: 5 }, "conserva nivel y experiencia");
+        assert_eq!(w.hero.inv, bag, "conserva equipo e inventario");
+        assert_eq!(w.hero.boons, Attrs::default(), "pierde los dones");
+        assert_eq!(w.hero.cacao, 51, "pierde la mitad del cacao");
+        assert_eq!(w.hero.hp, w.hero.max_hp, "reaparece curado");
+        assert_eq!(w.zone.id, "sala5", "en la zona de su último altar");
+        assert!((w.hero_center() - vec2(altar.0 as f32 * TS + 8.0, altar.1 as f32 * TS + 8.0)).length() < 24.0, "junto al altar");
+        assert!(w.want_save);
+    }
+
+    #[test]
+    fn a_saved_game_comes_back_the_same() {
+        let mut w = World::at("tamoanchan");
+        let altar = w.zone.tiles_of(Cell::Altar)[0];
+        w.use_altar(altar);
+        w.hero.level = Level { level: 4, xp: 12 };
+        w.hero.cacao = 77;
+        w.hero.inv.add("atole", 2);
+        w.flags.insert("prueba".into(), 3);
+        w.seen_dialogs.insert("c01".into());
+        w.play_time = 99.0;
+        w.hero.recompute();
+        let p = w.to_partida();
+        let back = World::from_partida(&p);
+        assert_eq!(back.to_partida(), p, "ida y vuelta");
+        assert_eq!(back.hero.level.level, 4);
+        assert_eq!(back.zone.id, "tamoanchan");
+        assert!((back.hero_center() - vec2(altar.0 as f32 * TS + 8.0, altar.1 as f32 * TS + 8.0)).length() < 24.0);
     }
 
     #[test]
