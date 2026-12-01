@@ -1,5 +1,6 @@
 // sala de prueba del ticket 027: muros, agua, abismos, vasijas y pilares
 nombre: Sala de prueba
+bioma: mictlan1
 salida A: patio/A
 aviso 1: Un viento frío sube del abismo.
 ---
