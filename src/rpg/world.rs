@@ -7,6 +7,7 @@ use super::motion::{self, Facing, TS};
 use super::ground::Ground;
 use super::zone::{self, Cell, Fade, Zone};
 use super::fight;
+use super::stats::{self, Attrs, Level};
 use super::traps::{Trap, TrapKind};
 use super::foe::{Foe, FoeKind};
 use super::Art;
@@ -107,12 +108,20 @@ pub struct Hero {
     pub(super) swing_key: (u8, usize),
     pub fuerza: i32,
     pub defensa: i32,
+    pub agilidad: i32,
+    tonalli_max: f32,
     pub perfects: u32,
+    /// Nivel y experiencia (ticket 036).
+    pub level: Level,
+    /// Atributos que da el equipo puesto (ticket 037).
+    pub equip_bonus: Attrs,
+    /// Atributos que dan los dones de la mazmorra actual: se pierden al salir de ella.
+    pub boons: Attrs,
 }
 
 impl Hero {
     pub fn new(pos: Vec2) -> Hero {
-        Hero {
+        let mut h = Hero {
             pos,
             facing: Facing::Abajo,
             hp: 12,
@@ -124,7 +133,7 @@ impl Hero {
             walk_t: 0.0,
             moving: false,
             action: fight::Action::Libre,
-            tonalli: fight::TONALLI_MAX,
+            tonalli: 100.0,
             frenzy: 0.0,
             frenzy_t: 0.0,
             dodge_cd: 0.0,
@@ -132,8 +141,38 @@ impl Hero {
             swing_key: (0, 0),
             fuerza: 0,
             defensa: 0,
+            agilidad: 0,
+            tonalli_max: 100.0,
             perfects: 0,
-        }
+            level: Level::default(),
+            equip_bonus: Attrs::default(),
+            boons: Attrs::default(),
+        };
+        h.recompute();
+        h.hp = h.max_hp;
+        h.tonalli = h.tonalli_max;
+        h
+    }
+
+    /// Atributos efectivos: nivel + equipo + dones de la mazmorra.
+    pub fn attrs(&self) -> Attrs {
+        stats::attrs_at(self.level.level) + self.equip_bonus + self.boons
+    }
+
+    /// Recalcula los valores derivados de los atributos (vida máxima, fuerza, defensa, tonalli máximo).
+    pub fn recompute(&mut self) {
+        let a = self.attrs();
+        self.max_hp = a.vida.max(1);
+        self.hp = self.hp.min(self.max_hp);
+        self.fuerza = a.fuerza;
+        self.defensa = a.defensa;
+        self.agilidad = a.agilidad;
+        self.tonalli_max = a.tonalli.max(1) as f32;
+        self.tonalli = self.tonalli.min(self.tonalli_max);
+    }
+
+    pub fn tonalli_max(&self) -> f32 {
+        self.tonalli_max
     }
 }
 
@@ -189,7 +228,7 @@ fn draw_spin(s: &crate::canvas::Spr, base: Vec2, flip: bool) {
 
 /// Velocidad del héroe según lo que hace y si puede girar.
 fn fight_motion(h: &Hero, dir: Vec2) -> (Vec2, bool) {
-    let speed = SPEED * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
+    let speed = SPEED * stats::agility_speed(h.agilidad) * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
     match h.action {
         fight::Action::Esquiva { dir: d, t } => (d * fight::DODGE_SPEED * (1.0 - t / fight::DODGE_DUR * 0.6), false),
         fight::Action::Golpe { hit, t, .. } => {
@@ -276,6 +315,11 @@ impl World {
         let z = zone::load(id).unwrap_or_else(|e| panic!("{e}"));
         let p = z.arrival(letter).or(z.start).unwrap_or(zone::tile_center(1, 1));
         self.ground = Ground::new(&z);
+        // los dones valen solo dentro de la mazmorra: al salir a una zona que no lo es, se pierden
+        if !z.dungeon && self.hero.boons != Attrs::default() {
+            self.hero.boons = Attrs::default();
+            self.hero.recompute();
+        }
         self.zone = z;
         self.hero.pos = p;
         self.hero.last_safe = p;
@@ -874,6 +918,43 @@ mod tests {
                 assert!(!walk(x, y) || seen[y * z.w + x], "el tile ({x},{y}) de Tamoanchan no se alcanza");
             }
         }
+    }
+
+    #[test]
+    fn boons_add_to_attributes_and_are_lost_when_leaving_the_dungeon() {
+        let mut w = World::at("sala5");
+        assert!(w.zone.dungeon);
+        let base = w.hero.attrs();
+        w.hero.boons = Attrs { fuerza: 5, vida: 4, ..Default::default() };
+        w.hero.recompute();
+        assert_eq!(w.hero.fuerza, base.fuerza + 5, "el don se suma a la fuerza");
+        assert_eq!(w.hero.max_hp, base.vida + 4);
+        // otra sala de la mazmorra: se conservan
+        w.enter("bestias", b'A');
+        assert_eq!(w.hero.fuerza, base.fuerza + 5);
+        // de vuelta a Tamoanchan: se pierden
+        w.enter("tamoanchan", b'B');
+        assert_eq!(w.hero.attrs(), base);
+        assert_eq!(w.hero.fuerza, base.fuerza);
+    }
+
+    #[test]
+    fn defeating_enemies_gives_experience_and_levelling_up_heals() {
+        let mut w = World::at("sala5");
+        w.hero.hp = 3;
+        let need = stats::xp_to_next(1);
+        w.gain_xp(need);
+        assert_eq!(w.hero.level.level, 2);
+        assert_eq!(w.hero.max_hp, stats::attrs_at(2).vida);
+        assert_eq!(w.hero.hp, w.hero.max_hp, "subir de nivel cura");
+        // matar a un enemigo suma su experiencia
+        let xp0 = w.hero.level.xp;
+        w.foes[0].hp = 1;
+        w.foes[0].receive(5, Vec2::ZERO, 99, true, Vec2::ZERO);
+        for _ in 0..60 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert_eq!(w.hero.level.xp, xp0 + w.kills.min(1) * crate::rpg::foe::FoeKind::Esqueleto.stats().xp);
     }
 
     #[test]

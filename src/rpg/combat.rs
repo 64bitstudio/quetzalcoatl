@@ -106,7 +106,7 @@ impl World {
         }
         if landed > 0 {
             let h = &mut self.hero;
-            h.tonalli = fight::gain(h.tonalli, fight::TONALLI_PER_HIT * landed as f32 * if h.frenzy_t > 0.0 { 2.0 } else { 1.0 });
+            h.tonalli = fight::gain(h.tonalli, fight::TONALLI_PER_HIT * landed as f32 * if h.frenzy_t > 0.0 { 2.0 } else { 1.0 }, h.tonalli_max());
             if h.frenzy_t <= 0.0 {
                 h.frenzy = (h.frenzy + fight::FRENZY_PER_HIT * landed as f32).min(100.0);
             }
@@ -168,13 +168,32 @@ impl World {
             self.hurt_hero(dmg, from);
         }
         self.projs.retain(|p| p.ttl > 0.0);
+        // los derrotados dan experiencia (ticket 036)
+        let xp: u32 = self.foes.iter().filter(|f| f.gone()).map(|f| f.kind.stats().xp).sum();
         let before = self.foes.len();
         self.foes.retain(|f| !f.gone());
         self.kills += (before - self.foes.len()) as u32;
+        if xp > 0 {
+            self.gain_xp(xp);
+        }
         for t in self.ftexts.iter_mut() {
             t.t += dt;
         }
         self.ftexts.retain(|t| t.t < 0.8);
+    }
+
+    /// Suma experiencia al héroe; al subir de nivel se cura y lo anuncia.
+    pub fn gain_xp(&mut self, xp: u32) {
+        let p = self.hero.pos + vec2(5.0, -34.0);
+        self.ftexts.push(FText { pos: p + vec2(0.0, 8.0), text: format!("+{xp} xp"), t: 0.0, big: false });
+        let ups = self.hero.level.gain(xp);
+        if ups > 0 {
+            self.hero.recompute();
+            self.hero.hp = self.hero.max_hp;
+            self.hero.tonalli = self.hero.tonalli_max();
+            self.ftexts.push(FText { pos: p, text: format!("¡Nivel {}!", self.hero.level.level), t: 0.0, big: true });
+            self.shake = 2.0;
+        }
     }
 
     /// Trampas: avanza su ciclo, daña al héroe que esté en su zona (una vez por activación), dispara dardos y
@@ -215,7 +234,7 @@ impl World {
         match out {
             Dodge::Perfecta => {
                 h.perfects += 1;
-                h.tonalli = fight::gain(h.tonalli, 20.0);
+                h.tonalli = fight::gain(h.tonalli, 20.0, h.tonalli_max());
                 self.slowmo = 0.5;
                 let p = self.hero.pos + vec2(5.0, -26.0);
                 self.ftexts.push(FText { pos: p, text: "¡Perfecta!".into(), t: 0.0, big: true });
@@ -269,7 +288,7 @@ impl World {
             i.attack = frame.is_multiple_of(7);
             i.attack_down = i.attack;
         }
-        i.special = self.hero.tonalli >= 100.0 && frame.is_multiple_of(97);
+        i.special = self.hero.tonalli >= self.hero.tonalli_max() && frame.is_multiple_of(97);
         i.frenzy = self.hero.frenzy >= 100.0;
         i
     }
@@ -433,7 +452,11 @@ impl World {
             font::draw(label, x + w + 4.0, y - 3.0, 1.0, with_alpha(col, 0.9));
         };
         bar(y, h.hp as f32 / h.max_hp as f32, hex(0xe0473c), &format!("{}/{}", h.hp, h.max_hp));
-        bar(y + 8.0, h.tonalli / fight::TONALLI_MAX, hex(0x3fc8e0), "tonalli");
+        bar(y + 8.0, h.tonalli / h.tonalli_max(), hex(0x3fc8e0), "tonalli");
+        // nivel y experiencia
+        font::draw(&format!("Nv {}", h.level.level), x, y + 24.0, 1.0, hex(0xf2c14e));
+        draw_rectangle(x + 22.0, y + 27.0, 48.0, 2.0, Color::new(0.03, 0.02, 0.05, 0.85));
+        draw_rectangle(x + 22.0, y + 27.0, 48.0 * h.level.progress(), 2.0, hex(0xf2c14e));
         let fr = if h.frenzy_t > 0.0 { h.frenzy_t / fight::FRENZY_TIME } else { h.frenzy / 100.0 };
         let fcol = if h.frenzy_t > 0.0 || h.frenzy >= 100.0 { hex(0xff6a5a) } else { hex(0x8a5a5a) };
         bar(y + 16.0, fr, fcol, if h.frenzy >= 100.0 && h.frenzy_t <= 0.0 { "F: frenesí" } else { "frenesí" });

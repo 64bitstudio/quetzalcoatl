@@ -1,0 +1,10 @@
+// Progresión del héroe y los compañeros (ticket 036, HU-3 de docs/definiciones/rpg-cenital.md).
+// La experiencia para pasar del nivel N al N+1 es round(xp_base × N^xp_exponente).
+// Los atributos al nivel N son base + floor(por_nivel × (N − 1)).
+(
+    nivel_max: 30,
+    xp_base: 24.0,
+    xp_exponente: 1.55,
+    base: (vida: 12, fuerza: 0, tonalli: 100, defensa: 0, agilidad: 0),
+    por_nivel: (vida: 2.0, fuerza: 1.0, tonalli: 3.0, defensa: 0.5, agilidad: 1.0),
+)

@@ -1,6 +1,7 @@
 // sala de trampas (ticket 035): pinchos en ola, fumarolas, lanzadardos y suelo quebradizo
 nombre: Pasillo de las trampas
 bioma: mictlan1
+mazmorra: si
 salida A: tamoanchan/B
 ---
 ##########AA##########

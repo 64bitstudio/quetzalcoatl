@@ -5,6 +5,7 @@
 //! ```text
 //! nombre: Patio de prueba          ← nombre visible de la zona
 //! bioma: superficie                ← paleta y materiales del terreno (`ground::look`)
+//! mazmorra: si                      ← dentro de una mazmorra los dones cuentan; al salir se pierden
 //! salida A: prueba/B               ← los tiles `A` llevan a la zona `prueba`, a sus tiles `B`
 //! aviso 1: Un viento frío sube.    ← los tiles `1` muestran ese aviso una sola vez
 //! ---
@@ -64,6 +65,8 @@ pub struct Zone {
     pub name: String,
     /// Bioma del terreno 3/4 (`ground::look`).
     pub biome: String,
+    /// ¿Es parte de una mazmorra? (los dones de los dioses solo valen dentro, ticket 036).
+    pub dungeon: bool,
     pub w: usize,
     pub h: usize,
     pub cells: Vec<Cell>,
@@ -104,6 +107,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
     let (head, grid) = src.split_once("\n---\n").ok_or_else(|| format!("{id}: falta la línea `---` antes de la cuadrícula"))?;
     let mut name = id.to_string();
     let mut biome = "superficie".to_string();
+    let mut dungeon = false;
     let mut exits = BTreeMap::new();
     let mut notices = BTreeMap::new();
     for (n, line) in head.lines().enumerate() {
@@ -117,6 +121,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
         match (kw.next(), kw.next()) {
             (Some("nombre"), None) => name = v.to_string(),
             (Some("bioma"), None) => biome = v.to_string(),
+            (Some("mazmorra"), None) => dungeon = v == "si",
             (Some("salida"), Some(l)) if l.len() == 1 && (b'A'..=b'H').contains(&l.as_bytes()[0]) => {
                 let (z, to) = v.split_once('/').ok_or_else(|| format!("{id}: salida {l} debe ser `zona/LETRA`"))?;
                 if to.len() != 1 || !(b'A'..=b'H').contains(&to.as_bytes()[0]) {
@@ -169,7 +174,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
             };
         }
     }
-    let z = Zone { id: id.to_string(), name, biome, w, h, cells, start, exits, notices, spawns };
+    let z = Zone { id: id.to_string(), name, biome, dungeon, w, h, cells, start, exits, notices, spawns };
     // toda salida y todo aviso declarados existen en la cuadrícula, y viceversa
     for &l in z.exits.keys() {
         if z.tiles_of(Cell::Salida(l)).is_empty() {

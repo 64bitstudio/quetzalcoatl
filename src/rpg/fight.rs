@@ -43,7 +43,8 @@ pub const DODGE_SPEED: f32 = 210.0;
 /// Pausa tras una esquiva antes de poder esquivar otra vez.
 pub const DODGE_COOLDOWN: f32 = 0.2;
 
-/// Tonalli (energía): máximo, costo del especial y ganancia por golpe acertado.
+/// Tonalli (energía): máximo inicial, costo del especial y ganancia por golpe acertado.
+#[cfg(test)]
 pub const TONALLI_MAX: f32 = 100.0;
 pub const SPECIAL_COST: f32 = 40.0;
 pub const TONALLI_PER_HIT: f32 = 6.0;
@@ -137,9 +138,9 @@ pub fn spend(tonalli: f32, cost: f32) -> Option<f32> {
     (tonalli + 1e-4 >= cost).then(|| (tonalli - cost).max(0.0))
 }
 
-/// Suma tonalli sin pasar del máximo.
-pub fn gain(tonalli: f32, amount: f32) -> f32 {
-    (tonalli + amount).min(TONALLI_MAX)
+/// Suma tonalli sin pasar del máximo `max` (el atributo tonalli del héroe, ticket 036).
+pub fn gain(tonalli: f32, amount: f32, max: f32) -> f32 {
+    (tonalli + amount).min(max)
 }
 
 /// Fórmula de daño (D4). `mult` reúne frenesí, dones y golpe crítico.
@@ -287,10 +288,10 @@ mod tests {
         assert_eq!(spend(39.0, SPECIAL_COST), None, "no alcanza");
         let mut t = 0.0;
         for _ in 0..7 {
-            t = gain(t, TONALLI_PER_HIT);
+            t = gain(t, TONALLI_PER_HIT, TONALLI_MAX);
         }
         assert!(spend(t, SPECIAL_COST).is_some(), "7 golpes recargan un especial");
-        assert_eq!(gain(98.0, 10.0), TONALLI_MAX, "no pasa del máximo");
+        assert_eq!(gain(98.0, 10.0, TONALLI_MAX), TONALLI_MAX, "no pasa del máximo");
     }
 
     #[test]
