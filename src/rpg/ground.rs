@@ -149,6 +149,28 @@ pub fn look(bioma: &str) -> Look {
             [0x081410, 0x10241e, 0x8affc0],
             (0.42, 0.47, 0.45),
         ),
+        // Tollan en ruinas (ticket 051): losas ocre agrietadas, piedra labrada gastada, luz de tarde polvosa
+        "tollan" => Look {
+            floor: ramp([0x3a2c1e, 0x58442e, 0x76603e, 0x9a8054]),
+            floor_kind: FloorKind::Losas,
+            top: ramp([0x4a4236, 0x6a5e4c, 0x8a7c64, 0xb0a084]),
+            face: ramp([0x2a2218, 0x46382a, 0x62503c, 0x806a52]),
+            face_style: Style::Labrada,
+            accent: hex(0xe0a050),
+            water: [hex(0x2a2010), hex(0x4a3a1e), hex(0x8a7444)],
+            void: hex(0x0e0a06),
+            ambient: Color::new(0.56, 0.5, 0.44, 1.0),
+        },
+        // borde de Tlalocan (ticket 051): selva húmeda, tierra verde oscura, agua de cenote turquesa
+        "tlalocan" => mictlan(
+            [0x14200e, 0x22341a, 0x324a24, 0x4a6a34],
+            [0x1e3a18, 0x2e5a24, 0x44803a, 0x6aa852],
+            [0x101a0c, 0x1c2c16, 0x2c4222, 0x426034],
+            Style::Natural,
+            0x5ad0c8,
+            [0x0c3a3a, 0x14666a, 0x5ad0c8],
+            (0.44, 0.52, 0.46),
+        ),
         // superficie: plaza de piedra clara con pasto (Tamoanchan y regiones de arriba)
         _ => Look {
             floor: ramp([0x4a4036, 0x62564a, 0x7c6e5e, 0x9a8a74]),

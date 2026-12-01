@@ -500,6 +500,14 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Validador:** pasos que existen y se alcanzan, misión que se cumple y que alguien abre, banderas escritas, objetos, zonas y glifos.
   - **Depuración:** `QZ_MISIONES` y `QZ_MENU=diario`.
 
+- **Acto 1 (ticket 051):** contenido en `assets/historia/acto1.ron`, `escenas.ron` y `misiones.ron` (misión principal `camino`). Hay dos regiones de superficie nuevas: `tollan` y `tlalocan`, con biomas propios en `ground::look`. El resumen para revisión está en `docs/historia/acto1.md`.
+  - **Presencia por zona:** los mapas declaran `presencia <letra>: [condiciones]` y `World::npc_here` las evalúa. Así Cihuacóatl deja Tamoanchan mientras está en Tlalocan, y los primeros humanos esperan a `habitantes`.
+  - **Escenas nuevas:**
+    - disparador `Pisar(zona, n)`: al pisar el disparador n;
+    - comando `Dialogo(id)`: abre un diálogo con opciones dentro de la escena y espera a que termine; esas escenas no se repiten.
+  - **Retratos de los jefes** (Tezcatlipoca, Mictlantecuhtli, Itzpapálotl): su arte de frente, sin ampliar.
+  - **Prueba de punta a punta (`story_tests.rs`):** un piloto en modo dios juega el acto con dos combinaciones de decisiones (escenas, diálogos, misiones y los tres guardianes) y comprueba sus consecuencias.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).

@@ -345,11 +345,7 @@ pub fn actor_id(kind: u8) -> &'static str {
     script::actor_of_letter(kind).map(|a| a.id.as_str()).unwrap_or("macehualtin")
 }
 
-/// ¿Está presente este habitante? Los primeros humanos aparecen cuando la aldea ya tiene alguno (como en el
-/// refugio del juego anterior).
-pub fn npc_present(kind: u8, flags: &BTreeMap<String, i32>) -> bool {
-    kind != b'm' || *flags.get("habitantes").unwrap_or(&0) >= 1
-}
+
 
 /// Distancia máxima (de centro a centro) para hablar con alguien.
 pub const TALK_REACH: f32 = 24.0;
@@ -708,6 +704,22 @@ impl World {
     /// Un cuadro de escena. Devuelve si hay una corriendo (entonces el resto del mundo espera).
     fn update_scene(&mut self, dt: f32, input: &Input) -> bool {
         let Some(mut run) = self.scene.take() else { return false };
+        // `Dialogo`: abre la conversación y deja que el mundo la lleve; al cerrarse, la escena sigue
+        if let Some(d) = run.pending_dialog() {
+            if let Some(i) = script::script().dialogos.iter().position(|x| x.id == d) {
+                self.talk = Some(Conv::new(i));
+            }
+            run.dialog_opened();
+            self.scene = Some(run);
+            return true;
+        }
+        if run.in_dialog() {
+            if self.talk.is_some() {
+                self.scene = Some(run);
+                return false;
+            }
+            run.dialog_closed();
+        }
         let hero_cam = self.hero_cam_center();
         let seen = self.seen_scenes.contains(&run.escena().id);
         if input.special && seen {
@@ -739,6 +751,15 @@ impl World {
             self.scene = Some(run);
         }
         true
+    }
+
+    /// ¿Está este habitante en la zona? Lo deciden las condiciones `presencia` del mapa (ticket 051); por ejemplo,
+    /// los primeros humanos aparecen cuando la aldea ya tiene alguno.
+    pub fn npc_here(&self, kind: u8) -> bool {
+        match self.zone.presence.get(&kind) {
+            Some(conds) => self.with_facts(|f| conds.iter().all(|c| c.ok(f))),
+            None => true,
+        }
     }
 
     /// ¿La escena en curso trae a este actor? (entonces su versión del mapa no se dibuja)
@@ -1114,7 +1135,7 @@ impl World {
         (0..self.zone.h)
             .flat_map(|y| (0..self.zone.w).map(move |x| (x, y)))
             .filter_map(|(x, y)| match self.zone.at(x as i32, y as i32) {
-                Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
+                Cell::Npc(k) if self.npc_here(k) && !self.in_party(k) => Some((k, vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
                 _ => None,
             })
             // los compañeros del grupo también se pueden hablar
@@ -1181,6 +1202,11 @@ impl World {
             }
             Cell::Disparador(d) => {
                 self.exits_armed = true;
+                // escena al pisar el disparador (ticket 051)
+                let z = self.zone.id.clone();
+                if self.try_trigger(&super::scene::Disparador::Pisar(z, d - b'0')) {
+                    return;
+                }
                 let key = (self.zone.id.clone(), d);
                 if !self.seen.contains(&key) {
                     if let Some(t) = self.zone.notices.get(&d) {
@@ -1302,7 +1328,7 @@ impl World {
                     Cell::Vasija => ents.push((py + TS, Ent::Vasija(px, py))),
                     Cell::Altar => ents.push((py + TS, Ent::Altar(px, py, self.respawn.0 == self.zone.id && self.respawn.1 == Some((tx as usize, ty as usize))))),
                     Cell::Arbol => ents.push((py + TS, Ent::Arbol(px, py, hash(tx as i64, ty as i64) % 3))),
-                    Cell::Npc(k) if npc_present(k, &self.flags) && !self.in_party(k) && !self.in_scene(actor_id(k)) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
+                    Cell::Npc(k) if self.npc_here(k) && !self.in_party(k) && !self.in_scene(actor_id(k)) => ents.push((py + TS - 2.0, Ent::Npc(k, px, py))),
                     _ => {}
                 }
             }
@@ -1373,7 +1399,10 @@ impl World {
             // escena: franjas de cine, lo que se dice, el fundido y "X: saltar" si ya se vio
             draw_rectangle(0.0, 0.0, VW, 14.0, BLACK);
             draw_rectangle(0.0, VH - 8.0, VW, 8.0, BLACK);
-            if let Some((who, text, typed)) = run.speech() {
+            if let Some(conv) = self.talk {
+                let opts: Vec<&str> = if self.with_facts(|f| conv.choosing(f)) { self.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.as_str()).collect() } else { Vec::new() };
+                self.draw_speech(art, conv.speaker(), conv.text(), &opts, conv.cursor, true);
+            } else if let Some((who, text, typed)) = run.speech() {
                 let shown: String = text.chars().take(typed).collect();
                 self.draw_speech(art, who, &shown, &[], 0, typed >= text.chars().count());
             }

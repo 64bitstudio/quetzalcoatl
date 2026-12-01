@@ -516,12 +516,21 @@ fn portrait_bg(name: &str) -> Ramp {
         "Mictecacíhuatl" => Ramp::hex4(0x140a1c, 0x24122e, 0x3a1c48, 0x522a64),
         "Xólotl" => Ramp::hex4(0x1a1214, 0x2e2024, 0x463034, 0x604248),
         "Quetzalcóatl" => Ramp::hex4(0x0e2418, 0x163a26, 0x1e5034, 0x286844),
+        "Tezcatlipoca" => Ramp::hex4(0x0a0a10, 0x16161e, 0x24242e, 0x343444),
+        "Mictlantecuhtli" => Ramp::hex4(0x140808, 0x241010, 0x3a1818, 0x522222),
+        "Itzpapálotl" => Ramp::hex4(0x120a1a, 0x1e122c, 0x2e1c42, 0x42285a),
         _ => Ramp::hex4(0x10202a, 0x183444, 0x224a5e, 0x2e6078),
     }
 }
 
 /// Retrato de 64×64: el recuadro de 32×32 alrededor de `head` en `src`, ampliado ×2 sobre su fondo y con marco.
 pub fn portrait(name: &str, src: &Canvas, head: Vec2) -> Canvas {
+    portrait_zoom(name, src, head, 2)
+}
+
+/// Retrato con el recuadro de (64 / `zoom`) píxeles alrededor de `head`, ampliado ×`zoom` (los jefes, grandes,
+/// usan ×1).
+pub fn portrait_zoom(name: &str, src: &Canvas, head: Vec2, zoom: i32) -> Canvas {
     let bg = portrait_bg(name);
     let mut cv = Canvas::new(64, 64);
     for y in 0..64 {
@@ -531,10 +540,11 @@ pub fn portrait(name: &str, src: &Canvas, head: Vec2) -> Canvas {
             cv.set(x, y, c);
         }
     }
-    let (x0, y0) = ((head.x - 16.0).round() as i32, (head.y - 14.0).round() as i32);
+    let half = 32 / zoom;
+    let (x0, y0) = ((head.x - half as f32).round() as i32, (head.y - half as f32 + 2.0).round() as i32);
     for y in 0..64 {
         for x in 0..64 {
-            let c = src.get(x0 + x / 2, y0 + y / 2);
+            let c = src.get(x0 + x / zoom, y0 + y / zoom);
             if c.a > 0.5 {
                 cv.set(x, y, c);
             }
@@ -566,6 +576,15 @@ pub fn portraits() -> Vec<(&'static str, Canvas)> {
     let eq = crate::items::Equip { head: crate::items::Set::Quetzal, cape: crate::items::Set::Quetzal, weapon: crate::items::Set::Quetzal };
     let q = super::hero_art::hero_canvas(&eq, super::hero_art::View::Frente, &super::hero_art::f_idle(super::hero_art::View::Frente, 0));
     v.push(("Quetzalcóatl", portrait("Quetzalcóatl", &q, vec2(super::hero_art::FAX, super::hero_art::FAY - 41.0))));
+    // los jefes que hablan en las escenas (ticket 051), desde su arte de frente: la cabeza es lo más alto del lienzo
+    for (name, kind) in [("Tezcatlipoca", super::foe::FoeKind::Tezcatlipoca), ("Mictlantecuhtli", super::foe::FoeKind::Mictlantecuhtli), ("Itzpapálotl", super::foe::FoeKind::Itzpapalotl)] {
+        let (walk, ..) = super::foe_art::canvases(kind, Some(super::hero_art::View::Frente));
+        let c = &walk[0];
+        let top = (0..c.h).find(|&r| (0..c.w).any(|x| c.opaque(x, r))).unwrap_or(0);
+        let xs: Vec<i32> = (top..(top + 14).min(c.h)).flat_map(|r| (0..c.w).filter(move |&x| c.opaque(x, r))).collect();
+        let cx = xs.iter().sum::<i32>() as f32 / xs.len().max(1) as f32;
+        v.push((name, portrait_zoom(name, c, vec2(cx, top as f32 + 34.0), 1)));
+    }
     // el eco de Ehécatl y los macehualtin, desde su arte de habitante
     let (e, ea) = super::npc_art::canvases(b'e');
     v.push(("Eco de Ehécatl", portrait("Eco de Ehécatl", &e[0], vec2(ea.x, ea.y - 38.5))));

@@ -9,5 +9,6 @@
         (id: "aguila", nombre: "Guerrero águila", color: 0xe0b060),
         (id: "mictecacihuatl", nombre: "Mictecacíhuatl", color: 0xb070e0),
         (id: "mictlantecuhtli", nombre: "Mictlantecuhtli", color: 0xe8e0d0),
+        (id: "tezcatlipoca", nombre: "Tezcatlipoca", color: 0x9aa4b8),
     ],
 )

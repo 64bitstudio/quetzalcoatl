@@ -3,10 +3,14 @@
 // Orden = prioridad: de cada actor se abre el primer diálogo no visto cuyas condiciones se cumplen.
 (
     dialogos: [
-        (id: "c01", actor: "cihuacoatl", nodos: [(lineas: [
-            "Quetzalcóatl, hermano. Mictlantecuhtli guarda los huesos de la gente del cuarto sol.",
-            "Bájalos del Mictlán y yo los moleré en mi metate. De ese polvo nacerá la gente nueva.",
-        ])]),
+        (id: "c01", actor: "cihuacoatl", nodos: [(
+            lineas: [
+                "Quetzalcóatl, hermano. Mictlantecuhtli guarda los huesos de la gente del cuarto sol.",
+                "Bájalos del Mictlán y yo los moleré en mi metate. De ese polvo nacerá la gente nueva.",
+            ],
+            // abre la misión principal del acto 1 (si la escena de inicio no la abrió)
+            efectos: [Mision("camino")],
+        )]),
         // Nuevo en el 048 (borrador): primera decisión con consecuencias; la lee Xólotl (x06, x07) y el acto 3.
         (id: "c08", actor: "cihuacoatl", si: [Visto("c01")], nodos: [
             (

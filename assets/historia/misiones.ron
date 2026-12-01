@@ -2,6 +2,31 @@
 // Cada paso tiene salidas: la primera cuyas condiciones se cumplen se toma. Con `rama`, las demás del paso se cierran.
 (
     misiones: [
+        // Acto 1 (ticket 051, borrador): la misión principal.
+        (
+            id: "camino",
+            nombre: "El camino a los huesos",
+            dada_por: "cihuacoatl",
+            lugar: "Tamoanchan",
+            pasos: [
+                (
+                    id: "tollan",
+                    objetivo: "Ve a Tollan, al oeste de Tamoanchan, y busca el espejo humeante en la escalinata de los atlantes.",
+                    salidas: [(si: [Bandera("espejo", 1)], va: Some("tlalocan"), efectos: [Pon("cihua_fuera", 1)])],
+                ),
+                (
+                    id: "tlalocan",
+                    objetivo: "Cihuacóatl fue por agua de lluvia al borde de Tlalocan, al este de Tamoanchan. Búscala junto al cenote.",
+                    salidas: [(si: [Bandera("cihua_decide", 1)], va: Some("bajar"))],
+                ),
+                (
+                    id: "bajar",
+                    objetivo: "Baja al Mictlán por el portal del templo y cruza sus tres primeros niveles hasta Itztépetl.",
+                    salidas: [(si: [Superado(3)], efectos: [Pon("acto", 2)])],
+                ),
+            ],
+            recompensa: [Xp(120)],
+        ),
         (
             id: "ofrenda",
             nombre: "La ofrenda del metate",

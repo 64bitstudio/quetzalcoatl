@@ -152,7 +152,10 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 1] = [("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron"))];
+pub const FILES: [(&str, &str); 2] = [
+    ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
+    ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
+];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como
 /// escritas.
@@ -393,6 +396,17 @@ pub(crate) mod tests {
             assert!(a.nombre.chars().all(crate::font::has_glyph), "actor {}: nombre sin glifo", a.id);
         }
         let written = written_flags();
+        // las condiciones de presencia de los mapas leen banderas que alguien escribe
+        for (z, _) in super::super::zone::ZONAS {
+            let zone = super::super::zone::load(z).unwrap();
+            for (l, conds) in &zone.presence {
+                for c in conds {
+                    if let Cond::Bandera(k, _) | Cond::Igual(k, _) | Cond::SinBandera(k) = c {
+                        assert!(written.contains(k.as_str()), "{z}: presencia {}: nadie escribe la bandera {k}", *l as char);
+                    }
+                }
+            }
+        }
         let mut dids = BTreeSet::new();
         for d in &s.dialogos {
             assert!(dids.insert(d.id.as_str()), "diálogo repetido {}", d.id);
