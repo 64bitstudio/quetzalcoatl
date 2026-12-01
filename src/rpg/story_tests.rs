@@ -525,3 +525,84 @@ fn talking_to_the_pochteca_and_the_artisan_opens_their_shops() {
         assert!(w.shop.is_none());
     }
 }
+
+// ---------------------------------------------------------------- mazmorra del día (ticket 057)
+
+#[test]
+fn the_same_date_gives_the_same_dungeon_to_everyone() {
+    let jdn = 2_461_375;
+    let fmt = |w: &World| format!("{:?}", w.delve.as_ref().unwrap().d);
+    let mut a = World::new();
+    a.flags.insert("semilla".into(), 1);
+    a.enter_daily(jdn);
+    let mut b = World::new();
+    b.flags.insert("semilla".into(), 999);
+    b.dungeons.entry(3).or_default().visitas = 7;
+    b.enter_daily(jdn);
+    assert_eq!(fmt(&a), fmt(&b), "otra partida, otra semilla, otras visitas: la misma mazmorra");
+    assert_eq!(a.zone.cells, b.zone.cells);
+    let mut c = World::new();
+    c.enter_daily(jdn + 1);
+    assert_ne!(fmt(&a), fmt(&c), "otro día, otra mazmorra");
+    // el nivel recorre los nueve
+    let levels: std::collections::BTreeSet<u8> = (0..9).map(|k| super::delve::daily_level(jdn + k)).collect();
+    assert_eq!(levels.len(), 9);
+}
+
+#[test]
+fn the_daily_dungeon_never_touches_the_story_and_keeps_the_record() {
+    // a mitad del acto 2, con la misión esperando a que se supere el nivel 6
+    let mut w = World::new();
+    god(&mut w);
+    w.flags.insert("acto".into(), 2);
+    w.flags.insert("semilla".into(), 21);
+    w.quests.insert("quinto_sol".into(), super::quests::QuestState { paso: "bajar".into(), rama: None, terminada: false });
+    w.quests.insert("huesos".into(), super::quests::QuestState { paso: "bajar".into(), rama: None, terminada: false });
+    let jdn = (2_461_370..).find(|j| super::delve::daily_level(*j) == 6).unwrap();
+    let (flags, quests, dungeons, scenes) = (w.flags.clone(), w.quests.clone(), w.dungeons.clone(), w.seen_scenes.clone());
+    // hablar con el tonalpouhqui y elegir bajar
+    for d in &super::script::script().dialogos {
+        if d.actor != "tonalpouhqui" {
+            w.seen_dialogs.insert(d.id.clone());
+        }
+    }
+    let (_, p) = w.npcs().into_iter().find(|n| n.0 == b'k').expect("el tonalpouhqui en Tamoanchan");
+    w.hero.pos = p + vec2(0.0, TS) - FEET / 2.0;
+    w.hero.facing = Facing::Arriba;
+    w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+    assert_eq!(w.talk.unwrap().dialogo().id, "tk1");
+    // (el efecto usa la fecha de hoy; para la prueba se entra con una fecha fija)
+    w.talk = None;
+    w.enter_daily(jdn);
+    assert!(w.in_daily());
+    let d = w.delve.as_ref().unwrap().d.clone();
+    w.enter(&rooms::room_id(6, d.guardian), b'A');
+    w.traps.clear();
+    let key = crate::calendar::date_key(jdn);
+    let mut frames = 0u32;
+    while w.foes.iter().any(|f| f.boss.is_some() && f.alive()) && frames < 60 * 600 {
+        w.hero.hp = w.hero.max_hp;
+        let i = w.auto_fight(frames);
+        w.update(1.0 / 60.0, i);
+        frames += 1;
+    }
+    settle(&mut w, &mut |w| drive(w, &mut VecDeque::new()));
+    let rec = w.tonalli[&key];
+    assert_eq!(rec.intentos, 1);
+    let best = rec.mejor.expect("se guardó el tiempo");
+    assert!(best > 0.0);
+    // de vuelta a Tamoanchan: nada de la historia cambió
+    w.enter("tamoanchan", b'A');
+    settle(&mut w, &mut |w| drive(w, &mut VecDeque::new()));
+    assert!(!w.in_daily());
+    assert_eq!(w.flags.iter().filter(|(k, _)| *k != "codices_hallados").collect::<Vec<_>>(), flags.iter().collect::<Vec<_>>(), "banderas de historia");
+    assert_eq!(w.quests, quests, "las misiones no avanzaron");
+    assert_eq!(w.dungeons, dungeons, "ni visitas ni niveles superados");
+    assert_eq!(w.seen_scenes, scenes, "ni escenas");
+    // otro intento más lento no borra el récord, pero cuenta
+    w.enter_daily(jdn);
+    assert_eq!(w.tonalli[&key].intentos, 2);
+    assert_eq!(w.tonalli[&key].mejor, Some(best));
+    // y se guarda
+    assert_eq!(World::from_partida(&w.to_partida()).tonalli[&key], w.tonalli[&key]);
+}

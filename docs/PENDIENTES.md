@@ -28,6 +28,7 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
   - Las mejoras se guardan por id de pieza: dos copias de la misma pieza comparten nivel.
   - Precios, stock por acto y costos de mejora en `objetos.ron` y `economy.rs`, para el balance (058).
   - Los habitantes nuevos (pochteca y artesano) reusan la figura del macehual con tinte.
+- **Mazmorra del día (057):** no aplica los modificadores de los 20 signos del Tonalli del plataformas (más vida a los enemigos, ráfagas, etc.). Solo nombra el día. Decidir si se quieren. El récord es local, sin línea para compartir.
 - **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Las 15–20 secundarias llegan en el 054.
 - **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
 

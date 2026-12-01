@@ -217,7 +217,7 @@ fn attr_rows(a: Attrs) -> [(&'static str, i32); 5] {
 }
 
 /// Dibuja el menú abierto (cámara de pantalla activa).
-pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], ending: Option<&str>, time: f32) {
+pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super::quests::Entry], ending: Option<&str>, daily: Option<&str>, time: f32) {
     let (x, y, w, h) = (14.0, 12.0, crate::art::VW - 28.0, crate::art::VH - 24.0);
     draw_rectangle(0.0, 0.0, crate::art::VW, crate::art::VH, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_rectangle(x, y, w, h, PANEL);
@@ -338,6 +338,10 @@ pub fn draw(m: &Menu, hero: &Hero, party: &super::party::Party, journal: &[super
             // el final alcanzado (ticket 053)
             if let Some(e) = ending {
                 font::draw(&format!("Final: {e}"), lx, row(13), 1.0, hex(GOLD));
+            }
+            // el récord de la mazmorra del día (ticket 057)
+            if let Some(d) = daily {
+                font::draw(d, lx, row(14), 1.0, hex(DIM));
             }
             // el grupo (ticket 045)
             let names: Vec<String> = party.members.iter().enumerate().map(|(i, m)| format!("{}{} nv {}", m.kind.name(), if party.active.contains(&i) { "" } else { " (en la aldea)" }, m.level.level)).collect();

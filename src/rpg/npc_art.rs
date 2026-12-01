@@ -158,6 +158,8 @@ pub fn tint_of(kind: u8) -> Color {
         // el pochteca del tianguis (ticket 055), tostado por los caminos; el artesano, gris de obsidiana
         b'r' => Color::new(1.0, 0.9, 0.62, 1.0),
         b'i' => Color::new(0.62, 0.62, 0.72, 1.0),
+        // el tonalpouhqui, lector del libro de los días (ticket 057)
+        b'k' => Color::new(0.82, 0.68, 1.0, 1.0),
         _ => WHITE,
     }
 }
@@ -174,7 +176,7 @@ pub fn canvases(kind: u8) -> (Vec<Canvas>, Vec2) {
     match kind {
         b'c' => ((0..2).map(cihuacoatl).collect(), vec2(AX, AY)),
         // el viejo tolteca, el tlaloque y el sacerdote del fuego (ticket 054) usan la figura del macehual con su tinte
-        b'm' | b'q' | b'l' | b'y' | b'r' | b'i' => ((0..2).map(macehual).collect(), vec2(AX, AY)),
+        b'm' | b'q' | b'l' | b'y' | b'r' | b'i' | b'k' => ((0..2).map(macehual).collect(), vec2(AX, AY)),
         b'x' => (vec![crate::sprites::xolotl_canvas(6), crate::sprites::xolotl_canvas(0)], vec2(15.0, 22.0)),
         // el guerrero águila (ticket 052), con su arte de compañero de frente
         b'g' => ((0..2).map(|i| super::ally_art::canvas(super::party::AllyKind::Aguila, super::ally_art::View::Frente, super::ally_art::idle(i))).collect(), vec2(super::ally_art::AX, super::ally_art::AY)),
@@ -197,7 +199,7 @@ impl NpcSprites {
 }
 
 /// Los cuatro habitantes, en el orden de `KINDS`.
-pub const KINDS: [u8; 10] = *b"cxemgqlyri";
+pub const KINDS: [u8; 11] = *b"cxemgqlyrik";
 
 #[cfg(test)]
 mod tests {

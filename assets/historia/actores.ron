@@ -18,5 +18,7 @@
         // el tianguis y el artesano de Tamoanchan (ticket 055)
         (id: "pochteca", nombre: "Pochteca", color: 0xf0d080, letra: Some('r')),
         (id: "artesano", nombre: "Artesano de obsidiana", color: 0xa8a8c0, letra: Some('i')),
+        // el lector del libro de los días: la mazmorra del día (ticket 057)
+        (id: "tonalpouhqui", nombre: "Tonalpouhqui", color: 0xd0a8ff, letra: Some('k')),
     ],
 )

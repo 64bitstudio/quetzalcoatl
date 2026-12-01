@@ -72,6 +72,8 @@ pub struct Partida {
     pub grupo: Vec<Miembro>,
     /// Misiones abiertas y cumplidas (ticket 050): paso, rama y si terminó.
     pub misiones: BTreeMap<String, super::quests::QuestState>,
+    /// Récords de la mazmorra del día por fecha (ticket 057).
+    pub mazmorra_del_dia: BTreeMap<String, super::delve::DailyRecord>,
 }
 
 impl Default for Partida {
@@ -100,6 +102,7 @@ impl Default for Partida {
             mazmorras: BTreeMap::new(),
             grupo: Vec::new(),
             misiones: BTreeMap::new(),
+            mazmorra_del_dia: BTreeMap::new(),
         }
     }
 }

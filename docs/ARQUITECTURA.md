@@ -561,6 +561,15 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Efectos:** `World::update` compara el antes y el después de cada cuadro (golpe dado, daño recibido, esquiva, perfecta, nivel, rugido de jefe, altar, objeto) y deja los efectos en `World::sfx`. Así la lógica de combate no sabe de sonido.
   - **Capturas:** con `QZ_SHOT` no se carga el audio.
 
+- **Mazmorra del día (ticket 057, decisión P2):**
+  - **Entrada:** el tonalpouhqui (`k`, en Tamoanchan) la ofrece desde el acto 2 con el efecto `Tonalli`.
+  - **La mazmorra:** `delve::daily_dungeon(jdn)` la genera solo con la fecha (`calendar::daily_seed`), así que el mismo día es la misma para todos. El nivel (`daily_level`) recorre los 9 según el día.
+  - **Sin efecto en la historia:**
+    - no cuenta visitas;
+    - al vencer al guardián no se marca el nivel como superado ni hay escena;
+    - las misiones no avanzan mientras se está dentro (`World::in_daily`).
+  - **Récord local por fecha (`World::tonalli`, guardado en `Partida::mazmorra_del_dia`):** intentos y mejor tiempo. Sale en la pestaña Estado.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
