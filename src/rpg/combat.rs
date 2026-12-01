@@ -84,7 +84,7 @@ impl World {
         let fuerza = self.hero.fuerza;
         let mut landed = 0;
         let from = self.hero_center();
-        for f in self.foes.iter_mut().filter(|f| f.alive() && f.last_swing != swing) {
+        for f in self.foes.iter_mut().filter(|f| f.hittable() && f.last_swing != swing) {
             if !fight::in_arc(o, dir, f.body(), r + 4.0, half) {
                 continue;
             }
@@ -130,15 +130,20 @@ impl World {
         }
         for (i, e) in events {
             match e {
-                Event::Golpe { zone, dmg } => {
+                Event::Golpe { zone, dmg, push } => {
                     if self.foes[i].hit_done || !zone.contains(self.hero_center()) {
                         continue;
                     }
                     self.foes[i].hit_done = true;
                     let from = self.foes[i].center();
-                    if self.hurt_hero(dmg, from) == Dodge::Perfecta {
+                    match self.hurt_hero(dmg, from) {
                         // contraataque: el enemigo queda aturdido
-                        self.foes[i].stun(1.2);
+                        Dodge::Perfecta => self.foes[i].stun(1.2),
+                        Dodge::Recibe if push > 0.0 => {
+                            let d = (self.hero_center() - from).normalize_or_zero() * push * 0.5;
+                            self.hero.pos = motion::move_and_slide(&self.zone, self.hero.pos, FEET, d).0;
+                        }
+                        _ => {}
                     }
                 }
                 Event::Disparo { pos, vel, dmg } => self.projs.push(Proj { pos, vel, dmg, ttl: 1.6 }),
@@ -208,8 +213,12 @@ impl World {
     /// Piloto de pelea (`QZ_AUTO=pelea`): va hacia el enemigo vivo más cercano y lo ataca con el combo.
     pub fn auto_fight(&self, frame: u32) -> Input {
         let c = self.hero_center();
-        let Some(target) = self.foes.iter().filter(|f| f.alive()).min_by(|a, b| (a.center() - c).length().total_cmp(&(b.center() - c).length())) else {
-            return Input::default();
+        let Some(target) = self.foes.iter().filter(|f| f.hittable()).min_by(|a, b| (a.center() - c).length().total_cmp(&(b.center() - c).length())) else {
+            // si solo quedan enemigos bajo tierra, camina un poco para que salgan
+            let mut i = Input::default();
+            i.right = (frame / 60).is_multiple_of(2);
+            i.left = !i.right;
+            return i;
         };
         let d = target.center() - c;
         let mut i = Input::default();

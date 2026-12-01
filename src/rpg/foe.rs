@@ -26,9 +26,51 @@ pub enum FoeKind {
     Murcielago,
     /// `z` Tzitzimitl: flota lejos y hace caer una estrella donde estabas (círculo en el suelo).
     Tzitzimitl,
+    // ---- nuevos por bioma (ticket 034)
+    /// `p` Perro del Apanohuaya: rápido; salta sobre el punto marcado.
+    Perro,
+    /// `n` Itztli, rueda de navajas de obsidiana del cerro de navajas: rueda en línea recta; duro de cortar.
+    Itztli,
+    /// `w` Remolino de Itzehecayan: espíritu de viento que sopla una banda ancha y te empuja lejos.
+    Remolino,
+    /// `j` Jaguar de Teyollocualoyan: acecha y se abalanza por una línea larga; pega fuerte.
+    Jaguar,
+    /// `h` Ahuízotl de las aguas negras: nada bajo tierra sin poder ser golpeado, marca dónde va a salir y
+    /// muerde; al salir queda expuesto un momento.
+    Ahuizotl,
 }
 
-pub const ENEMY_KINDS: [FoeKind; 5] = [FoeKind::Esqueleto, FoeKind::Escudo, FoeKind::Arquero, FoeKind::Murcielago, FoeKind::Tzitzimitl];
+pub const ENEMY_KINDS: [FoeKind; 10] = [
+    FoeKind::Esqueleto,
+    FoeKind::Escudo,
+    FoeKind::Arquero,
+    FoeKind::Murcielago,
+    FoeKind::Tzitzimitl,
+    FoeKind::Perro,
+    FoeKind::Itztli,
+    FoeKind::Remolino,
+    FoeKind::Jaguar,
+    FoeKind::Ahuizotl,
+];
+
+/// Enemigos que aparecen en cada nivel del Mictlán (1–9), por bioma (ticket 034):
+/// 1 Apanohuaya (río), 2 Tepeme Monamictlan (cerros que chocan), 3 Iztépetl (cerro de navajas), 4 Itzehecayan
+/// (viento de navajas), 5 Pancuetlacalaya (banderas), 6 Temiminaloyan (flechas), 7 Teyollocualoyan (jaguares),
+/// 8 Apanohualoyan (aguas negras), 9 Chiconahualoyan (el fondo).
+pub fn level_enemies(level: u8) -> &'static [FoeKind] {
+    use FoeKind::*;
+    match level {
+        1 => &[Esqueleto, Perro, Murcielago],
+        2 => &[Esqueleto, Escudo, Perro],
+        3 => &[Itztli, Esqueleto, Arquero],
+        4 => &[Remolino, Murcielago, Itztli],
+        5 => &[Escudo, Arquero, Esqueleto],
+        6 => &[Arquero, Escudo, Remolino],
+        7 => &[Jaguar, Esqueleto, Tzitzimitl],
+        8 => &[Ahuizotl, Murcielago, Tzitzimitl],
+        _ => &[Tzitzimitl, Jaguar, Escudo, Itztli],
+    }
+}
 
 /// Parámetros de cada tipo.
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +100,11 @@ impl FoeKind {
             b'a' => Some(FoeKind::Arquero),
             b'v' => Some(FoeKind::Murcielago),
             b'z' => Some(FoeKind::Tzitzimitl),
+            b'p' => Some(FoeKind::Perro),
+            b'n' => Some(FoeKind::Itztli),
+            b'w' => Some(FoeKind::Remolino),
+            b'j' => Some(FoeKind::Jaguar),
+            b'h' => Some(FoeKind::Ahuizotl),
             _ => None,
         }
     }
@@ -71,6 +118,11 @@ impl FoeKind {
             FoeKind::Arquero => Stats { hp: 14, speed: 34.0, aggro: 170.0, reach: 120.0, windup: 0.7, strike: 0.1, recover: 0.9, keep: 80.0, ..s },
             FoeKind::Murcielago => Stats { hp: 8, speed: 52.0, aggro: 140.0, reach: 70.0, windup: 0.45, strike: 0.42, recover: 0.7, dmg: 1, flies: true, ..s },
             FoeKind::Tzitzimitl => Stats { hp: 22, speed: 24.0, aggro: 170.0, reach: 130.0, windup: 0.9, strike: 0.12, recover: 1.3, dmg: 3, flies: true, keep: 85.0, ..s },
+            FoeKind::Perro => Stats { hp: 10, speed: 62.0, aggro: 150.0, reach: 40.0, windup: 0.35, strike: 0.25, recover: 0.5, dmg: 2, ..s },
+            FoeKind::Itztli => Stats { hp: 16, defense: 2, speed: 30.0, reach: 80.0, windup: 0.6, strike: 0.45, recover: 0.9, dmg: 2, ..s },
+            FoeKind::Remolino => Stats { hp: 12, speed: 30.0, aggro: 150.0, reach: 92.0, windup: 0.7, strike: 0.2, recover: 1.0, dmg: 1, flies: true, keep: 60.0, ..s },
+            FoeKind::Jaguar => Stats { hp: 24, speed: 46.0, aggro: 150.0, reach: 64.0, windup: 0.5, strike: 0.3, recover: 0.8, dmg: 3, ..s },
+            FoeKind::Ahuizotl => Stats { hp: 18, speed: 34.0, aggro: 150.0, reach: 70.0, windup: 0.75, strike: 0.2, recover: 1.3, dmg: 3, ..s },
         }
     }
 
@@ -92,6 +144,7 @@ impl FoeKind {
         match self {
             FoeKind::Murcielago => 14.0,
             FoeKind::Tzitzimitl => 10.0,
+            FoeKind::Remolino => 8.0,
             _ => 0.0,
         }
     }
@@ -131,8 +184,8 @@ pub enum State {
 /// Lo que un enemigo le pide al mundo en este cuadro.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
-    /// Golpe en una zona: si el héroe está dentro, recibe `dmg`.
-    Golpe { zone: Telegraph, dmg: i32 },
+    /// Golpe en una zona: si el héroe está dentro, recibe `dmg` y sale empujado `push` unidades.
+    Golpe { zone: Telegraph, dmg: i32, push: f32 },
     /// Proyectil (flecha).
     Disparo { pos: Vec2, vel: Vec2, dmg: i32 },
 }
@@ -176,6 +229,8 @@ pub struct Foe {
     pub hit_done: bool,
     /// Distancia recorrida al caminar (para la animación).
     pub walk: f32,
+    /// Bajo tierra (el Ahuízotl): no se le puede golpear ni se dibuja, solo sus ondas.
+    pub hidden: bool,
 }
 
 /// La cuadrícula vista por un volador: solo los muros y objetos altos lo detienen.
@@ -212,6 +267,7 @@ impl Foe {
             repath: 0.0,
             hit_done: false,
             walk: 0.0,
+            hidden: kind == FoeKind::Ahuizotl,
         }
     }
 
@@ -233,6 +289,11 @@ impl Foe {
         self.kind != FoeKind::Muneco && self.down.is_some_and(|d| d >= DEATH_TIME)
     }
 
+    /// ¿Se le puede golpear? (vivo y fuera de la tierra).
+    pub fn hittable(&self) -> bool {
+        self.alive() && !self.hidden
+    }
+
     pub fn winding_up(&self) -> bool {
         matches!(self.state, State::Prepara { .. })
     }
@@ -240,6 +301,9 @@ impl Foe {
     /// Recibe un golpe ya calculado. `heavy`: tercer golpe, giro o especial. `from`: centro del héroe.
     pub fn receive(&mut self, dmg: i32, push: Vec2, swing: u32, heavy: bool, from: Vec2) -> Received {
         self.last_swing = swing;
+        if self.hidden {
+            return Received::Bloqueo;
+        }
         if self.kind == FoeKind::Escudo && !matches!(self.state, State::Aturdido { .. }) {
             let toward = (from - self.center()).normalize_or_zero();
             let front = toward.dot(super::fight::facing_vec(self.facing)) > 0.3;
@@ -355,7 +419,15 @@ impl Foe {
                 }
             }
             State::Golpea { t, zone } => {
+                let push = if self.kind == FoeKind::Remolino { 70.0 } else { 0.0 };
                 if t == 0.0 {
+                    if self.kind == FoeKind::Ahuizotl {
+                        // emerge en el centro del círculo marcado
+                        if let Telegraph::Circulo { c, .. } = zone {
+                            self.pos = c - size / 2.0;
+                        }
+                        self.hidden = false;
+                    }
                     event = Some(match self.kind {
                         FoeKind::Arquero => {
                             let (a, b) = match zone {
@@ -364,18 +436,23 @@ impl Foe {
                             };
                             Event::Disparo { pos: a, vel: (b - a).normalize_or_zero() * 170.0, dmg: st.dmg }
                         }
-                        FoeKind::Murcielago => Event::Golpe { zone: Telegraph::Circulo { c: self.center(), r: 9.0 }, dmg: st.dmg },
-                        _ => Event::Golpe { zone, dmg: st.dmg },
+                        k if dash_speed(k).is_some() && k != FoeKind::Perro => Event::Golpe { zone: Telegraph::Circulo { c: self.center(), r: 9.0 }, dmg: st.dmg, push },
+                        _ => Event::Golpe { zone, dmg: st.dmg, push },
                     });
                 }
-                if self.kind == FoeKind::Murcielago {
-                    // picada a lo largo de la línea marcada
-                    if let Telegraph::Linea { a, b, .. } = zone {
-                        let v = (b - a).normalize_or_zero() * 200.0;
-                        self.pos = motion::move_and_slide(&Air(z), self.pos, size, v * dt).0;
+                if let Some(speed) = dash_speed(self.kind) {
+                    // embestida o salto a lo largo de lo marcado
+                    let target = match zone {
+                        Telegraph::Linea { a, b, .. } => (b - a).normalize_or_zero() * speed,
+                        Telegraph::Circulo { c: cc, .. } => (cc - self.center()).normalize_or_zero() * speed.min((cc - self.center()).length() / dt.max(1e-4)),
+                    };
+                    let before = self.pos;
+                    self.pos = if st.flies { motion::move_and_slide(&Air(z), self.pos, size, target * dt).0 } else { motion::move_and_slide(z, self.pos, size, target * dt).0 };
+                    if !st.flies && motion::over_pit(z, self.pos, size) {
+                        self.pos = before;
                     }
-                    if !self.hit_done && t > 0.0 {
-                        event = Some(Event::Golpe { zone: Telegraph::Circulo { c: self.center(), r: 9.0 }, dmg: st.dmg });
+                    if self.kind != FoeKind::Perro && !self.hit_done && t > 0.0 {
+                        event = Some(Event::Golpe { zone: Telegraph::Circulo { c: self.center(), r: 9.0 }, dmg: st.dmg, push });
                     }
                 }
                 if t + dt >= st.strike {
@@ -386,6 +463,10 @@ impl Foe {
             }
             State::Recupera { t } => {
                 if t + dt >= st.recover {
+                    // el Ahuízotl vuelve a sumergirse
+                    if self.kind == FoeKind::Ahuizotl {
+                        self.hidden = true;
+                    }
                     State::Persigue
                 } else {
                     State::Recupera { t: t + dt }
@@ -411,6 +492,11 @@ impl Foe {
             FoeKind::Arquero => Telegraph::Linea { a: c, b: c + dir * 170.0, w: 3.0 },
             FoeKind::Murcielago => Telegraph::Linea { a: c, b: c + dir * 84.0, w: 9.0 },
             FoeKind::Tzitzimitl => Telegraph::Circulo { c: hero, r: 20.0 },
+            FoeKind::Perro => Telegraph::Circulo { c: c + dir * (hero - c).length().min(36.0), r: 11.0 },
+            FoeKind::Itztli => Telegraph::Linea { a: c, b: c + dir * 96.0, w: 8.0 },
+            FoeKind::Remolino => Telegraph::Linea { a: c, b: c + dir * 100.0, w: 15.0 },
+            FoeKind::Jaguar => Telegraph::Linea { a: c, b: c + dir * 76.0, w: 9.0 },
+            FoeKind::Ahuizotl => Telegraph::Circulo { c: hero, r: 14.0 },
             FoeKind::Muneco => Telegraph::Circulo { c, r: 0.0 },
         }
     }
@@ -465,6 +551,17 @@ impl Foe {
         }
         self.walk += (self.pos - before).length();
         self.facing = Facing::from_dir(snap4(v.normalize_or_zero()), self.facing);
+    }
+}
+
+/// Velocidad de embestida de los que se lanzan durante el golpe.
+fn dash_speed(k: FoeKind) -> Option<f32> {
+    match k {
+        FoeKind::Murcielago => Some(200.0),
+        FoeKind::Itztli => Some(220.0),
+        FoeKind::Jaguar => Some(250.0),
+        FoeKind::Perro => Some(150.0),
+        _ => None,
     }
 }
 
@@ -531,7 +628,7 @@ mod tests {
                     let zone = prepared.unwrap_or_else(|| panic!("{kind:?} golpeó sin preparar"));
                     // la zona marcada alcanza al héroe o apunta hacia él
                     match zone {
-                        Telegraph::Circulo { .. } | Telegraph::Linea { .. } => assert!(zone.contains(hero) || kind == FoeKind::Murcielago, "{kind:?}: la zona no cubre al héroe"),
+                        Telegraph::Circulo { .. } | Telegraph::Linea { .. } => assert!(zone.contains(hero), "{kind:?}: la zona no cubre al héroe"),
                     }
                     struck = true;
                     break;
@@ -539,6 +636,59 @@ mod tests {
             }
             assert!(struck, "{kind:?} nunca atacó");
         }
+    }
+
+    #[test]
+    fn every_level_has_at_least_three_enemy_kinds_and_all_new_kinds_appear() {
+        for level in 1..=9 {
+            let ks = level_enemies(level);
+            let mut uniq = ks.to_vec();
+            uniq.dedup();
+            assert!(uniq.len() >= 3, "el nivel {level} tiene {} tipos", uniq.len());
+        }
+        for k in [FoeKind::Perro, FoeKind::Itztli, FoeKind::Remolino, FoeKind::Jaguar, FoeKind::Ahuizotl] {
+            assert!((1..=9).any(|l| level_enemies(l).contains(&k)), "{k:?} no aparece en ningún nivel");
+        }
+    }
+
+    #[test]
+    fn the_ahuizotl_cannot_be_hit_underground_and_is_exposed_after_biting() {
+        let z = open_zone();
+        let mut f = Foe::new(FoeKind::Ahuizotl, vec2(40.0, 60.0));
+        assert!(!f.hittable());
+        assert_eq!(f.receive(9, Vec2::ZERO, 1, true, Vec2::ZERO), Received::Bloqueo);
+        assert_eq!(f.hp, f.kind.max_hp());
+        let hero = f.center() + vec2(40.0, 0.0);
+        let mut bit = false;
+        for _ in 0..300 {
+            if let Some(Event::Golpe { zone, .. }) = f.update(&z, hero, 1.0 / 60.0) {
+                assert!(zone.contains(hero), "muerde donde marcó");
+                bit = true;
+                break;
+            }
+        }
+        assert!(bit);
+        assert!(f.hittable(), "al salir queda expuesto");
+        assert!((f.center() - hero).length() < 4.0, "salió donde estaba el héroe");
+    }
+
+    #[test]
+    fn the_whirlwind_pushes_and_the_jaguar_pounces_along_its_line() {
+        let z = open_zone();
+        let mut w = Foe::new(FoeKind::Remolino, vec2(40.0, 60.0));
+        let hero = w.center() + vec2(80.0, 0.0);
+        let ev = (0..300).find_map(|_| w.update(&z, hero, 1.0 / 60.0)).unwrap();
+        assert!(matches!(ev, Event::Golpe { push, .. } if push > 0.0), "el viento empuja");
+        let mut j = Foe::new(FoeKind::Jaguar, vec2(40.0, 60.0));
+        let hero = j.center() + vec2(50.0, 0.0);
+        let x0 = j.center().x;
+        for _ in 0..200 {
+            j.update(&z, hero, 1.0 / 60.0);
+            if matches!(j.state, State::Recupera { .. }) {
+                break;
+            }
+        }
+        assert!(j.center().x > x0 + 40.0, "se abalanzó de x={} a x={}", x0, j.center().x);
     }
 
     #[test]

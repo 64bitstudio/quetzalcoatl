@@ -645,7 +645,9 @@ impl World {
         let base = f.pos + vec2(f.kind.size().x / 2.0, f.kind.size().y);
         let hover = f.kind.hover();
         let fly_bob = if hover > 0.0 { (f.t * 5.0).sin() * 1.5 } else { 0.0 };
-        draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, if hover > 0.0 { 0.22 } else { 0.35 }));
+        if !f.hidden {
+            draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, if hover > 0.0 { 0.22 } else { 0.35 }));
+        }
         match f.kind {
             FoeKind::Muneco => {
                 if let Some(d) = f.down {
@@ -670,6 +672,14 @@ impl World {
                     Facing::Izquierda => (&set.lado, true),
                 };
                 let y = base.y - 0.5 - hover + fly_bob;
+                if f.hidden {
+                    // bajo tierra: solo ondas que avanzan
+                    for k in 0..3 {
+                        let r = 3.0 + ((self.time * 3.0 + k as f32 * 0.33).fract()) * 8.0;
+                        draw_circle_lines(base.x, base.y - 2.0, r, 0.5, Color::new(0.5, 0.7, 0.9, 0.5 * (1.0 - r / 11.0)));
+                    }
+                    return;
+                }
                 if let Some(dt) = f.down {
                     // muerte: cae hacia atrás, se hunde y se desvanece
                     let k = (dt / super::foe::DEATH_TIME).min(1.0);
