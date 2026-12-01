@@ -6,6 +6,8 @@
 pub mod combat;
 pub mod fight;
 pub mod foe;
+pub mod foe_art;
+pub mod path;
 pub mod ground;
 pub mod hero_art;
 pub mod motion;
@@ -21,13 +23,14 @@ use crate::art::{RH, RW, VH, VW};
 /// Todo el arte del modo cenital, listo para dibujar.
 pub struct Art {
     pub hero: hero_art::HeroSprites,
+    pub foes: Vec<(foe::FoeKind, foe_art::FoeSprites)>,
     pub npcs: Vec<(u8, npc_art::NpcSprites)>,
     pub props: props::Props,
 }
 
 impl Art {
     pub fn new(eq: &crate::items::Equip) -> Art {
-        Art { hero: hero_art::HeroSprites::new(eq), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
+        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
     }
 }
 
@@ -39,7 +42,11 @@ pub async fn run() {
     let art = Art::new(&equip);
     // QZ_HOJA=frente|espaldas|lado: hoja con todas las animaciones de una dirección (revisión de arte)
     if let Ok(h) = std::env::var("QZ_HOJA") {
-        sheet(&art.hero, &h, &equip).await;
+        if h == "enemigos" {
+            foe_sheet(&art).await;
+        } else {
+            sheet(&art.hero, &h, &equip).await;
+        }
         return;
     }
     let mut w = world::World::new();
@@ -125,7 +132,7 @@ pub async fn run() {
                 if perf_n > 0 {
                     eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms horneado_peor={:.1}ms", perf_n as f32 / perf_sum, perf_max * 1000.0, w.ground.worst_ms);
                 }
-                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?} tonalli={:.0} frenesi={:.0} enemigos_vivos={}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen, w.hero.tonalli, w.hero.frenzy, w.foes.iter().filter(|f| f.alive()).count());
+                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?} tonalli={:.0} frenesi={:.0} enemigos_vivos={} preparando={}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen, w.hero.tonalli, w.hero.frenzy, w.foes.iter().filter(|f| f.alive()).count(), w.foes.iter().filter(|f| f.winding_up()).count());
                 break;
             }
         }
@@ -174,6 +181,46 @@ async fn sheet(art: &hero_art::HeroSprites, which: &str, eq: &crate::items::Equi
             crate::font::draw(name, 4.0, y - 14.0, 1.0, crate::art::hex(0xb8aa90));
             for (i, s) in sprs.iter().enumerate() {
                 s.draw(92.0 + i as f32 * 48.0, y, false, 0.5, WHITE, false);
+            }
+        }
+        set_default_camera();
+        clear_background(BLACK);
+        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
+        draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        frames += 1;
+        if let Some(p) = &shot {
+            if frames >= 3 {
+                get_screen_data().export_png(p);
+                break;
+            }
+        }
+        if is_key_pressed(KeyCode::Escape) || is_quit_requested() {
+            break;
+        }
+        next_frame().await;
+    }
+}
+
+/// Hoja de enemigos: por tipo, de frente, de espaldas y de lado, caminando, preparando, golpeando y herido.
+async fn foe_sheet(art: &Art) {
+    let rt = render_target(RW, RH);
+    rt.texture.set_filter(FilterMode::Nearest);
+    let shot = std::env::var("QZ_SHOT").ok();
+    let mut frames = 0;
+    loop {
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(rt.clone());
+        set_camera(&cam);
+        clear_background(crate::art::hex(0x2a2630));
+        crate::font::draw("Enemigos: frente · espaldas · lado (caminar, preparar, golpear, daño)", 6.0, 4.0, 1.0, crate::art::hex(0xf2e6c9));
+        for (r, (kind, set)) in art.foes.iter().enumerate() {
+            let y = 48.0 + r as f32 * 36.0;
+            crate::font::draw(&format!("{kind:?}"), 4.0, y - 14.0, 1.0, crate::art::hex(0xb8aa90));
+            for (c, d) in [&set.frente, &set.espaldas, &set.lado].iter().enumerate() {
+                for (k, s) in [&d.walk[0], &d.windup, &d.strike, &d.hurt].iter().enumerate() {
+                    s.draw(78.0 + c as f32 * 104.0 + k as f32 * 24.0, y - kind.hover() * 0.5, false, 0.5, WHITE, false);
+                }
             }
         }
         set_default_camera();

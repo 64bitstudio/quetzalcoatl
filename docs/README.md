@@ -36,6 +36,8 @@ progreso real: `QZ_SAVE=/tmp/prueba.json cargo run`.
 ```sh
 QZ_SCENE=cenital cargo run                      # Tamoanchan cenital: caminar (flechas/WASD), hablar (E/Enter), Esc sale
 QZ_SCENE=cenital QZ_ZONA=arena cargo run        # patio de armas con muñecos (QZ_AUTO=pelea: pelea el piloto)
+QZ_SCENE=cenital QZ_ZONA=sala5 cargo run        # sala con los cinco enemigos
+QZ_SCENE=cenital QZ_HOJA=enemigos cargo run     # hoja de enemigos en sus tres vistas
 QZ_SCENE=cenital QZ_AUTO=1 QZ_FRAMES=330 QZ_SHOT=shots/c.png cargo run   # recorrido fijo y captura
 QZ_SCENE=cenital QZ_ZONA=patio cargo run        # empieza en otra zona (QZ_ZONA=prueba:37,11 = en el tile 37,11)
 QZ_SCENE=cenital QZ_HOJA=frente cargo run       # hoja de animaciones del héroe (frente|espaldas|lado)

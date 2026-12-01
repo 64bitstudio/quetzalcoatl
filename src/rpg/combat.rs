@@ -4,8 +4,9 @@
 use macroquad::prelude::*;
 
 use super::fight::{self, Action, Dodge, FText};
-use super::motion;
-use super::world::{Input, World, FEET};
+use super::foe::{Air, Event, Received};
+use super::motion::{self, Grid, TS};
+use super::world::{Input, Proj, World, FEET};
 use crate::art::{hex, with_alpha};
 use crate::font;
 
@@ -82,15 +83,24 @@ impl World {
         let mult = if self.hero.frenzy_t > 0.0 { fight::FRENZY_DMG } else { 1.0 };
         let fuerza = self.hero.fuerza;
         let mut landed = 0;
+        let from = self.hero_center();
         for f in self.foes.iter_mut().filter(|f| f.alive() && f.last_swing != swing) {
             if !fight::in_arc(o, dir, f.body(), r + 4.0, half) {
                 continue;
             }
             let dmg = fight::damage(base, fuerza, mult, f.kind.defense());
             let push = (f.center() - (o + vec2(0.0, 6.0))).normalize_or(dir) * knock;
-            f.take(dmg, push, swing);
-            self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: dmg.to_string(), t: 0.0, big: heavy });
-            landed += 1;
+            match f.receive(dmg, push, swing, heavy, from) {
+                Received::Bloqueo => self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: "bloqueo".into(), t: 0.0, big: false }),
+                Received::Rompe => {
+                    self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: "¡guardia rota!".into(), t: 0.0, big: true });
+                    landed += 1;
+                }
+                Received::Dano => {
+                    self.ftexts.push(FText { pos: f.body() + vec2(0.0, -8.0), text: dmg.to_string(), t: 0.0, big: heavy });
+                    landed += 1;
+                }
+            }
         }
         if landed > 0 {
             let h = &mut self.hero;
@@ -105,16 +115,55 @@ impl World {
 
     pub(super) fn update_foes(&mut self, dt: f32) {
         let hc = self.hero_center();
-        for f in self.foes.iter_mut() {
-            f.update(&self.zone, dt);
+        let mut events = Vec::new();
+        for (i, f) in self.foes.iter_mut().enumerate() {
+            if let Some(e) = f.update(&self.zone, hc, dt) {
+                events.push((i, e));
+            }
             // separación suave: nadie se encima en el héroe
             let d = f.center() - hc;
             let min = 11.0;
-            if f.alive() && d.length() < min {
+            if f.alive() && d.length() < min && f.kind.hover() == 0.0 {
                 let push = d.normalize_or(vec2(1.0, 0.0)) * (min - d.length()).min(2.0);
                 f.pos = motion::move_and_slide(&self.zone, f.pos, f.kind.size(), push).0;
             }
         }
+        for (i, e) in events {
+            match e {
+                Event::Golpe { zone, dmg } => {
+                    if self.foes[i].hit_done || !zone.contains(self.hero_center()) {
+                        continue;
+                    }
+                    self.foes[i].hit_done = true;
+                    let from = self.foes[i].center();
+                    if self.hurt_hero(dmg, from) == Dodge::Perfecta {
+                        // contraataque: el enemigo queda aturdido
+                        self.foes[i].stun(1.2);
+                    }
+                }
+                Event::Disparo { pos, vel, dmg } => self.projs.push(Proj { pos, vel, dmg, ttl: 1.6 }),
+            }
+        }
+        // flechas
+        let mut hits = Vec::new();
+        for (k, p) in self.projs.iter_mut().enumerate() {
+            p.pos += p.vel * dt;
+            p.ttl -= dt;
+            let t = ((p.pos.x / TS).floor() as i32, (p.pos.y / TS).floor() as i32);
+            if Air(&self.zone).solid(t.0, t.1) {
+                p.ttl = 0.0;
+            } else if (p.pos - hc).length() < 7.0 {
+                hits.push((k, p.dmg, p.pos - p.vel.normalize_or_zero() * 10.0));
+                p.ttl = 0.0;
+            }
+        }
+        for (_, dmg, from) in hits {
+            self.hurt_hero(dmg, from);
+        }
+        self.projs.retain(|p| p.ttl > 0.0);
+        let before = self.foes.len();
+        self.foes.retain(|f| !f.gone());
+        self.kills += (before - self.foes.len()) as u32;
         for t in self.ftexts.iter_mut() {
             t.t += dt;
         }
@@ -122,8 +171,6 @@ impl World {
     }
 
     /// Un golpe enemigo alcanza al héroe desde `from`. Devuelve qué pasó (para que el enemigo reaccione).
-    /// Lo usan los enemigos del ticket 033.
-    #[allow(dead_code)]
     pub fn hurt_hero(&mut self, dmg: i32, from: Vec2) -> Dodge {
         let h = &mut self.hero;
         let dodge_t = match h.action {
@@ -247,6 +294,45 @@ impl World {
         }
     }
 
+    /// Zonas marcadas en el suelo por los enemigos que preparan un golpe (antes de las entidades).
+    pub(super) fn draw_telegraphs(&self) {
+        for f in self.foes.iter().filter(|f| f.alive()) {
+            if let super::foe::State::Prepara { t, zone } = f.state {
+                let k = (t / f.kind.stats().windup).clamp(0.0, 1.0);
+                let pulse = ((self.time * 14.0).sin() + 1.0) * 0.5;
+                let fill = Color::new(0.95, 0.15, 0.1, 0.12 + k * 0.22 + pulse * 0.05);
+                let edge = Color::new(1.0, 0.35, 0.25, 0.5 + k * 0.4);
+                match zone {
+                    super::foe::Telegraph::Circulo { c, r } => {
+                        draw_circle(c.x, c.y, r, fill);
+                        draw_circle_lines(c.x, c.y, r, 1.0, edge);
+                        // el círculo se llena conforme se acerca el golpe
+                        draw_circle_lines(c.x, c.y, r * k, 0.5, edge);
+                    }
+                    super::foe::Telegraph::Linea { a, b, w } => {
+                        let d = (b - a).normalize_or_zero();
+                        let n = vec2(-d.y, d.x) * w;
+                        let fill_to = a.lerp(b, k);
+                        draw_triangle(a + n, b + n, b - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
+                        draw_triangle(a + n, b - n, a - n, Color::new(fill.r, fill.g, fill.b, fill.a * 0.6));
+                        draw_triangle(a + n, fill_to + n, fill_to - n, fill);
+                        draw_triangle(a + n, fill_to - n, a - n, fill);
+                        draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, 0.5, edge);
+                        draw_line(a.x - n.x, a.y - n.y, b.x - n.x, b.y - n.y, 0.5, edge);
+                    }
+                }
+            }
+        }
+        // flechas en vuelo
+        for p in &self.projs {
+            let d = p.vel.normalize_or_zero();
+            let tail = p.pos - d * 8.0;
+            draw_line(tail.x, tail.y - 6.0, p.pos.x, p.pos.y - 6.0, 1.0, hex(0x8a5a2b));
+            draw_line(p.pos.x - d.x * 2.0, p.pos.y - 6.0 - d.y * 2.0, p.pos.x, p.pos.y - 6.0, 1.5, hex(0x3a3250));
+            draw_circle(p.pos.x, p.pos.y, 1.5, Color::new(0.0, 0.0, 0.0, 0.25));
+        }
+    }
+
     /// Barras del héroe en el HUD: vida, tonalli y frenesí.
     pub(super) fn draw_fight_hud(&self) {
         let h = &self.hero;
@@ -329,6 +415,24 @@ mod tests {
         // recién herido es invulnerable un momento
         assert_eq!(w.hurt_hero(3, w.hero_center()), Dodge::Esquivado);
         assert_eq!(w.hero.hp, hp - 3);
+    }
+
+    #[test]
+    fn the_autopilot_clears_a_room_with_all_five_enemy_kinds() {
+        let mut w = World::at("sala5");
+        assert_eq!(w.foes.len(), 5);
+        // piloto aguantador: lo que se mide es que la sala se puede limpiar, no el balance
+        w.hero.max_hp = 9999;
+        w.hero.hp = 9999;
+        let mut frames = 0;
+        while !w.foes.is_empty() && frames < 60 * 180 {
+            let i = w.auto_fight(frames);
+            w.update(1.0 / 60.0, i);
+            frames += 1;
+        }
+        assert!(w.foes.is_empty(), "quedan {:?} tras {frames} cuadros", w.foes.iter().map(|f| f.kind).collect::<Vec<_>>());
+        assert_eq!(w.kills, 5);
+        assert!(w.hero.hp < 9999, "los enemigos sí atacaron");
     }
 
     #[test]

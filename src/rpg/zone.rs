@@ -16,7 +16,8 @@
 //! Leyenda: `#` muro de roca, `K` muro de casa, `Y` templo, `.` suelo, `~` agua profunda, `o` abismo, `J` vasija,
 //! `P` pilar o estela, `T` árbol, `@` inicio de la zona, `A`–`H` salidas (suelo), `1`–`9` disparadores (suelo),
 //! habitantes: `c` Cihuacóatl, `x` Xólotl, `e` Eco de Ehécatl, `m` los primeros humanos, y enemigos que aparecen
-//! sobre suelo: `U` muñeco de práctica (ver `foe::FoeKind::from_char`). Cualquier otro
+//! sobre suelo: `U` muñeco de práctica, `s` esqueleto lancero, `b` escudo, `a` arquero, `v` murciélago y `z`
+//! Tzitzimitl (ver `foe::FoeKind::from_char`). Cualquier otro
 //! carácter es un error. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
@@ -72,7 +73,8 @@ pub struct Zone {
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 4] = [
+pub const ZONAS: [(&str, &str); 5] = [
+    ("sala5", include_str!("../../assets/mapas/sala5.txt")),
     ("arena", include_str!("../../assets/mapas/arena.txt")),
     ("tamoanchan", include_str!("../../assets/mapas/tamoanchan.txt")),
     ("prueba", include_str!("../../assets/mapas/prueba.txt")),

@@ -260,7 +260,23 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
     - **Daño:** `base × (1 + fuerza/20) × mult − defensa/2`, mínimo 1.
     - **Estado:** máquina de acciones `Action` (libre, golpe, carga, giro, esquiva, especial, herido).
   - **`rpg/combat.rs` (`impl World`):** entrada de combate, golpes contra los enemigos con su número de golpe (cada golpe daña una sola vez), pausa de impacto, temblor, números flotantes, daño al héroe con esquiva perfecta (`hurt_hero`) y el piloto de pelea (`auto_fight`, `QZ_AUTO=pelea`). También dibuja la estela de los golpes, el giro, la onda del especial, el aura de frenesí y las barras del HUD.
-  - **`rpg/foe.rs`:** enemigos con empuje y fricción. Por ahora solo el muñeco de práctica (`U` en el mapa), que se derriba y se levanta.
+  - **`rpg/foe.rs`:** enemigos con empuje y fricción; el muñeco de práctica (`U` en el mapa) se derriba y se levanta.
+- **Enemigos cenitales (ticket 033):**
+  - **`rpg/path.rs`:** A* de 8 direcciones sin cortar esquinas, heurística octil y tope de nodos explorados. Recibe una función de paso: a pie se usa `walkable`; los voladores también cruzan agua y abismos.
+  - **`rpg/foe.rs`, máquina de estados:**
+    - **Ciclo:** vaga → persigue (recto si ve al héroe, si no por A*, cada 0.35 s) → prepara → golpea → se recupera. También pueden quedar aturdidos.
+    - **Telegrafía honesta:** al preparar, el enemigo fija una zona (`Telegraph`, círculo o banda) que se dibuja en el suelo y se llena conforme llega el golpe, y se ilumina en rojo. Nunca daña sin haber preparado.
+    - **Por tipo:**
+      - `s` lancero: estocada en banda.
+      - `b` escudo: empujón corto. Bloquea de frente los golpes normales; un golpe fuerte (tercer golpe, giro, especial) le rompe la guardia y lo aturde.
+      - `a` arquero: guarda distancia, apunta con una línea y dispara una flecha que los muros detienen.
+      - `v` murciélago: vuela sobre agua y abismos y se lanza en picada por la línea marcada.
+      - `z` Tzitzimitl: flota lejos y marca un círculo donde estabas; cae una estrella.
+    - **Reglas comunes:** los que caminan nunca se meten a un abismo. Una esquiva perfecta deja al atacante aturdido 1.2 s.
+    - **Resolución:** el mundo resuelve los golpes y las flechas (`Event`) en `combat.rs`. Los derrotados caen, se desvanecen y suman a `World::kills`.
+  - **`rpg/foe_art.rs`:** esqueletos de frente y de espaldas nuevos y de lado los del juego anterior. Al preparar, las cuencas pasan a amarillo. El murciélago y la Tzitzimitl flotan de frente y tienen una espalda nueva.
+  - **Revisión de arte:** `QZ_HOJA=enemigos` muestra la hoja de enemigos.
+  - **Zona `sala5`:** los cinco enemigos con agua, abismo y estelas.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
