@@ -42,7 +42,7 @@ pub struct Art {
 
 impl Art {
     pub fn new(eq: &crate::items::Equip) -> Art {
-        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
+        Art { hero: hero_art::HeroSprites::new(eq), foes: foe::ENEMY_KINDS.iter().chain([foe::FoeKind::GuardianCerro, foe::FoeKind::Tezcatlipoca, foe::FoeKind::Itzpapalotl, foe::FoeKind::Mictlantecuhtli].iter()).map(|k| (*k, foe_art::FoeSprites::new(*k))).collect(), npcs: npc_art::KINDS.iter().map(|k| (*k, npc_art::NpcSprites::new(*k))).collect(), props: props::Props::new() }
     }
 }
 
@@ -117,6 +117,12 @@ pub async fn run() {
                     }
                 }
             }
+        }
+    }
+    // QZ_FASE=2|3: el guardián empieza justo por debajo de esa fase (capturas por fase)
+    if let Some(ph) = std::env::var("QZ_FASE").ok().and_then(|v| v.parse::<u8>().ok()).filter(|p| *p >= 2) {
+        for f in w.foes.iter_mut().filter(|f| f.boss.is_some()) {
+            f.hp = if ph >= 3 { f.max_hp / 4 } else { f.max_hp / 2 };
         }
     }
     // QZ_VIDA=n: vida inicial (capturas de la caída)

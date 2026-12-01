@@ -216,7 +216,12 @@ impl World {
                 let m = self.dungeons.entry(level).or_default();
                 m.superada = true;
                 self.want_save = true;
-                self.notice = Some((format!("¡Venciste al guardián de {}!", rooms::LEVEL_NAMES[(level - 1) as usize]), NOTICE_TIME + 1.0));
+                let text = if level == 9 {
+                    "¡Mictlantecuhtli cae! Los huesos preciosos son tuyos.".to_string()
+                } else {
+                    format!("¡Venciste al guardián de {}!", rooms::LEVEL_NAMES[(level - 1) as usize])
+                };
+                self.notice = Some((text, NOTICE_TIME + 1.0));
                 let p = self.hero.pos + vec2(5.0, -40.0);
                 self.ftexts.push(FText { pos: p, text: "¡Nivel superado!".into(), t: 0.0, big: true });
                 self.refresh_ctx();
@@ -224,8 +229,25 @@ impl World {
         }
     }
 
+    /// ¿Está sellada la sala? (el guardián sigue vivo: no se puede salir).
+    pub fn sealed(&self) -> bool {
+        self.zone.guardian && self.foes.iter().any(|f| f.boss.is_some() && f.alive())
+    }
+
     /// Objetos y candados de la sala (antes de las entidades).
     pub(super) fn draw_delve(&self) {
+        // sellos de obsidiana en las puertas mientras viva el guardián
+        if self.sealed() {
+            for (x, y) in (0..self.zone.h).flat_map(|y| (0..self.zone.w).map(move |x| (x, y))) {
+                if let Cell::Salida(_) = self.zone.at(x as i32, y as i32) {
+                    let (px, py) = (x as f32 * TS, y as f32 * TS);
+                    draw_rectangle(px + 1.0, py + 1.0, 14.0, 14.0, hex(0x1a1626));
+                    for k in 0..3 {
+                        draw_rectangle(px + 3.0 + k as f32 * 4.0, py + 1.0, 1.5, 14.0, hex(0x6a5a90));
+                    }
+                }
+            }
+        }
         for p in &self.pickups {
             let c = p.center();
             let bob = ((self.time * 3.0).sin() * 1.0).round();
@@ -401,6 +423,50 @@ mod tests {
             assert!(phase2, "nivel {level}: nunca entró en fase 2");
             assert!(w.hero.hp < w.hero.max_hp, "nivel {level}: el guardián sí atacó");
         }
+    }
+
+    #[test]
+    fn the_autopilot_in_god_mode_finishes_each_major_boss_through_its_three_phases() {
+        for level in [3u8, 6, 9] {
+            let mut w = guardian_room(level, false);
+            let kind = crate::rpg::guardian::of_level(level).unwrap();
+            assert!(w.foes.iter().any(|f| f.kind == kind), "nivel {level}: falta {kind:?}");
+            let mut phases = [false; 3];
+            let mut frames = 0u32;
+            while !w.dungeons[&level].superada && frames < 60 * 420 {
+                // modo dios: vida llena siempre
+                w.hero.hp = w.hero.max_hp;
+                let i = w.auto_fight(frames);
+                w.update(1.0 / 60.0, i);
+                if let Some(b) = w.foes.iter().find_map(|f| f.boss) {
+                    phases[b.phase() as usize] = true;
+                }
+                frames += 1;
+            }
+            assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció a {kind:?} en {frames} cuadros");
+            assert_eq!(phases, [true; 3], "nivel {level}: no pasó por las tres fases");
+        }
+    }
+
+    #[test]
+    fn the_guardian_room_is_sealed_until_the_guardian_falls() {
+        let mut w = guardian_room(1, false);
+        let d = w.delve.as_ref().unwrap().d.clone();
+        let dir = d.rooms[d.guardian].doors.iter().position(|x| x.is_some()).unwrap();
+        let (x, y) = rooms::door_tiles(dir)[0];
+        let room = w.zone.id.clone();
+        w.hero.pos = zone::tile_center(x, y);
+        for _ in 0..30 {
+            w.hero.hp = w.hero.max_hp;
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert_eq!(w.zone.id, room, "no se puede salir con el guardián vivo");
+        assert!(w.sealed());
+        for f in w.foes.iter_mut() {
+            f.hidden = false;
+            f.hurt_by_effect(99_999);
+        }
+        assert!(!w.sealed(), "al caer el guardián se abre");
     }
 
     #[test]

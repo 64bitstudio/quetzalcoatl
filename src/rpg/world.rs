@@ -807,6 +807,15 @@ impl World {
     /// Efecto de la celda bajo los pies: salidas y disparadores.
     fn touch_cell(&mut self) {
         match self.zone.cell_under(self.hero.pos) {
+            Cell::Salida(_) if self.sealed() => {
+                // la sala del guardián se sella mientras pelea
+                if self.lock_hint <= 0.0 {
+                    self.lock_hint = 3.0;
+                    self.notice = Some(("La sala está sellada mientras viva el guardián.".into(), NOTICE_TIME));
+                }
+                // se le regresa un paso para que no quede sobre la puerta
+                self.hero.pos = self.hero.last_safe;
+            }
             Cell::Salida(l) => {
                 if self.exits_armed {
                     if let Some((to, at)) = self.zone.exits.get(&l) {
@@ -850,6 +859,18 @@ impl World {
         for (x, y) in self.zone.tiles_of(Cell::Altar) {
             let lit = self.respawn.0 == self.zone.id && self.respawn.1 == Some((x, y));
             v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS - 2.0), if lit { 48.0 } else { 26.0 }, hex(0xffb050), if lit { 0.3 } else { 0.12 }));
+        }
+        // aura de los jefes mayores (los colores del rediseño)
+        for f in self.foes.iter().filter(|f| f.alive() && !f.hidden) {
+            let c = match f.kind {
+                FoeKind::Tezcatlipoca => Some(0x9a5aff),
+                FoeKind::Itzpapalotl => Some(0xff4a3a),
+                FoeKind::Mictlantecuhtli => Some(0x8affc0),
+                _ => None,
+            };
+            if let Some(c) = c {
+                v.push(Light::new(f.body() + vec2(0.0, -10.0), 64.0, hex(c), 0.32));
+            }
         }
         // los enemigos que preparan un golpe se iluminan en rojo (como en el juego anterior)
         for f in self.foes.iter().filter(|f| f.winding_up()) {
