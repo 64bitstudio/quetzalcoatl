@@ -71,6 +71,10 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 | `mazmorras` | Por nivel del Mictlán: `superada` y `visitas`. |
 | `grupo` | Compañeros reclutados (tickets 045–047): `tipo` (`xolotl`, `cihuacoatl`, `aguila`, `mictecacihuatl`), `nivel`, `xp`, `activo` (a lo más 2) y `orden`. Si falta (guardados anteriores), empieza solo Xólotl. |
 
+**Guion** (`assets/historia/`, ticket 048): `actores.ron` (id, nombre, color y letra en los mapas) y los diálogos por
+parte de la historia (`tamoanchan.ron`). Lo que el jugador decide queda en `banderas`, por ejemplo `trato_mictlan`
+(1 = pedir los huesos con respeto, 2 = arrebatarlos). `codices_hallados` la suma el juego al encontrar un Códice.
+
 **Datos de los compañeros** (`assets/datos/companeros.ron`, ticket 047): por compañero, vida y daño base con su
 crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de lejos y sus habilidades (id,
 enfriamiento, potencia, radio y duración). `xp_inactivos` es la fracción de experiencia que reciben los que esperan

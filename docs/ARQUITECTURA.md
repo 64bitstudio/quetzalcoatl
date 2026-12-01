@@ -452,6 +452,21 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Depuración:** `QZ_GRUPO=cihuacoatl,aguila` recluta y lleva; `QZ_HOJA=companeros` muestra la hoja de arte; `QZ_MENU=grupo` abre la pestaña Grupo.
 - **Puertas selladas:** la puerta de una sala sellada empuja al héroe una casilla hacia dentro. Las salidas nunca cuentan como punto seguro (hallazgo del 047: el héroe podía quedar atrapado en la puerta).
 
+- **Motor de guion (ticket 048, `rpg/script.rs`):** el guion vive en `assets/historia/` (`actores.ron` y un archivo de diálogos por parte de la historia, hoy `tamoanchan.ron`).
+  - **Formato:**
+    - un diálogo tiene actor, condiciones (`si`) y nodos;
+    - un nodo tiene líneas, opciones, efectos y el nodo que sigue (`sigue`);
+    - una opción tiene texto, condiciones, efectos, el nodo al que lleva (`va`) y si `recuerda`, que muestra "<actor> recordará esto.".
+  - **Condiciones:** banderas (al menos, igual, sin), diálogo visto o no, visitas, muertes, profundidad, victorias y compañero activo.
+  - **Efectos:** poner o sumar bandera, dar objeto, cacao y reclutar.
+  - **En el juego:** `script::pick` elige el primer diálogo nuevo del actor. `Conv` lleva la conversación: avanza líneas, muestra opciones (arriba/abajo, E elige) y devuelve los efectos que `World::apply_effects` aplica. Los diálogos vistos y las banderas se guardan.
+  - **Validador (prueba `the_whole_script_is_valid`):** comprueba que:
+    - actores, nodos, diálogos, objetos y compañeros referidos existen;
+    - toda bandera que se lee se escribe en el guion o en el código (`ENGINE_FLAGS`, p. ej. `codices_hallados`, que escribe `delve.rs`);
+    - todo nodo es alcanzable;
+    - todo texto tiene sus glifos.
+  - **Plataformas:** el juego de plataformas sigue usando `src/dialogue.rs` hasta que se retire.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
