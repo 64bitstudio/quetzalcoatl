@@ -515,6 +515,7 @@ fn portrait_bg(name: &str) -> Ramp {
         "Guerrero águila" => Ramp::hex4(0x2a2010, 0x4a3818, 0x6a5020, 0x8a6a2c),
         "Mictecacíhuatl" => Ramp::hex4(0x140a1c, 0x24122e, 0x3a1c48, 0x522a64),
         "Xólotl" => Ramp::hex4(0x1a1214, 0x2e2024, 0x463034, 0x604248),
+        "Quetzalcóatl" => Ramp::hex4(0x0e2418, 0x163a26, 0x1e5034, 0x286844),
         _ => Ramp::hex4(0x10202a, 0x183444, 0x224a5e, 0x2e6078),
     }
 }
@@ -561,6 +562,10 @@ pub fn portraits() -> Vec<(&'static str, Canvas)> {
     let hx = (0..x.w).rev().find(|&c| (0..x.h).any(|r| x.opaque(c, r))).unwrap_or(x.w / 2) as f32 - 6.0;
     let hy_x = (0..x.h).find(|&r| (0..x.w).any(|c| x.opaque(c, r))).unwrap_or(0) as f32 + 6.0;
     v.push(("Xólotl", portrait("Xólotl", &x, vec2(hx, hy_x))));
+    // Quetzalcóatl, con su atavío de quetzal (ticket 049: habla en las escenas)
+    let eq = crate::items::Equip { head: crate::items::Set::Quetzal, cape: crate::items::Set::Quetzal, weapon: crate::items::Set::Quetzal };
+    let q = super::hero_art::hero_canvas(&eq, super::hero_art::View::Frente, &super::hero_art::f_idle(super::hero_art::View::Frente, 0));
+    v.push(("Quetzalcóatl", portrait("Quetzalcóatl", &q, vec2(super::hero_art::FAX, super::hero_art::FAY - 41.0))));
     // el eco de Ehécatl y los macehualtin, desde su arte de habitante
     let (e, ea) = super::npc_art::canvases(b'e');
     v.push(("Eco de Ehécatl", portrait("Eco de Ehécatl", &e[0], vec2(ea.x, ea.y - 38.5))));

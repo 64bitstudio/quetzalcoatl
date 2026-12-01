@@ -25,6 +25,7 @@ pub mod npc_art;
 pub mod props;
 pub mod rooms;
 pub mod save;
+pub mod scene;
 pub mod script;
 pub mod stats;
 pub mod traps;
@@ -94,6 +95,8 @@ pub async fn run() {
         // una ranura vacía se guarda al empezar la aventura
         if save::load_slot(&save_dir, s).0.is_none() {
             let _ = save::save_slot(&save_dir, s, &w.to_partida());
+            // aventura nueva: la escena de inicio (ticket 049)
+            w.try_trigger(&scene::Disparador::Inicio);
         }
     }
     if options.pantalla_completa {
@@ -138,6 +141,13 @@ pub async fn run() {
         w.hero.hp = v;
     }
     // QZ_LIDER=1: Xólotl al mando; QZ_CAIDO=1: Quetzalcóatl caído (capturas del ticket 046)
+    // QZ_ESCENA=id: corre esa escena (capturas del ticket 049); QZ_ESCENA_VISTA=1 la da por vista (se puede saltar)
+    if let Some(i) = std::env::var("QZ_ESCENA").ok().and_then(|id| scene::find(&id)) {
+        if std::env::var("QZ_ESCENA_VISTA").is_ok() {
+            w.seen_scenes.insert(scene::escenas()[i].id.clone());
+        }
+        w.start_scene(i);
+    }
     // QZ_VISTOS=c01,x01: diálogos ya vistos (capturas de diálogos con opciones, ticket 048)
     if let Ok(v) = std::env::var("QZ_VISTOS") {
         w.seen_dialogs.extend(v.split(',').map(String::from));
@@ -211,6 +221,7 @@ pub async fn run() {
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
+    let advance_every: Option<u32> = std::env::var("QZ_AVANZA").ok().and_then(|v| v.parse().ok());
     let mut fullscreen = options.pantalla_completa;
     let mut light = crate::light::LightMap::new();
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
@@ -225,6 +236,10 @@ pub async fn run() {
         };
         // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)
         if talk_at == Some(frames) {
+            input.talk = true;
+        }
+        // QZ_AVANZA=n: pulsa "hablar" cada n cuadros (capturas de escenas)
+        if advance_every.is_some_and(|n| n > 0 && frames > 0 && frames.is_multiple_of(n)) {
             input.talk = true;
         }
         // horneado del terreno repartido entre cuadros (≤ 8 ms por cuadro, ticket 029)
