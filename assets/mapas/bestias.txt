@@ -1,6 +1,7 @@
 // sala con las cinco bestias de los biomas (ticket 034)
 nombre: Sala de las bestias
 bioma: mictlan1
+mazmorra: si
 salida A: tamoanchan/B
 ---
 #############AA#############

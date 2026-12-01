@@ -89,6 +89,8 @@ pub struct Stats {
     pub flies: bool,
     /// Distancia que intenta mantener (los que atacan de lejos).
     pub keep: f32,
+    /// Experiencia que da al ser derrotado (ticket 036).
+    pub xp: u32,
 }
 
 impl FoeKind {
@@ -110,19 +112,19 @@ impl FoeKind {
     }
 
     pub fn stats(self) -> Stats {
-        let s = Stats { hp: 18, defense: 0, speed: 38.0, aggro: 130.0, reach: 26.0, windup: 0.5, strike: 0.15, recover: 0.6, dmg: 2, flies: false, keep: 0.0 };
+        let s = Stats { hp: 18, defense: 0, speed: 38.0, aggro: 130.0, reach: 26.0, windup: 0.5, strike: 0.15, recover: 0.6, dmg: 2, flies: false, keep: 0.0, xp: 8 };
         match self {
-            FoeKind::Muneco => Stats { hp: 40, speed: 0.0, aggro: 0.0, ..s },
+            FoeKind::Muneco => Stats { hp: 40, speed: 0.0, aggro: 0.0, xp: 0, ..s },
             FoeKind::Esqueleto => s,
-            FoeKind::Escudo => Stats { hp: 26, defense: 1, speed: 28.0, reach: 22.0, windup: 0.6, recover: 0.8, dmg: 3, ..s },
-            FoeKind::Arquero => Stats { hp: 14, speed: 34.0, aggro: 170.0, reach: 120.0, windup: 0.7, strike: 0.1, recover: 0.9, keep: 80.0, ..s },
-            FoeKind::Murcielago => Stats { hp: 8, speed: 52.0, aggro: 140.0, reach: 70.0, windup: 0.45, strike: 0.42, recover: 0.7, dmg: 1, flies: true, ..s },
-            FoeKind::Tzitzimitl => Stats { hp: 22, speed: 24.0, aggro: 170.0, reach: 130.0, windup: 0.9, strike: 0.12, recover: 1.3, dmg: 3, flies: true, keep: 85.0, ..s },
-            FoeKind::Perro => Stats { hp: 10, speed: 62.0, aggro: 150.0, reach: 40.0, windup: 0.35, strike: 0.25, recover: 0.5, dmg: 2, ..s },
-            FoeKind::Itztli => Stats { hp: 16, defense: 2, speed: 30.0, reach: 80.0, windup: 0.6, strike: 0.45, recover: 0.9, dmg: 2, ..s },
-            FoeKind::Remolino => Stats { hp: 12, speed: 30.0, aggro: 150.0, reach: 92.0, windup: 0.7, strike: 0.2, recover: 1.0, dmg: 1, flies: true, keep: 60.0, ..s },
-            FoeKind::Jaguar => Stats { hp: 24, speed: 46.0, aggro: 150.0, reach: 64.0, windup: 0.5, strike: 0.3, recover: 0.8, dmg: 3, ..s },
-            FoeKind::Ahuizotl => Stats { hp: 18, speed: 34.0, aggro: 150.0, reach: 70.0, windup: 0.75, strike: 0.2, recover: 1.3, dmg: 3, ..s },
+            FoeKind::Escudo => Stats { hp: 26, defense: 1, speed: 28.0, reach: 22.0, windup: 0.6, recover: 0.8, dmg: 3, xp: 12, ..s },
+            FoeKind::Arquero => Stats { hp: 14, speed: 34.0, aggro: 170.0, reach: 120.0, windup: 0.7, strike: 0.1, recover: 0.9, keep: 80.0, xp: 10, ..s },
+            FoeKind::Murcielago => Stats { hp: 8, speed: 52.0, aggro: 140.0, reach: 70.0, windup: 0.45, strike: 0.42, recover: 0.7, dmg: 1, flies: true, xp: 5, ..s },
+            FoeKind::Tzitzimitl => Stats { hp: 22, speed: 24.0, aggro: 170.0, reach: 130.0, windup: 0.9, strike: 0.12, recover: 1.3, dmg: 3, flies: true, keep: 85.0, xp: 16, ..s },
+            FoeKind::Perro => Stats { hp: 10, speed: 62.0, aggro: 150.0, reach: 40.0, windup: 0.35, strike: 0.25, recover: 0.5, dmg: 2, xp: 7, ..s },
+            FoeKind::Itztli => Stats { hp: 16, defense: 2, speed: 30.0, reach: 80.0, windup: 0.6, strike: 0.45, recover: 0.9, dmg: 2, xp: 12, ..s },
+            FoeKind::Remolino => Stats { hp: 12, speed: 30.0, aggro: 150.0, reach: 92.0, windup: 0.7, strike: 0.2, recover: 1.0, dmg: 1, flies: true, keep: 60.0, xp: 10, ..s },
+            FoeKind::Jaguar => Stats { hp: 24, speed: 46.0, aggro: 150.0, reach: 64.0, windup: 0.5, strike: 0.3, recover: 0.8, dmg: 3, xp: 18, ..s },
+            FoeKind::Ahuizotl => Stats { hp: 18, speed: 34.0, aggro: 150.0, reach: 70.0, windup: 0.75, strike: 0.2, recover: 1.3, dmg: 3, xp: 16, ..s },
         }
     }
 

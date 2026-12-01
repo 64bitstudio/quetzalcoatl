@@ -302,6 +302,13 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **En el mundo:** se crean al entrar a una zona (`World::spawn_traps`). El suelo quebradizo no sirve de punto de reaparición.
   - **Sustituyen** a los peligros verticales de `hazards.rs`, que se retiran junto con el juego de plataformas.
   - **Zona `trampas`:** pasillo de prueba.
+- **Estadísticas y niveles (ticket 036, `rpg/stats.rs`):**
+  - **Datos:** `assets/datos/progresion.ron` (RON, crate `ron`) da el tope de nivel (30), la curva de experiencia (`round(24 × N^1.55)`) y los atributos base y por nivel.
+  - **Atributos:** vida, fuerza, tonalli, defensa y agilidad.
+  - **Héroe (`Hero::attrs`):** nivel + equipo (037) + dones de la mazmorra. `recompute()` deriva la vida máxima, la fuerza del daño, la defensa, el tonalli máximo y la velocidad (agilidad).
+  - **Experiencia:** cada enemigo da la suya (`foe::Stats::xp`). Subir de nivel cura y llena el tonalli.
+  - **Mazmorras:** una zona con `mazmorra: si` cuenta como mazmorra; al entrar a una que no lo es, los dones se pierden.
+  - **HUD:** nivel y barra de experiencia bajo las barras de combate.
   - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 

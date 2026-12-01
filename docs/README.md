@@ -47,7 +47,7 @@ QZ_SCENE=cenital QZ_ZONA=tamoanchan:9,10 QZ_MIRA=arriba QZ_HABLAR=30 QZ_FRAMES=6
 QZ_SCENE=cenital QZ_EQUIP=viento,fuego,jade cargo run   # atavíos: un set para todo o cabeza,capa,arma
 ```
 
-Las zonas a mano viven en `assets/mapas/*.txt`. El formato (cabecera `nombre:` / `bioma: superficie|mictlan1` / `salida A: zona/B` / `aviso 1: texto`,
+Los datos de progresión viven en `assets/datos/progresion.ron`. Las zonas a mano viven en `assets/mapas/*.txt`. El formato (cabecera `nombre:` / `bioma: superficie|mictlan1` / `salida A: zona/B` / `aviso 1: texto`,
 luego `---` y la cuadrícula) está documentado al inicio de `src/rpg/zone.rs`; una prueba rechaza caracteres o claves
 desconocidas y verifica que cada salida llegue a una zona y letra existentes.
 

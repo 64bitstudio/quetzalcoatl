@@ -1,6 +1,7 @@
 // sala con los cinco enemigos (ticket 033): columnas para rodear, agua y un abismo que solo cruzan los voladores
 nombre: Sala de los cinco
 bioma: mictlan1
+mazmorra: si
 salida A: tamoanchan/B
 ---
 #############AA#############
