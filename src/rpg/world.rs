@@ -747,7 +747,13 @@ impl World {
 
     /// Luces de la zona para el mapa de luz (ticket 029): aura del héroe y brillo de las salidas.
     pub fn lights(&self) -> Vec<Light> {
-        let mut v = vec![Light::new(self.hero_center() + vec2(0.0, -8.0), 70.0, hex(0xffd9a0), 0.22)];
+        // en los niveles oscuros (aguas negras) el aura del héroe es lo único que alumbra
+        let dark = self.ground.look.ambient.r < 0.2;
+        let mut v = vec![if dark {
+            Light::new(self.hero_center() + vec2(0.0, -8.0), 96.0, hex(0xffe4b8), 0.7)
+        } else {
+            Light::new(self.hero_center() + vec2(0.0, -8.0), 70.0, hex(0xffd9a0), 0.22)
+        }];
         let accent = self.ground.look.accent;
         for (x, y) in self.zone.exits.keys().flat_map(|l| self.zone.tiles_of(Cell::Salida(*l))) {
             v.push(Light::new(vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0), 34.0, accent, 0.18));

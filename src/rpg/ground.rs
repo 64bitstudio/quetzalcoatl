@@ -61,8 +61,7 @@ fn ramp(c: [u32; 4]) -> [Color; 4] {
 pub fn look(bioma: &str) -> Look {
     match bioma {
         // río de sangre del primer nivel del Mictlán (Apanohuaya): roca rojiza, tierra oscura, cráneos
-        // (los demás niveles tienen su paleta desde el ticket 041; mientras, usan esta)
-        b if b.starts_with("mictlan") => Look {
+        "mictlan1" | "mictlan" => Look {
             floor: ramp([0x1a1012, 0x2a1a1a, 0x3a2622, 0x5a3c32]),
             floor_kind: FloorKind::Tierra,
             top: ramp([0x4a2630, 0x6a3a44, 0x8e5660, 0xb87e7e]),
@@ -73,6 +72,83 @@ pub fn look(bioma: &str) -> Look {
             void: hex(0x080305),
             ambient: Color::new(0.46, 0.4, 0.42, 1.0),
         },
+        // los demás niveles toman la paleta de su bioma del rediseño (ticket 041)
+        "mictlan2" => mictlan(
+            [0x1a1418, 0x2a2026, 0x3e2e34, 0x5a4450],
+            [0x3a2412, 0x5e3a1c, 0x8a5a2e, 0xc08a4a],
+            [0x100a14, 0x221826, 0x3a2a3a, 0x5c4656],
+            Style::Natural,
+            0xff7a20,
+            [0x2a1206, 0x5a2a0a, 0xff7a20],
+            (0.5, 0.42, 0.4),
+        ),
+        "mictlan3" => mictlan(
+            [0x0c0a12, 0x16121e, 0x221c2e, 0x3a3250],
+            [0x0a1a16, 0x14402e, 0x22805a, 0x5af0b0],
+            [0x07060c, 0x110e1a, 0x1c1828, 0x4a4468],
+            Style::Vidrio,
+            0x3ef0a0,
+            [0x061210, 0x0e2a22, 0x3ef0a0],
+            (0.38, 0.37, 0.46),
+        ),
+        "mictlan4" => mictlan(
+            [0x24242c, 0x34343e, 0x46465a, 0x62627a],
+            [0x2a2a34, 0x484856, 0x6a6a7c, 0xa8a8bc],
+            [0x1e1e26, 0x34343e, 0x4e4e5a, 0x76768a],
+            Style::Natural,
+            0xd8e0f0,
+            [0x101828, 0x223454, 0xa8c4ff],
+            (0.44, 0.46, 0.56),
+        ),
+        "mictlan5" => mictlan(
+            [0x2a140c, 0x401e12, 0x5a2c1a, 0x7a4026],
+            [0x5a1a10, 0x8a2a18, 0xb84020, 0xe8a040],
+            [0x24100a, 0x441c12, 0x6a2e1c, 0x98482c],
+            Style::Labrada,
+            0xf2c14e,
+            [0x3a1008, 0x6a1c10, 0xf2c14e],
+            (0.5, 0.42, 0.44),
+        ),
+        "mictlan6" => mictlan(
+            [0x1c2228, 0x2a323c, 0x3c4654, 0x56627a],
+            [0x384250, 0x586474, 0x8894a4, 0xc0c8d4],
+            [0x14181e, 0x262e38, 0x3e4856, 0x667284],
+            Style::Labrada,
+            0xe8d8b0,
+            [0x0c1420, 0x1c2c40, 0x8aa8c8],
+            (0.42, 0.45, 0.5),
+        ),
+        "mictlan7" => mictlan(
+            [0x1a0a0e, 0x2a1016, 0x40181e, 0x5e2a2a],
+            [0x3a0c14, 0x6a1420, 0x9a2030, 0xd84a50],
+            [0x12060c, 0x260c16, 0x3e1222, 0x60202e],
+            Style::Natural,
+            0xff6a3a,
+            [0x2a0408, 0x5a0a10, 0xff6a3a],
+            (0.5, 0.4, 0.4),
+        ),
+        // aguas oscuras: casi no hay luz (como el nivel 8 del juego anterior)
+        "mictlan8" => Look {
+            ambient: Color::new(0.06, 0.07, 0.1, 1.0),
+            ..mictlan(
+                [0x060a12, 0x0c1420, 0x142032, 0x22344a],
+                [0x081420, 0x102638, 0x1a3c54, 0x3a7890],
+                [0x03060c, 0x08101c, 0x0e1a2c, 0x1e3048],
+                Style::Natural,
+                0x4ae0d0,
+                [0x02060c, 0x061422, 0x4ae0d0],
+                (0.1, 0.1, 0.1),
+            )
+        },
+        "mictlan9" => mictlan(
+            [0x141a18, 0x202826, 0x323c3a, 0x4a5654],
+            [0x2a302c, 0x4a524c, 0x707a72, 0xb0bab0],
+            [0x0e1210, 0x1c2220, 0x30383a, 0x4e5a58],
+            Style::Labrada,
+            0x8affc0,
+            [0x081410, 0x10241e, 0x8affc0],
+            (0.42, 0.47, 0.45),
+        ),
         // superficie: plaza de piedra clara con pasto (Tamoanchan y regiones de arriba)
         _ => Look {
             floor: ramp([0x4a4036, 0x62564a, 0x7c6e5e, 0x9a8a74]),
@@ -85,6 +161,21 @@ pub fn look(bioma: &str) -> Look {
             void: hex(0x0b0a10),
             ambient: Color::new(0.5, 0.5, 0.5, 1.0),
         },
+    }
+}
+
+/// Paleta de un nivel del Mictlán: suelo de tierra, tapa, cara, estilo de la cara, acento, agua y luz ambiente.
+fn mictlan(floor: [u32; 4], top: [u32; 4], face: [u32; 4], style: Style, accent: u32, water: [u32; 3], amb: (f32, f32, f32)) -> Look {
+    Look {
+        floor: ramp(floor),
+        floor_kind: FloorKind::Tierra,
+        top: ramp(top),
+        face: ramp(face),
+        face_style: style,
+        accent: hex(accent),
+        water: [hex(water[0]), hex(water[1]), hex(water[2])],
+        void: mix(hex(face[0]), BLACK, 0.6),
+        ambient: Color::new(amb.0, amb.1, amb.2, 1.0),
     }
 }
 
