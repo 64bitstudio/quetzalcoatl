@@ -197,6 +197,10 @@ pub fn build(kind: i32) -> Model {
     let k = kind;
     match k {
         999 => heroe(&mut m),
+        1001..=1009 => {
+            heroe(&mut m);
+            atuendo(&mut m, (k - 1000) as u8);
+        }
         998 => xolotl(&mut m),
         0 => tenoch(&mut m),
         _ if k >= 100 && k % 2 == 0 => jaguar(&mut m),
@@ -266,6 +270,50 @@ fn heroe(m: &mut Model) {
     m.set(15, 11, 38, GOLD);
     m.set(15, 12, 37, GOLD);
     m.set(15, 12, 36, GOLD);
+}
+
+/// El tipo de modelo del héroe con el atuendo de un rango (071).
+pub fn heroe_con_rango(atuendo: u8) -> i32 {
+    if atuendo == 0 {
+        HERO
+    } else {
+        1000 + atuendo as i32
+    }
+}
+
+/// Lo que cada rango suma al héroe (071): manta, traje rojo y negro, estandarte de mariposa, yelmo de águila, pintura
+/// de cuachic. Se acumula.
+fn atuendo(m: &mut Model, a: u8) {
+    if a >= 1 {
+        // manta blanca con borde rojo sobre los hombros (tlamanih)
+        m.fill(5, 7, 24, 13, 8, 26, WHITE);
+        m.fill(5, 7, 23, 13, 8, 24, RED);
+    }
+    if a >= 2 {
+        // rayas rojas y negras en las piernas (cuextécatl)
+        for z in (2..12).step_by(2) {
+            m.fill(6, 8, z, 8, 10, z + 1, RED);
+            m.fill(10, 8, z, 12, 10, z + 1, RED);
+        }
+    }
+    if a >= 3 {
+        // estandarte de mariposa a la espalda (papálotl)
+        m.fill(9, 4, 20, 10, 5, 52, WOOD);
+        m.fill(5, 4, 46, 9, 5, 53, ORANGE);
+        m.fill(10, 4, 46, 14, 5, 53, ORANGE);
+        m.fill(6, 4, 48, 8, 5, 51, HAIR);
+        m.fill(11, 4, 48, 13, 5, 51, HAIR);
+    }
+    if a >= 4 {
+        // plumas de águila en el tocado
+        m.fill(6, 6, 37, 7, 9, 41, EAGLE);
+        m.fill(12, 6, 37, 13, 9, 41, EAGLE);
+    }
+    if a >= 5 {
+        // cuachic: el rostro mitad azul, mitad rojo
+        m.fill(7, 11, 28, 9, 12, 31, BLUE);
+        m.fill(10, 11, 28, 12, 12, 31, RED);
+    }
 }
 
 fn xolotl(m: &mut Model) {

@@ -169,16 +169,31 @@ impl Vista {
             }
             gente.push((100 + i as u64, tipo_de_habitante(*k), a_vox(*p), Some(0), 20 + i as u32));
         }
-        for (i, f) in w.foes.iter().enumerate().filter(|(_, f)| f.alive()) {
-            gente.push((1000 + i as u64, 101, a_vox(f.center()), None, 60 + i as u32));
+        // enemigos: los humanos son guerreros (jaguar o águila); de rodillas si se rindieron (071)
+        let mut rendidos = vec![];
+        for (i, f) in w.foes.iter().enumerate().filter(|(_, f)| f.alive() || f.rendido()) {
+            let tipo = if i % 2 == 0 { 100 } else { 101 };
+            if f.rendido() {
+                rendidos.push((tipo, a_vox(f.center()), 60 + i as u32));
+            } else {
+                gente.push((1000 + i as u64, tipo, a_vox(f.center()), None, 60 + i as u32));
+            }
         }
         self.frame.ring([hc[0], hc[1], self.mundo.suelo_en(hc[0], hc[1])], cam);
-        // el héroe al final, con su id (su silueta se trasluce)
-        gente.push((1, model::HERO, hc, Some(dir_de_mirada(w.hero.facing)), compose::HERO_ID));
+        // el héroe al final, con su id (su silueta se trasluce) y el atuendo de su rango (071)
+        let heroe = model::heroe_con_rango(crate::rpg::world::rango(w.cautivos()).atuendo);
+        gente.push((1, heroe, hc, Some(dir_de_mirada(w.hero.facing)), compose::HERO_ID));
         for &(_, tipo, ..) in &gente {
             self.personaje(tipo);
         }
+        for &(tipo, ..) in &rendidos {
+            self.personaje(tipo);
+        }
         let (pjs, frame, pasos, src) = (&self.pjs, &mut self.frame, &mut self.pasos, self.mundo.as_ref());
+        for (tipo, p, id) in rendidos {
+            let z = src.suelo_en(p[0], p[1]);
+            frame.blit_sprite(pjs[&tipo].sprite(Anim::Rendido, 0.0, 1), [p[0], p[1], z], cam, id, src);
+        }
         for (clave, tipo, p, quieto, id) in gente {
             let paso = pasos.entry(clave).or_insert(Paso { pos: vec2(p[0], p[1]), ..Default::default() });
             let (anim, t, d) = paso.mover(vec2(p[0], p[1]), quieto, dt);
@@ -240,14 +255,26 @@ impl Vista {
         let linea = objetivo.as_ref().map(|(n, t)| hud::rastreo(hc, *t, n));
         let grupo_txt: Vec<(String, f32)> = w.party.members.iter().map(|m| (m.kind.name().to_string(), m.hp as f32 / m.max_hp.max(1) as f32)).collect();
         let grupo: Vec<(&str, f32, Color)> = grupo_txt.iter().map(|(n, v)| (n.as_str(), *v, Color::new(0.30, 0.28, 0.34, 1.0))).collect();
-        // la etiqueta del habitante al alcance
-        let etiqueta = w.npc_in_reach().and_then(|l| {
-            let nombre = crate::rpg::script::actor_of_letter(l).map(|a| a.nombre.as_str())?;
-            let p = npcs.iter().find(|(k, _)| *k == l)?.1;
+        // la etiqueta del guerrero rendido o del habitante al alcance
+        let en_pantalla = |p: Vec2, alto: f32| {
             let v = [p.x / 2.0, p.y / 2.0];
-            let (px, py) = project(v[0], v[1], self.mundo.suelo_en(v[0], v[1]) + 22.0);
-            Some((nombre, vec2(ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k)))
-        });
+            let (px, py) = project(v[0], v[1], self.mundo.suelo_en(v[0], v[1]) + alto);
+            vec2(ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k)
+        };
+        let etiqueta = w
+            .rendido_al_alcance()
+            .map(|i| ("Guerrero rendido", "Capturar", en_pantalla(w.foes[i].center(), 14.0)))
+            .or_else(|| {
+                w.npc_in_reach().and_then(|l| {
+                    let nombre = crate::rpg::script::actor_of_letter(l).map(|a| a.nombre.as_str())?;
+                    let p = npcs.iter().find(|(k, _)| *k == l)?.1;
+                    Some((nombre, "Hablar", en_pantalla(p, 22.0)))
+                })
+            })
+            .or_else(|| {
+                // el altar del viento al alcance (070)
+                w.altar_in_reach().map(|(x, y)| ("Altar del viento", if w.altares.contains(&(x as i32, y as i32)) { "Orar o viajar" } else { "Orar" }, en_pantalla(vec2(x as f32 * ts + 8.0, y as f32 * ts + 8.0), 8.0)))
+            });
         let frenesi = 1.0 - (w.hero.frenzy / 100.0).clamp(0.0, 1.0);
         use crate::rpg::world::{PLANEO_COOL, RAFAGA_COOL};
         let habilidades = [
@@ -259,11 +286,12 @@ impl Vista {
             ("R", "Curación", 0.0),
         ];
         let titulo = activa.map(|e| e.nombre.clone()).unwrap_or_default();
+        let nombre = format!("Ehécatl-Quetzalcóatl · {}", crate::rpg::world::rango(w.cautivos()).nombre);
         self.hud.dibujar(&hud::Datos {
-            nombre: "Ehécatl-Quetzalcóatl",
+            nombre: &nombre,
             vida: (w.hero.hp, w.hero.max_hp),
             tonalli: (w.hero.tonalli as i32, w.hero.tonalli_max() as i32),
-            cautivos: *w.flags.get("cautivos").unwrap_or(&0) as u32,
+            cautivos: w.cautivos(),
             grupo: &grupo,
             reloj: {
                 let jdn = w.jdn();

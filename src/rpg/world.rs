@@ -276,6 +276,29 @@ fn mirada(f: Facing) -> Vec2 {
     }
 }
 
+/// Un rango por cautivos (`assets/datos/rangos.ron`, ticket 071).
+#[derive(serde::Deserialize, Clone, Debug)]
+pub struct Rango {
+    pub cautivos: u32,
+    pub nombre: String,
+    pub atuendo: u8,
+}
+
+#[derive(serde::Deserialize)]
+struct Rangos {
+    rangos: Vec<Rango>,
+}
+
+pub fn rangos() -> &'static Vec<Rango> {
+    static R: std::sync::OnceLock<Vec<Rango>> = std::sync::OnceLock::new();
+    R.get_or_init(|| ron::from_str::<Rangos>(include_str!("../../assets/datos/rangos.ron")).expect("assets/datos/rangos.ron").rangos)
+}
+
+/// El rango que corresponde a tantos cautivos.
+pub fn rango(cautivos: u32) -> &'static Rango {
+    rangos().iter().rev().find(|r| cautivos >= r.cautivos).unwrap_or(&rangos()[0])
+}
+
 /// Datos del reloj del mundo (`assets/datos/reloj.ron`, ticket 069).
 #[derive(serde::Deserialize)]
 pub struct Reloj {
@@ -725,6 +748,32 @@ impl World {
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
+    }
+
+    /// Los cautivos del héroe (071).
+    pub fn cautivos(&self) -> u32 {
+        *self.flags.get("cautivos").unwrap_or(&0) as u32
+    }
+
+    /// El guerrero rendido al alcance, si hay (índice en `foes`).
+    pub fn rendido_al_alcance(&self) -> Option<usize> {
+        let c = self.hero_center();
+        self.foes.iter().position(|f| f.rendido() && (f.center() - c).length() <= TALK_REACH + 6.0)
+    }
+
+    /// Captura al guerrero rendido (071): se lo llevan (sin gore), sube el contador de cautivos y, con él, el rango.
+    pub fn capturar(&mut self, i: usize) {
+        let f = self.foes.remove(i);
+        self.kills += 1;
+        let antes = rango(self.cautivos()).nombre.clone();
+        *self.flags.entry("cautivos".into()).or_insert(0) += 1;
+        self.gain_xp(f.kind.stats().xp + 10);
+        let r = rango(self.cautivos());
+        self.notice = Some((
+            if r.nombre != antes { format!("Capturas a un guerrero. Nuevo rango: {}.", r.nombre) } else { format!("Capturas a un guerrero ({} cautivos).", self.cautivos()) },
+            NOTICE_TIME,
+        ));
+        self.sfx.push(super::music::Sfx::Tambor);
     }
 
     /// El altar al alcance, si hay (tile).
@@ -1420,6 +1469,13 @@ impl World {
         // atacar también habla, pero solo en calma (con enemigos cerca, atacar es atacar)
         let calm = !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco);
         let wants_talk = self.leader.is_none() && (input.talk || (input.attack && self.hero.action == fight::Action::Libre && calm));
+        // capturar a un guerrero rendido va antes que hablar (071)
+        if (input.talk || (input.attack && calm)) && self.leader.is_none() && !self.fade.busy() {
+            if let Some(i) = self.rendido_al_alcance() {
+                self.capturar(i);
+                return;
+            }
+        }
         if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() && self.npc_in_reach().is_none() {
             if let Some(a) = self.altar_in_reach() {
                 self.use_altar(a);
@@ -1922,7 +1978,7 @@ impl World {
         } else if self.dead.is_some() {
         } else if !abierto && self.npc_in_reach().is_some() && !self.fade.busy() && !self.foes.iter().any(|f| f.alive() && f.kind != FoeKind::Muneco) {
             font::draw_centered("E: hablar", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
-        } else if self.altar_in_reach().is_some() && !self.fade.busy() {
+        } else if !abierto && self.altar_in_reach().is_some() && !self.fade.busy() {
             font::draw_centered("E: orar en el altar (guardar)", VW / 2.0, VH - 14.0, 1.0, hex(0xc8b8a0));
         }
         if let Some(cur) = self.viaje {
@@ -2719,6 +2775,49 @@ mod tests {
         assert!((c - vec2(a.0 as f32 * TS + 8.0, a.1 as f32 * TS + 8.0)).length() < 3.0 * TS, "junto al altar de destino");
         // se guardan
         assert_eq!(World::from_partida(&w.to_partida()).altares, w.altares);
+    }
+
+    #[test]
+    fn a_human_without_life_surrenders_and_can_be_captured_but_a_creature_dies() {
+        let mut w = World::at("patio");
+        let c = w.hero_center();
+        let p = c + vec2(14.0, 0.0) - super::super::foe::FoeKind::Esqueleto.size() / 2.0;
+        w.foes = vec![super::super::foe::Foe::humano(super::super::foe::FoeKind::Esqueleto, p), super::super::foe::Foe::new(super::super::foe::FoeKind::Esqueleto, p + vec2(0.0, 30.0))];
+        for f in &mut w.foes {
+            f.hp = 0;
+            f.down = Some(0.0);
+        }
+        for _ in 0..120 {
+            w.update(1.0 / 60.0, Input::default());
+        }
+        assert_eq!(w.foes.len(), 1, "la criatura murió y se fue; el humano sigue ahí");
+        assert!(w.foes[0].rendido() && !w.foes[0].alive(), "rendido: no pelea");
+        assert_eq!(w.rendido_al_alcance(), Some(0));
+        let xp0 = w.hero.level.xp + w.hero.level.level * 1000;
+        w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+        assert!(w.foes.is_empty(), "capturado");
+        assert_eq!(w.cautivos(), 1);
+        assert!(w.hero.level.xp + w.hero.level.level * 1000 > xp0, "da experiencia");
+        assert!(w.notice.as_ref().is_some_and(|n| n.0.contains("Tlamanih")), "{:?}", w.notice);
+    }
+
+    #[test]
+    fn ranks_come_from_data_and_change_the_hero_outfit() {
+        assert_eq!(rango(0).nombre, "Telpochtli");
+        assert_eq!(rango(1).nombre, "Tlamanih");
+        assert_eq!(rango(2).nombre, "Cuextécatl");
+        assert_eq!(rango(3).nombre, "Papálotl");
+        assert_eq!(rango(5).nombre, "Cuauhtli");
+        assert_eq!(rango(9).nombre, "Cuachic");
+        // cada atuendo cambia el modelo del héroe
+        use crate::iso::model;
+        let base = model::build(model::HERO).m;
+        let mut vistos = vec![base.clone()];
+        for r in rangos().iter().filter(|r| r.atuendo > 0) {
+            let m = model::build(model::heroe_con_rango(r.atuendo)).m;
+            assert!(!vistos.contains(&m), "el atuendo {} se nota", r.atuendo);
+            vistos.push(m);
+        }
     }
 
     #[test]

@@ -141,8 +141,8 @@ pub struct Datos<'a> {
     pub mision: Option<Mision<'a>>,
     /// Tecla, nombre y recarga (0..1) de cada habilidad.
     pub habilidades: &'a [(&'a str, &'a str, f32)],
-    /// Nombre sobre el personaje cercano y su posición en pantalla.
-    pub etiqueta: Option<(&'a str, Vec2)>,
+    /// Nombre sobre el personaje cercano, la acción ("Hablar", "Capturar") y su posición en pantalla.
+    pub etiqueta: Option<(&'a str, &'a str, Vec2)>,
     pub heroe: (i32, i32),
     /// Marcas del minimapa: casilla y si es el objetivo.
     pub marcas: &'a [((i32, i32), bool)],
@@ -302,7 +302,9 @@ impl Hud {
             draw_texture_ex(r, 102.0 * u - rw * k / 2.0, 100.0 * u - rh * k * 0.62, WHITE, DrawTextureParams { dest_size: Some(vec2(rw * k, rh * k)), ..Default::default() });
         }
         draw_circle_lines(102.0 * u, 100.0 * u, 62.0 * u, 4.0 * u, GOLD);
-        t(d.nombre, 186.0, 34.0, 36.0, GOLD);
+        // el nombre (con el rango) cabe en el panel: se achica si es largo
+        let tam = (36.0 * 316.0 / ancho(d.nombre, 36.0).max(1.0)).min(36.0);
+        t(d.nombre, 186.0, 34.0 + (36.0 - tam) / 2.0, tam, GOLD);
         barra(186.0, 88.0, 310.0, 30.0, d.vida.0 as f32 / d.vida.1.max(1) as f32, Color::new(0.77, 0.21, 0.16, 1.0), &format!("Vida {}/{}", d.vida.0, d.vida.1));
         barra(186.0, 126.0, 230.0, 26.0, d.tonalli.0 as f32 / d.tonalli.1.max(1) as f32, Color::new(0.20, 0.67, 0.67, 1.0), &format!("Tonalli {}/{}", d.tonalli.0, d.tonalli.1));
         // rombo de cautivos
@@ -442,7 +444,7 @@ impl Hud {
             t(a, 44.0, y + 42.0, 22.0, Color::new(CREAM.r, CREAM.g, CREAM.b, al));
         }
         // ---- etiqueta sobre el personaje cercano
-        if let Some((n, p)) = d.etiqueta {
+        if let Some((n, accion, p)) = d.etiqueta {
             let tw = font::text_width(n, 26.0 * u / 8.0);
             let (lx, ly) = (p.x, p.y - 30.0 * u);
             draw_rectangle(lx - tw / 2.0 - 14.0 * u, ly - 20.0 * u, tw + 28.0 * u, 40.0 * u, Color::new(0.16, 0.13, 0.14, 0.92));
@@ -451,7 +453,7 @@ impl Hud {
             let bx = lx + tw / 2.0 + 34.0 * u;
             draw_rectangle(bx - 16.0 * u, ly - 16.0 * u, 32.0 * u, 32.0 * u, CREAM);
             font::draw("E", bx - 7.0 * u, ly - 12.0 * u, 26.0 * u / 8.0, BLACK);
-            font::draw_s("Hablar", bx + 24.0 * u, ly - 12.0 * u, 24.0 * u / 8.0, CREAM);
+            font::draw_s(accion, bx + 24.0 * u, ly - 12.0 * u, 24.0 * u / 8.0, CREAM);
         }
         // ---- mapa completo
         if self.mapa_abierto {

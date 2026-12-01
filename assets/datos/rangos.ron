@@ -1,0 +1,15 @@
+// Rangos por cautivos (ticket 071, docs/definiciones/mundo-abierto-mexica.md D6). Fuente:
+// docs/investigacion/notas/vida_sensibilidad_narrativa.md (Wikipedia, Aztec warfare). La equivalencia exacta entre
+// capturas y rango varía entre autores (por verificar con Hassig); el códice lo dirá.
+// `atuendo`: lo que se suma al héroe (0 nada, 1 manta, 2 rojo y negro, 3 estandarte de mariposa, 4 yelmo de águila,
+// 5 pintura de cuachic).
+(
+    rangos: [
+        (cautivos: 0, nombre: "Telpochtli", atuendo: 0),
+        (cautivos: 1, nombre: "Tlamanih", atuendo: 1),
+        (cautivos: 2, nombre: "Cuextécatl", atuendo: 2),
+        (cautivos: 3, nombre: "Papálotl", atuendo: 3),
+        (cautivos: 4, nombre: "Cuauhtli", atuendo: 4),
+        (cautivos: 6, nombre: "Cuachic", atuendo: 5),
+    ],
+)

@@ -30,6 +30,7 @@ cargo run --release
 | Especial (gasta tonalli) | X / K |
 | Frenesí (con la barra llena) | F / O |
 | Usar una curación | R |
+| Capturar a un guerrero rendido | E / Enter |
 | Hablar, orar en un altar (guarda; en un altar del viento ya despierto, viajar a otro), avanzar | E / Enter |
 | Elegir una opción de diálogo | Arriba / abajo y E |
 | Orden al grupo (seguir, atacar, defender, mantener distancia) | G |
@@ -66,6 +67,7 @@ cargo clippy --all-targets -- -D warnings
 | Escenas | `assets/historia/escenas.ron` |
 | Misiones | `assets/historia/misiones.ron` |
 | Reloj del mundo | `assets/datos/reloj.ron` |
+| Rangos por cautivos | `assets/datos/rangos.ron` |
 | Progresión, objetos, materiales y tianguis, compañeros | `assets/datos/progresion.ron`, `objetos.ron`, `companeros.ron` |
 
 ## Variables de depuración
@@ -90,6 +92,7 @@ QZ_TIENDA=tianguis|artesano cargo run            # abrir una tienda
 QZ_VIDA=0 cargo run                              # vida inicial (captura de "Caíste")
 QZ_SEED=7 cargo run                              # semilla del mundo abierto y de las mazmorras de la partida
 QZ_HORA=23 cargo run --release                   # el reloj del mundo a esa hora (la noche, 069)
+QZ_GUERREROS=2 QZ_RENDIDOS=1 QZ_CAUTIVOS=3 cargo run --release   # guerreros, rendidos y cautivos para probar la captura (071)
 QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
 QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
 QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla
