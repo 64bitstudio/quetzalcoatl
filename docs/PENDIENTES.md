@@ -114,6 +114,11 @@ personajes de vóxeles finos, cuando ya haya animación:
   tiempo en el mundo abierto y en las salas. Viene de antes del 072. Desde el 073 los compañeros ceden el turno a
   cualquier otro habitante al alcance (antes Xólotl tapaba a Mictlantecuhtli). Propuesta: no mostrar la etiqueta de
   los compañeros salvo que tengan algo nuevo que decir.
+- **Duración y dificultad del tramo (076), decisión del PO:** la medición está en `docs/mediciones/076-tramo.md`.
+  - El piloto termina el tramo en unos 2.5 minutos de juego, sin muertes y con la vida llena al final. Una persona, leyendo, tardaría unos 12 a 15 minutos (estimado, no medido).
+  - La definición no fija una meta de duración ni de dificultad, así que no se tocó el balance. Las palancas posibles están en el documento.
+  - La nota del 071 ("el héroe quedó en 4/16 contra dos guerreros") era del piloto de pelea a nivel 1. En el tramo, los guerreros llegan cuando el héroe ya es nivel 4.
+- **Retrato del héroe:** el retrato de la interfaz no muestra el atuendo del rango; el modelo del mundo sí.
 - **Códice (075), revisión del PO y de asesoría externa pendiente:**
   - `assets/historia/codice.ron` tiene 61 entradas con su etiqueta, fuente y libertad creativa;
   - varias dicen "por verificar" (Tepeyac, Xaltocan) o citan solo la investigación del proyecto (Paso de los volcanes, Ajusco, Otumba, Cuauhnáhuac, Tlaxcala);

@@ -99,6 +99,8 @@ QZ_GUERREROS=2 QZ_RENDIDOS=1 QZ_CAUTIVOS=3 cargo run --release   # guerreros, re
 QZ_BOCA=1 cargo run --release                    # frente a la boca del Mictlán, en Chapultepec (072)
 QZ_PROLOGO=1 QZ_DIOS=1 QZ_AUTO=prologo cargo run --release   # el prólogo de los huesos con su piloto, sin daño (073)
 QZ_ESCENA=inicio QZ_DIOS=1 QZ_AUTO=era cargo run --release    # la era de la fundación con su piloto (074)
+QZ_PROLOGO=1 QZ_AUTO=tramo QZ_SHOT=/tmp/x.png QZ_FRAMES=99999999 cargo run --release   # el tramo completo con su medición (076)
+cargo test medir_tramo -- --ignored --nocapture   # duración y dificultad del tramo con 3 semillas (076)
 QZ_ISO=1 cargo run --release                     # motor isométrico del mundo abierto (060): Tenochtitlan, flechas para caminar
 QZ_ISO=1 QZ_AUTO=1 QZ_SEGUNDOS=12 cargo run --release   # el héroe camina solo; al salir imprime horneado, memoria y fps
 QZ_ISO=mundo QZ_SEED=21 cargo run --release        # el mundo abierto generado (061); QZ_INICIO=tx,ty para aparecer en otra casilla

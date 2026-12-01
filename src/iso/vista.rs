@@ -123,6 +123,15 @@ fn tipo_de_enemigo(i: usize, f: &crate::rpg::foe::Foe) -> (i32, f32) {
     (if escala < model::PEOPLE_SCALE { k + GRANDE } else { k }, flota)
 }
 
+/// Escala de un tipo de modelo: el héroe (también con el atuendo de su rango) en la suya, los demás en la de la gente.
+fn escala_de(tipo: i32) -> f32 {
+    if tipo == model::HERO || (1001..=1009).contains(&tipo) {
+        model::HERO_SCALE
+    } else {
+        model::PEOPLE_SCALE
+    }
+}
+
 /// Desplazamiento del tipo de los modelos en escala de guardián.
 const GRANDE: i32 = 10_000;
 
@@ -130,6 +139,10 @@ pub struct Vista {
     fuente: Fuente,
     baker: Baker,
     units: HashMap<(i32, i32), bake::Baked>,
+    /// Personajes que se arman en segundo plano (los atuendos de los rangos y los guerreros, 076).
+    preparando: std::sync::mpsc::Receiver<(i32, Personaje)>,
+    /// Unidades del mundo anterior (antes de que cambiaran las obras): se dibujan mientras se hornean las nuevas (076).
+    viejas: HashMap<(i32, i32), bake::Baked>,
     frame: compose::Frame,
     img: Image,
     tex: Texture2D,
@@ -206,17 +219,59 @@ impl Vista {
         pjs.insert(model::HERO, Personaje::new(model::HERO, model::HERO_SCALE));
         let mut hud = hud::Hud::new();
         hud.retrato(pjs[&model::HERO].sprite(Anim::Quieto, 0.0, 1));
-        Vista { fuente, baker: Baker::new(src), units: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
+        // armar un personaje son decenas de milisegundos: los que llegarán con el juego se arman aparte (076)
+        let (tx, preparando) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let tipos = (1..=5).map(model::heroe_con_rango).chain([100, 101]);
+            for t in tipos {
+                if tx.send((t, Personaje::new(t, escala_de(t)))).is_err() {
+                    return;
+                }
+            }
+        });
+        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
+    }
+
+    /// Cambia el mundo que se dibuja sin rehacer la vista (076): los personajes ya armados se conservan. Si es el
+    /// mismo mundo con otras obras, lo horneado sigue a la vista hasta que llega lo nuevo (sin tirón ni hueco).
+    pub fn cambiar_mundo(&mut self, m: Arc<Mundo>) {
+        let mismo_lugar = matches!(self.fuente, Fuente::Mundo(_));
+        self.fuegos = fuegos_de(&m);
+        let src: Arc<dyn super::Voxels> = m.clone();
+        self.baker = Baker::new(src);
+        self.fuente = Fuente::Mundo(m);
+        let viejas = std::mem::take(&mut self.units);
+        if mismo_lugar {
+            self.viejas.extend(viejas);
+            self.hud.refrescar_minimapa();
+        } else {
+            self.viejas.clear();
+            self.reiniciar_hud();
+        }
+    }
+
+    /// Cambia a una sala de una dimensión (o a otra sala) sin rehacer la vista (076).
+    pub fn cambiar_sala(&mut self, z: &crate::rpg::zone::Zone) {
+        let s = Arc::new(super::zona::ZonaVox::new(z));
+        self.fuegos = s.braseros();
+        let src: Arc<dyn super::Voxels> = s.clone();
+        self.baker = Baker::new(src);
+        self.fuente = Fuente::Sala(s);
+        self.units.clear();
+        self.viejas.clear();
+        self.reiniciar_hud();
+    }
+
+    fn reiniciar_hud(&mut self) {
+        self.hud = hud::Hud::new();
+        self.hud.retrato(self.pjs[&model::HERO].sprite(Anim::Quieto, 0.0, 1));
     }
 
     fn personaje(&mut self, tipo: i32) {
-        self.pjs.entry(tipo).or_insert_with(|| {
-            if tipo >= GRANDE {
-                Personaje::new(tipo - GRANDE, model::PEOPLE_SCALE * 0.7)
-            } else {
-                Personaje::new(tipo, if tipo == model::HERO { model::HERO_SCALE } else { model::PEOPLE_SCALE })
-            }
-        });
+        while let Ok((t, p)) = self.preparando.try_recv() {
+            self.pjs.entry(t).or_insert(p);
+        }
+        self.pjs.entry(tipo).or_insert_with(|| if tipo >= GRANDE { Personaje::new(tipo - GRANDE, model::PEOPLE_SCALE * 0.7) } else { Personaje::new(tipo, escala_de(tipo)) });
     }
 
     /// El mundo abierto que dibuja, si es eso lo que dibuja.
@@ -263,12 +318,16 @@ impl Vista {
             }
         }
         for b in self.baker.collect() {
+            self.viejas.remove(&(b.ux, b.uy));
             self.units.insert((b.ux, b.uy), b);
+        }
+        if self.baker.busy() == 0 {
+            self.viejas.clear();
         }
         let sala = matches!(self.fuente, Fuente::Sala(_));
         self.frame.clear(if sala { [0.03, 0.02, 0.04] } else { [0.20, 0.32, 0.16] });
         for k in &want {
-            if let Some(u) = self.units.get(k) {
+            if let Some(u) = self.units.get(k).or_else(|| self.viejas.get(k)) {
                 self.frame.blit_unit(u, cam);
             }
         }
@@ -456,5 +515,18 @@ impl Vista {
             heroe: hc,
             marcas: &marcas,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hero_keeps_its_scale_with_every_rank_outfit() {
+        for a in 0..=5 {
+            assert_eq!(escala_de(model::heroe_con_rango(a)), model::HERO_SCALE, "atuendo {a}");
+        }
+        assert_eq!(escala_de(100), model::PEOPLE_SCALE);
     }
 }

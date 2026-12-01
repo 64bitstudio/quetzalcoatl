@@ -299,8 +299,11 @@ pub async fn run() {
     // QZ_AUTO=pelea: el piloto busca al enemigo más cercano y pelea; QZ_AUTO=prologo: el piloto del prólogo (073)
     let fight_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "pelea");
     let prologo_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "prologo");
-    // QZ_AUTO=era: el piloto de las misiones de la era (074)
+    // QZ_AUTO=era: el piloto de las misiones de la era (074); QZ_AUTO=tramo: prólogo y era de corrido (076)
     let era_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "era");
+    let tramo_pilot = std::env::var("QZ_AUTO").is_ok_and(|v| v == "tramo");
+    // el vigilante del tramo: si el progreso no cambia en 3 minutos de juego, es una traba
+    let mut vigia = (String::new(), 0u32);
     let mut frames = 0u32;
     let talk_at: Option<u32> = std::env::var("QZ_HABLAR").ok().and_then(|v| v.parse().ok());
     let advance_every: Option<u32> = std::env::var("QZ_AVANZA").ok().and_then(|v| v.parse().ok());
@@ -312,7 +315,9 @@ pub async fn run() {
     let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let mut input = if era_pilot {
+        let mut input = if tramo_pilot {
+            w.auto_tramo(frames)
+        } else if era_pilot {
             w.auto_era(frames)
         } else if prologo_pilot {
             w.auto_prologo(frames)
@@ -430,6 +435,39 @@ pub async fn run() {
             }
         }
         frames += 1;
+        if tramo_pilot {
+            let p = w.progreso_tramo();
+            if p != vigia.0 {
+                vigia = (p, frames);
+            }
+            let fin = w.flags.contains_key("fin_tramo") && w.scene.is_none();
+            let traba = frames - vigia.1 > 60 * 180;
+            if fin || traba {
+                let l = &w.log;
+                let muertes: u32 = l.muertes.iter().sum();
+                eprintln!(
+                    "[tramo] {} semilla={} cuadros={} minutos={:.1} historia={:.1} mazmorra={:.1} superficie={:.1} muertes={} cautivos={} nivel={} dios={} fps_medio={:.1} peor_cuadro={:.1}ms {}",
+                    if fin { "FIN" } else { "TRABA" },
+                    w.flags.get("semilla").copied().unwrap_or(0),
+                    frames,
+                    frames as f64 / 3600.0,
+                    l.historia / 60.0,
+                    l.mazmorra / 60.0,
+                    l.superficie / 60.0,
+                    muertes,
+                    w.cautivos(),
+                    w.hero.level.level,
+                    w.dios,
+                    if perf_sum > 0.0 { perf_n as f32 / perf_sum } else { 0.0 },
+                    perf_max * 1000.0,
+                    if traba { vigia.0.clone() } else { String::new() }
+                );
+                if traba {
+                    std::process::exit(2);
+                }
+                break;
+            }
+        }
         // al cambiar de atavío se rearma el sprite del héroe
         let look = w.hero.inv.look();
         if (look.head, look.cape, look.weapon) != (worn_look.head, worn_look.cape, worn_look.weapon) {
@@ -470,15 +508,21 @@ pub async fn run() {
         }
         set_default_camera();
         clear_background(BLACK);
+        // la vista se crea una vez y cambia de mundo o de sala sin rehacerse (sus personajes ya armados se quedan, 076)
         if let Some(m) = &abierto {
-            if vista.as_ref().and_then(|v| v.mundo()).is_none_or(|vm| !std::sync::Arc::ptr_eq(vm, m)) {
-                vista = Some(crate::iso::vista::Vista::new(m.clone()));
+            match vista.as_mut() {
+                Some(v) if v.mundo().is_some_and(|vm| std::sync::Arc::ptr_eq(vm, m)) => {}
+                Some(v) => v.cambiar_mundo(m.clone()),
+                None => vista = Some(crate::iso::vista::Vista::new(m.clone())),
             }
         } else if iso {
-            // una sala del Mictlán: se rehace al cambiar de sala o al abrirse una puerta (072)
+            // una sala del Mictlán: cambia al cambiar de sala o al abrirse una puerta (072)
             if vista.as_ref().and_then(|v| v.sala_id()) != Some(w.zone.id.as_str()) || sala_celdas != w.zone.cells {
                 sala_celdas = w.zone.cells.clone();
-                vista = Some(crate::iso::vista::Vista::sala(&w.zone));
+                match vista.as_mut() {
+                    Some(v) => v.cambiar_sala(&w.zone),
+                    None => vista = Some(crate::iso::vista::Vista::sala(&w.zone)),
+                }
             }
         }
         if iso {
@@ -501,6 +545,10 @@ pub async fn run() {
         let real_dt = get_frame_time();
         if frames > 30 {
             perf_sum += real_dt;
+            // QZ_LENTOS=1: avisa de cada cuadro de más de 50 ms y dónde ocurrió (076)
+            if real_dt > 0.05 && std::env::var("QZ_LENTOS").is_ok() {
+                eprintln!("[lento] cuadro={frames} {:.0}ms zona={} {}", real_dt * 1000.0, w.zone.id, w.progreso_tramo());
+            }
             perf_n += 1;
             perf_max = perf_max.max(real_dt);
         }

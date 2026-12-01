@@ -12,6 +12,21 @@ fn casilla(p: Vec2) -> Tile {
 }
 
 impl World {
+    /// Piloto del tramo completo (076): el prólogo del Mictlán y, al despertar en la cuenca, la era de la fundación.
+    pub fn auto_tramo(&self, frame: u32) -> Input {
+        if !self.flags.contains_key("prologo") && self.zone.id == "huesos" {
+            self.auto_prologo(frame)
+        } else {
+            self.auto_era(frame)
+        }
+    }
+
+    /// Dónde va el piloto del tramo, para el vigilante de trabas: zona y paso de la misión activa.
+    pub fn progreso_tramo(&self) -> String {
+        let paso = super::quests::journal(&self.quests).into_iter().find_map(|e| e.objetivo.map(|o| format!("{}: {o}", e.nombre))).unwrap_or_default();
+        format!("{} · {} · huesos={} capturas={}", self.zone.id, paso, self.flags.get("huesos").copied().unwrap_or(0), self.flags.get("capturas_mision").copied().unwrap_or(0))
+    }
+
     pub fn auto_era(&self, frame: u32) -> Input {
         let mut i = Input::default();
         let pulsa = frame.is_multiple_of(6);

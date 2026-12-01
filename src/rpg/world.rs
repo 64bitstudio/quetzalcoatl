@@ -3285,6 +3285,64 @@ mod tests {
         assert!(ids(&otra).contains(&"tenoch".to_string()) && ids(&otra).contains(&"aztlan".to_string()));
     }
 
+    /// Juega el tramo completo (prólogo + era) con el piloto; devuelve el mundo, los cuadros y la vida más baja a la
+    /// que llegó el héroe (con la zona donde pasó).
+    fn jugar_tramo(semilla: u64, dios: bool) -> (World, u32, (i32, String)) {
+        use super::super::scene::Disparador;
+        let mut w = World::prologo(semilla);
+        w.dios = dios;
+        assert!(w.try_trigger(&Disparador::Inicio));
+        let mut frames = 0u32;
+        let mut minima = (w.hero.hp, w.zone.id.clone());
+        while frames < 60 * 60 * 60 && !(w.flags.contains_key("fin_tramo") && w.scene.is_none()) {
+            let i = w.auto_tramo(frames);
+            w.update(1.0 / 60.0, i);
+            if w.hero.hp < minima.0 {
+                minima = (w.hero.hp, format!("{} ({})", w.zone.id, w.progreso_tramo()));
+            }
+            frames += 1;
+        }
+        (w, frames, minima)
+    }
+
+    /// Medición del tramo para el PO (076): `cargo test medir_tramo -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn medir_tramo() {
+        for dios in [true, false] {
+            for semilla in [21, 7, 1325] {
+                let (w, frames, minima) = jugar_tramo(semilla, dios);
+                let l = &w.log;
+                eprintln!(
+                    "[tramo] {} semilla={semilla} dios={dios} minutos={:.1} historia={:.1} mazmorra={:.1} superficie={:.1} muertes={} cautivos={} nivel={} vida={}/{} vida_minima={} en {} {}",
+                    if w.flags.contains_key("fin_tramo") { "FIN" } else { "TRABA" },
+                    frames as f64 / 3600.0,
+                    l.historia / 60.0,
+                    l.mazmorra / 60.0,
+                    l.superficie / 60.0,
+                    l.muertes.iter().sum::<u32>(),
+                    w.cautivos(),
+                    w.hero.level.level,
+                    w.hero.hp,
+                    w.hero.max_hp,
+                    minima.0,
+                    minima.1,
+                    if w.flags.contains_key("fin_tramo") { String::new() } else { w.progreso_tramo() }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_pilot_plays_the_whole_slice_with_three_seeds() {
+        for semilla in [21, 7, 1325] {
+            let (w, frames, _) = jugar_tramo(semilla, true);
+            assert!(w.flags.contains_key("fin_tramo"), "semilla {semilla}: se trabó en {} ({frames} cuadros)", w.progreso_tramo());
+            assert_eq!((w.era, w.anio), (2, 1455), "semilla {semilla}");
+            assert!(w.flags.get("prologo") == Some(&1) && w.flags.get("huesos") == Some(&1));
+        }
+    }
+
     #[test]
     fn ranks_come_from_data_and_change_the_hero_outfit() {
         assert_eq!(rango(0).nombre, "Telpochtli");
