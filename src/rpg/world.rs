@@ -817,6 +817,10 @@ impl World {
                     }
                 }
                 Efecto::Xp(n) => self.gain_xp(*n),
+                Efecto::Final => {
+                    let f = super::endings::ending(&self.flags);
+                    self.flags.insert("final".into(), f as i32);
+                }
                 Efecto::Quita(id, n) => {
                     self.hero.inv.remove(id, *n);
                 }

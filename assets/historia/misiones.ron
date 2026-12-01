@@ -2,6 +2,41 @@
 // Cada paso tiene salidas: la primera cuyas condiciones se cumplen se toma. Con `rama`, las demás del paso se cierran.
 (
     misiones: [
+        // Acto 3 (ticket 053, borrador): la misión principal.
+        (
+            id: "huesos",
+            nombre: "Los huesos preciosos",
+            dada_por: "xolotl",
+            lugar: "Temiminaloyan",
+            pasos: [
+                (
+                    id: "bajar",
+                    objetivo: "Baja a Teyollocualoyan y Apanohualoyan, los niveles 7 y 8 del Mictlán.",
+                    salidas: [(si: [Superado(8)], va: Some("senora"), efectos: [Escena("mictecacihuatl")])],
+                ),
+                (
+                    id: "senora",
+                    objetivo: "Mictecacíhuatl, la señora del Mictlán, quiere hablar contigo.",
+                    salidas: [(si: [Bandera("micteca", 1)], va: Some("trono"))],
+                ),
+                (
+                    id: "trono",
+                    objetivo: "Baja a Chiconahualoyan, el noveno nivel, y pide los huesos preciosos a Mictlantecuhtli.",
+                    salidas: [(si: [Superado(9)], va: Some("caracol"), efectos: [Escena("caracol")])],
+                ),
+                (
+                    id: "caracol",
+                    objetivo: "Haz sonar el caracol de Mictlantecuhtli.",
+                    salidas: [(si: [Bandera("final", 1)], va: Some("volver"))],
+                ),
+                (
+                    id: "volver",
+                    objetivo: "Lleva los huesos preciosos a Cihuacóatl, en Tamoanchan.",
+                    salidas: [(si: [Bandera("fin", 1)])],
+                ),
+            ],
+            recompensa: [Xp(400)],
+        ),
         // Acto 2 (ticket 052, borrador): la misión principal.
         (
             id: "quinto_sol",
@@ -27,7 +62,7 @@
                 (
                     id: "bajar",
                     objetivo: "Baja a los niveles 4 a 6 del Mictlán y vence a Itzpapálotl en Temiminaloyan.",
-                    salidas: [(si: [Superado(6)], efectos: [Pon("acto", 3)])],
+                    salidas: [(si: [Superado(6)], efectos: [Pon("acto", 3), Mision("huesos")])],
                 ),
             ],
             recompensa: [Xp(250)],

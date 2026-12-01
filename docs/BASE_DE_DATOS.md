@@ -77,7 +77,10 @@ No hay base de datos: cada aventura es un JSON en `<datos del usuario>/quetzalco
 parte de la historia (`tamoanchan.ron`). Lo que el jugador decide queda en `banderas`, por ejemplo `trato_mictlan`
 (1 = pedir los huesos con respeto, 2 = arrebatarlos), y las del acto 1: `espejo_destino` (1 roto, 2 guardado),
 `cihua_camino` (1 baja con el grupo, 2 vuelve), `cihua_fuera` (está en Tlalocan) y `acto`; y las del acto 2:
-`aguila_destino` (1 baja con el grupo, 2 salta al fuego) e `itz_trato` (1 tzitzimime sueltas, 2 encerradas). `codices_hallados` la suma el juego al encontrar un Códice.
+`aguila_destino` (1 baja con el grupo, 2 salta al fuego) e `itz_trato` (1 tzitzimime sueltas, 2 encerradas); y las del
+acto 3: `micteca` (1 aliada, 2 sigue solo, 3 enemiga), `mictlan_prueba` (1 astucia, 2 fuerza), `huesos_salvados`,
+`final` (1 El Quinto Sol camina, 2 Gente de huesos rotos, 3 La noche de Tezcatlipoca; la pone la regla de
+`endings.rs`) y `fin` (la historia terminó). `codices_hallados` la suma el juego al encontrar un Códice.
 
 **Datos de los compañeros** (`assets/datos/companeros.ron`, ticket 047): por compañero, vida y daño base con su
 crecimiento por nivel, alcance, enfriamiento del golpe, velocidad, si ataca de lejos y sus habilidades (id,

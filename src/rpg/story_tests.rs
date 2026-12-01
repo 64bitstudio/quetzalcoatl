@@ -13,10 +13,23 @@ use super::zone::{self, Cell};
 
 /// Lleva escenas y diálogos hasta que terminan, eligiendo las opciones de `choices` en orden.
 pub fn drive(w: &mut World, choices: &mut VecDeque<usize>) {
+    drive_with(w, &mut |_: &[String]| choices.pop_front().expect("una decisión sin elegir en la prueba"));
+}
+
+/// Como `drive`, pero elige la opción visible que contiene cada texto, en orden.
+pub fn drive_text(w: &mut World, texts: &mut VecDeque<&str>) {
+    drive_with(w, &mut |opts: &[String]| {
+        let t = texts.pop_front().expect("una decisión sin elegir en la prueba");
+        opts.iter().position(|o| o.contains(t)).unwrap_or_else(|| panic!("no hay opción con «{t}»: {opts:?}"))
+    });
+}
+
+fn drive_with(w: &mut World, pick_of: &mut dyn FnMut(&[String]) -> usize) {
     for _ in 0..60 * 600 {
         if let Some(conv) = w.talk {
             if w.with_facts(|f| conv.choosing(f)) {
-                let pick = choices.pop_front().expect("una decisión sin elegir en la prueba");
+                let opts: Vec<String> = w.with_facts(|f| conv.options(f)).iter().map(|(_, o)| o.texto.clone()).collect();
+                let pick = pick_of(&opts);
                 while w.talk.unwrap().cursor != pick {
                     w.update(1.0 / 60.0, Input { nav_down: true, ..Default::default() });
                 }
@@ -71,7 +84,38 @@ pub fn beat_level(w: &mut World, level: u8, choices: &mut VecDeque<usize>) {
         frames += 1;
     }
     assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció al guardián");
-    drive(w, choices);
+    settle(w, &mut |w| drive(w, choices));
+}
+
+/// Unos cuadros quietos para que las misiones avancen y arranquen sus escenas, llevándolas con `go`.
+pub fn settle(w: &mut World, go: &mut dyn FnMut(&mut World)) {
+    for _ in 0..6 {
+        go(w);
+        w.update(1.0 / 60.0, Input::default());
+    }
+    go(w);
+}
+
+/// Baja al nivel y vence a su guardián; las decisiones de las escenas que se abran se eligen por texto.
+pub fn beat_level_text(w: &mut World, level: u8, texts: &mut VecDeque<&str>) {
+    let mut none = VecDeque::new();
+    w.enter_dungeon(level);
+    let d = w.delve.as_ref().unwrap().d.clone();
+    w.enter(&rooms::room_id(level, d.guardian), b'A');
+    w.traps.clear();
+    let mut frames = 0u32;
+    while !w.dungeons.get(&level).is_some_and(|m| m.superada) && frames < 60 * 600 {
+        w.hero.hp = w.hero.max_hp;
+        if w.scene.is_some() || w.talk.is_some() {
+            drive(w, &mut none);
+            continue;
+        }
+        let i = w.auto_fight(frames);
+        w.update(1.0 / 60.0, i);
+        frames += 1;
+    }
+    assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció al guardián");
+    settle(w, &mut |w| drive_text(w, texts));
 }
 
 pub fn god(w: &mut World) {
@@ -239,5 +283,50 @@ fn act_two_plays_from_start_to_end_and_each_decision_has_consequences() {
         let mut w = w;
         w.enter("teotihuacan", b'A');
         assert!(!w.npcs().iter().any(|n| n.0 == b'g' && w.zone.tiles_of(Cell::Npc(b'g')).iter().any(|t| zone::tile_center(t.0, t.1).distance(n.1 - FEET / 2.0) < 8.0)), "el guerrero dejó la hoguera");
+    }
+}
+
+/// Acto 3 desde un acto 2 terminado, eligiendo por texto: Mictecacíhuatl, el caracol y la caída.
+fn play_act3(mut w: World, micteca: &'static str, caracol: &'static str, caida: &'static str) -> World {
+    assert_eq!(w.quests["huesos"].paso, "bajar", "el acto 2 abre la misión del acto 3");
+    god(&mut w);
+    beat_level_text(&mut w, 7, &mut VecDeque::new());
+    beat_level_text(&mut w, 8, &mut VecDeque::from([micteca]));
+    assert!(w.seen_scenes.contains("mictecacihuatl"));
+    assert_eq!(w.quests["huesos"].paso, "trono");
+    god(&mut w);
+    beat_level_text(&mut w, 9, &mut VecDeque::from([caracol, caida]));
+    assert!(w.seen_scenes.contains("caracol"));
+    assert!(w.flags.contains_key("final"));
+    settle(&mut w, &mut |w| drive(w, &mut VecDeque::new()));
+    assert_eq!(w.quests["huesos"].paso, "volver");
+    // de vuelta en Tamoanchan: el final
+    go_to(&mut w, "tamoanchan", b'A', &mut VecDeque::new());
+    settle(&mut w, &mut |w| drive(w, &mut VecDeque::new()));
+    w
+}
+
+#[test]
+fn the_whole_story_reaches_each_of_the_three_endings() {
+    use super::endings::Final;
+    // el mejor camino: respeto, espejo guardado, Cihuacóatl prepara el metate, el guerrero salta,
+    // tzitzimime encerradas, Mictecacíhuatl aliada, astucia y el espejo en la caída
+    let sol = play_act3(play_act2(play_act1(0, 1, 1), 1, 1), "Te pido ayuda", "gusanos", "espejo");
+    assert_eq!(sol.flags.get("final"), Some(&(Final::Sol as i32)));
+    assert!(sol.seen_scenes.contains("final_sol"));
+    assert!(sol.quests["huesos"].terminada);
+    assert!(sol.party.members.iter().any(|m| m.kind == super::party::AllyKind::Mictecacihuatl), "Mictecacíhuatl en el grupo");
+    // el del mito: respeto y astucia, pero los huesos se rompen
+    let rotos = play_act3(play_act2(play_act1(0, 0, 0), 0, 0), "Sigo solo", "gusanos", "Cubrir");
+    assert_eq!(rotos.flags.get("final"), Some(&(Final::Rotos as i32)));
+    assert!(rotos.seen_scenes.contains("final_rotos"));
+    // la noche: arrogancia, Mictecacíhuatl enemiga y fuerza
+    let noche = play_act3(play_act2(play_act1(1, 0, 0), 0, 0), "Apártate", "Romper", "Cubrir");
+    assert_eq!(noche.flags.get("final"), Some(&(Final::Noche as i32)));
+    assert!(noche.seen_scenes.contains("final_noche"));
+    assert!(!noche.party.members.iter().any(|m| m.kind == super::party::AllyKind::Mictecacihuatl));
+    // con el trato arrogante no se ofrece la alianza directa
+    for w in [&sol, &rotos, &noche] {
+        assert!(w.quests["huesos"].terminada && w.flags.get("fin") == Some(&1));
     }
 }
