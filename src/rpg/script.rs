@@ -156,11 +156,12 @@ pub struct Script {
 }
 
 /// Archivos de diálogos, en orden de prioridad.
-pub const FILES: [(&str, &str); 4] = [
+pub const FILES: [(&str, &str); 5] = [
     ("tamoanchan.ron", include_str!("../../assets/historia/tamoanchan.ron")),
     ("acto1.ron", include_str!("../../assets/historia/acto1.ron")),
     ("acto2.ron", include_str!("../../assets/historia/acto2.ron")),
     ("acto3.ron", include_str!("../../assets/historia/acto3.ron")),
+    ("secundarias.ron", include_str!("../../assets/historia/secundarias.ron")),
 ];
 
 /// Banderas que escribe el código del juego (no el guion), con quién las escribe. El validador las acepta como

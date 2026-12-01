@@ -114,7 +114,7 @@ pub fn beat_level_text(w: &mut World, level: u8, texts: &mut VecDeque<&str>) {
         w.update(1.0 / 60.0, i);
         frames += 1;
     }
-    assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció al guardián");
+    assert!(w.dungeons[&level].superada, "nivel {level}: el piloto no venció al guardián: héroe {:?} {:?} zona {} grupo {:?} quedan {:?}", w.hero_center(), w.hero.action, w.zone.id, w.party.active.iter().map(|&i| (w.party.members[i].kind, w.party.members[i].hp, w.party.members[i].center())).collect::<Vec<_>>(), w.foes.iter().map(|f| (f.kind, f.hp, f.center(), f.state)).collect::<Vec<_>>());
     settle(w, &mut |w| drive_text(w, texts));
 }
 
@@ -127,6 +127,8 @@ pub fn god(w: &mut World) {
 /// Acto 1 con unas decisiones dadas: (trato, espejo, Cihuacóatl).
 pub fn play_act1(trato: usize, espejo: usize, cihua: usize) -> World {
     let mut w = World::new();
+    // semilla fija: sin ella, las mazmorras salen del reloj y la prueba no sería reproducible
+    w.flags.insert("semilla".into(), 21);
     god(&mut w);
     let mut no = VecDeque::new();
     assert!(w.try_trigger(&Disparador::Inicio));
@@ -328,5 +330,134 @@ fn the_whole_story_reaches_each_of_the_three_endings() {
     // con el trato arrogante no se ofrece la alianza directa
     for w in [&sol, &rotos, &noche] {
         assert!(w.quests["huesos"].terminada && w.flags.get("fin") == Some(&1));
+    }
+}
+
+// ---------------------------------------------------------------- misiones secundarias (ticket 054)
+
+/// Acciones del guion de prueba de una misión.
+#[derive(Clone, Copy, Debug)]
+enum A {
+    /// Hablar con el habitante de esa letra eligiendo opciones por texto.
+    Talk(u8, &'static [&'static str]),
+    /// Ir a una zona (entrando por esa letra).
+    Go(&'static str, u8),
+    /// Vencer a todos los enemigos de la zona.
+    Clear,
+    /// Superar el nivel del Mictlán.
+    Beat(u8),
+    /// Recibir un objeto (como si saliera de un cofre o del tianguis).
+    Give(&'static str, u32),
+    Cacao(u32),
+    /// Una misión previa ya cumplida.
+    Done(&'static str),
+}
+
+/// Juega el guion de una misión desde una partida nueva. `own` son los diálogos de la misión: todos los demás se dan
+/// por vistos (para que al hablar salga el de la misión) y las escenas también.
+fn run_quest(flags: &[(&str, i32)], own: &[&str], acts: &[A]) -> World {
+    let mut w = World::new();
+    w.flags.insert("semilla".into(), 21);
+    god(&mut w);
+    for (k, v) in flags {
+        w.flags.insert(k.to_string(), *v);
+    }
+    for d in &super::script::script().dialogos {
+        if !own.contains(&d.id.as_str()) {
+            w.seen_dialogs.insert(d.id.clone());
+        }
+    }
+    for e in super::scene::escenas() {
+        w.seen_scenes.insert(e.id.clone());
+    }
+    let mut no = VecDeque::new();
+    for a in acts {
+        match *a {
+            A::Talk(l, texts) => {
+                let (_, p) = w.npcs().into_iter().find(|n| n.0 == l).unwrap_or_else(|| panic!("{} no está en {}", l as char, w.zone.id));
+                w.hero.pos = p + vec2(0.0, TS) - FEET / 2.0;
+                w.hero.facing = Facing::Arriba;
+                w.update(1.0 / 60.0, Input { talk: true, ..Default::default() });
+                assert!(w.talk.is_some(), "{} no habló", l as char);
+                let mut t: VecDeque<&str> = texts.iter().copied().collect();
+                drive_text(&mut w, &mut t);
+            }
+            A::Go(z, at) => {
+                w.enter(z, at);
+                settle(&mut w, &mut |w| drive(w, &mut no));
+            }
+            A::Clear => clear_zone(&mut w),
+            A::Beat(level) => {
+                god(&mut w);
+                beat_level_text(&mut w, level, &mut VecDeque::new());
+                w.enter("tamoanchan", b'A');
+            }
+            A::Give(id, n) => {
+                w.hero.inv.add(id, n);
+            }
+            A::Cacao(n) => w.hero.cacao = n,
+            A::Done(q) => {
+                w.quests.insert(q.into(), super::quests::QuestState { paso: String::new(), rama: None, terminada: true });
+            }
+        }
+        settle(&mut w, &mut |w| drive(w, &mut no));
+    }
+    w
+}
+
+#[test]
+fn there_are_15_to_20_side_quests_and_at_least_5_branch() {
+    let side: Vec<_> = super::quests::misiones().iter().filter(|m| m.secundaria).collect();
+    let branched = side.iter().filter(|m| m.pasos.iter().any(|p| p.salidas.iter().any(|s| s.rama.is_some()))).count();
+    assert!((15..=20).contains(&side.len()), "{} secundarias", side.len());
+    assert!(branched >= 5, "{branched} con ramas");
+}
+
+/// (misión, banderas previas, diálogos propios, guion, rama esperada)
+type Case = (&'static str, Vec<(&'static str, i32)>, Vec<&'static str>, Vec<A>, Option<&'static str>);
+
+#[test]
+fn every_side_quest_can_be_completed_by_every_branch() {
+    use A::*;
+    let cases: Vec<Case> = vec![
+        ("ofrenda", vec![], vec!["c09", "c10"], vec![Talk(b'c', &[]), Beat(1), Talk(b'c', &["tamal"])], Some("maíz")),
+        ("ofrenda", vec![], vec!["c09", "c10"], vec![Cacao(30), Talk(b'c', &[]), Beat(1), Talk(b'c', &["cacao"])], Some("cacao")),
+        ("s_cenote", vec![], vec!["s02a"], vec![Talk(b'x', &[]), Go("tlalocan", b'A')], None),
+        ("s_rio", vec![], vec!["s14a"], vec![Talk(b'x', &[]), Beat(1)], None),
+        ("s_cerros", vec![], vec!["s15a"], vec![Done("s_rio"), Talk(b'x', &[]), Beat(2)], None),
+        ("s_vientos", vec![], vec!["s03a"], vec![Talk(b'e', &[]), Go("tollan", b'A'), Go("tlalocan", b'A'), Go("teotihuacan", b'A')], None),
+        ("s_copal", vec![], vec!["s04a", "s04b"], vec![Done("s_vientos"), Talk(b'e', &[]), Give("copal", 2), Talk(b'e', &[])], None),
+        ("s_navajas", vec![("acto", 2)], vec!["s16a"], vec![Talk(b'e', &[]), Beat(4)], None),
+        ("s_jicara", vec![("acto", 2)], vec!["s17a", "s17b"], vec![Talk(b'c', &[]), Beat(5), Talk(b'c', &["Aquí la tienes"])], Some("devuelta")),
+        ("s_jicara", vec![("acto", 2)], vec!["s17a", "s17b"], vec![Talk(b'c', &[]), Beat(5), Talk(b'c', &["La necesito"])], Some("guardada")),
+        ("s_atlantes", vec![], vec!["s05a", "s05b"], vec![Go("tollan", b'A'), Talk(b'q', &[]), Clear, Talk(b'q', &["Reza"])], Some("rezo")),
+        ("s_atlantes", vec![], vec!["s05a", "s05b"], vec![Go("tollan", b'A'), Talk(b'q', &[]), Clear, Talk(b'q', &["obsidiana"])], Some("obsidiana")),
+        ("s_pulque", vec![], vec!["s06a"], vec![Go("tollan", b'A'), Talk(b'q', &["Beberlo"])], Some("beber")),
+        ("s_pulque", vec![], vec!["s06a"], vec![Go("tollan", b'A'), Talk(b'q', &["Derramarlo"])], Some("derramar")),
+        ("s_lucero", vec![], vec!["s07a"], vec![Go("tollan", b'A'), Talk(b'q', &[]), Beat(2)], None),
+        ("s_jaguares", vec![], vec!["s08a"], vec![Go("tlalocan", b'A'), Talk(b'l', &[]), Clear], None),
+        ("s_lluvia", vec![], vec!["s09a"], vec![Go("tlalocan", b'A'), Talk(b'l', &["A Tamoanchan"]), Go("tamoanchan", b'D')], Some("milpa")),
+        ("s_lluvia", vec![], vec!["s09a"], vec![Go("tlalocan", b'A'), Talk(b'l', &["Déjala"])], Some("cenote")),
+        ("s_ahuizotl", vec![("acto", 3)], vec!["s10a"], vec![Go("tlalocan", b'A'), Talk(b'l', &[]), Beat(8)], None),
+        ("s_tzitzimime", vec![("acto", 3)], vec!["s11a"], vec![Go("teotihuacan", b'A'), Talk(b'y', &[]), Clear], None),
+        ("s_brasero", vec![], vec!["s12a", "s12b"], vec![Go("teotihuacan", b'A'), Talk(b'y', &[]), Give("copal", 1), Talk(b'y', &["copal"])], Some("copal")),
+        ("s_brasero", vec![], vec!["s12a", "s12b"], vec![Go("teotihuacan", b'A'), Talk(b'y', &[]), Cacao(30), Talk(b'y', &["cacao"])], Some("cacao")),
+        ("s_luna", vec![], vec!["s13a"], vec![Go("teotihuacan", b'A'), Talk(b'y', &["Que dudar"])], Some("consuelo")),
+        ("s_luna", vec![], vec!["s13a"], vec![Go("teotihuacan", b'A'), Talk(b'y', &["Me río"])], Some("burla")),
+    ];
+    let mut covered = std::collections::BTreeSet::new();
+    for (id, flags, own, acts, rama) in &cases {
+        let w = run_quest(flags, own, acts);
+        let q = w.quests.get(*id).unwrap_or_else(|| panic!("{id}: no se abrió"));
+        assert!(q.terminada, "{id}: quedó en el paso {}", q.paso);
+        assert_eq!(q.rama.as_deref(), *rama, "{id}: rama");
+        covered.insert(*id);
+    }
+    // todas las secundarias tienen su guion, y las ramificadas, uno por rama
+    for m in super::quests::misiones().iter().filter(|m| m.secundaria) {
+        assert!(covered.contains(m.id.as_str()), "{}: sin guion de prueba", m.id);
+        let ramas: std::collections::BTreeSet<&str> = m.pasos.iter().flat_map(|p| p.salidas.iter().filter_map(|s| s.rama.as_deref())).collect();
+        let probadas: std::collections::BTreeSet<&str> = cases.iter().filter(|c| c.0 == m.id).filter_map(|c| c.4).collect();
+        assert_eq!(ramas, probadas, "{}: ramas sin probar", m.id);
     }
 }

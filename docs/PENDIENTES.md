@@ -20,6 +20,9 @@ Lista viva de cosas que salen durante el trabajo y que no bloquean el ticket en 
 - **Acto 1 (051):** borrador completo para revisar en `docs/historia/acto1.md`. Incluye las regiones Tollan y Tlalocan, tres decisiones mayores y las escenas. Las regiones usan arte existente: el templo de Tollan es el mismo templo rojo de Tamoanchan y no hay atlantes con arte propio (son estelas).
 - **Acto 2 (052):** borrador para revisar en `docs/historia/acto2.md`. En Teotihuacan, los templos menores reusan la casa de paja y las pirámides el templo rojo de Tamoanchan.
 - **Acto 3 y finales (053):** borrador para revisar en `docs/historia/acto3.md`, con la regla de los 3 finales y el peso de cada decisión. Revisar también la grafía "Itztépetl" (texto) frente a "Iztépetl" (nombre del nivel 3).
+- **Secundarias (054):** borrador para revisar en `docs/historia/secundarias.md`. Los habitantes nuevos (viejo tolteca, tlaloque, sacerdote) reusan la figura del macehual con tinte.
+- **Piloto contra Mictlantecuhtli (054):** con algunas semillas de mazmorra el piloto de pruebas no vence al guardián del nivel 9 en 10 minutos de juego. Pasó una vez en las pruebas de historia, que ahora fijan la semilla. Revisar en el balance (058): ¿es el piloto o la sala?
+- **Mejora (regla 10):** una prueba que entra a una mazmorra sin fijar `semilla` toma la del reloj y se vuelve aleatoria. Se puede vigilar con un `debug_assert` en `base_seed` cuando corre en pruebas, o con un grep en el gate de QA.
 - **Misiones (050):** la misión de ejemplo "La ofrenda del metate" (`c09`, `c10`; ofrecer maíz o cacao) es borrador. Las 15–20 secundarias llegan en el 054.
 - **Escenas (049):** la escena de inicio (`inicio`, aventura nueva) es borrador para revisar. El comando `Sonido` aún no suena: el RPG no tiene audio hasta el 056.
 

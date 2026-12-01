@@ -527,6 +527,13 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **Revisión:** resumen en `docs/historia/acto3.md`.
   - **Depuración:** `QZ_BANDERAS=clave:valor,...`.
 
+- **Misiones secundarias (ticket 054):** 17 secundarias, 7 con ramas, en `misiones.ron` y `secundarias.ron`. Resumen en `docs/historia/secundarias.md`.
+  - **Habitantes nuevos:** `q` (viejo tolteca), `l` (tlaloque) e `y` (sacerdote del fuego). Usan la figura del macehual con tinte (`npc_art::tint_of`) y tienen retrato.
+  - **Pruebas:**
+    - `there_are_15_to_20_side_quests_and_at_least_5_branch`;
+    - `every_side_quest_can_be_completed_by_every_branch`: un guion de prueba por misión y por rama.
+  - **Semilla fija:** las pruebas de historia fijan `semilla`. Sin ella, las mazmorras salen del reloj (`miniquad_time`) y la prueba deja de ser reproducible.
+
 ## Hacia dónde va
 
 **Pivote a RPG de acción cenital (aprobado 2026-11-30):** [`docs/definiciones/rpg-cenital.md`](definiciones/rpg-cenital.md).
