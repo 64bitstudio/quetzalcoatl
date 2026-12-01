@@ -1,6 +1,7 @@
 # Definición: Quetzalcóatl, mundo abierto del México antiguo
 
-> Estado: **borrador para VoBo del PO** (2026-12-01; estilo revisado el mismo día tras los pilotos isométricos). Base documental:
+> Estado: **aprobado — VoBo del PO (2026-12-01)** sobre el alcance y el diseño, incluido el **VoBo dedicado del
+> guardado v3 sin migración** (D9, regla 9). El estilo se revisó el mismo día tras los pilotos isométricos. Base documental:
 > [`docs/investigacion/historia-mexica-para-el-rpg.md`](../investigacion/historia-mexica-para-el-rpg.md) y sus notas en
 > `docs/investigacion/notas/`. Sustituye a [`rpg-cenital.md`](rpg-cenital.md) en lo narrativo y en el modelo de mundo;
 > reusa sus sistemas.
