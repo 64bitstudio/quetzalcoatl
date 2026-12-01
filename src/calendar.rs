@@ -83,9 +83,6 @@ impl Tonalli {
     pub fn name(self) -> String {
         format!("{} {}", self.number, SIGNS[self.sign].0)
     }
-    pub fn day_mod(self) -> DayMod {
-        DAY_MODS[self.sign]
-    }
 }
 
 pub fn date_key(jdn: i64) -> String {
@@ -98,147 +95,8 @@ pub fn daily_seed(jdn: i64) -> u64 {
     mix_seed((jdn as u64) ^ 0x544f_4e41_4c4c_4900)
 }
 
-/// Modificador temático del signo del día.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DayMod {
-    /// Cipactli: enemigos con 25 % más vida.
-    Escamas,
-    /// Ehécatl: ráfagas de viento en todas las salas.
-    Rafagas,
-    /// Calli: +1 vida máxima.
-    Hogar,
-    /// Cuetzpalin: la esquiva se recarga 30 % más rápido.
-    Escurridizo,
-    /// Cóatl: el combo aguanta 50 % más.
-    Enroscado,
-    /// Miquiztli: −1 vida máxima, pero los huesos valen el doble.
-    Muerte,
-    /// Mázatl: 15 % más velocidad.
-    Veloz,
-    /// Tochtli: un salto aéreo extra.
-    Brinco,
-    /// Atl: agua en los fosos y arenas de todos los niveles.
-    Crecida,
-    /// Itzcuintli: Xólotl te revive una vez más por nivel.
-    Guia,
-    /// Ozomatli: cada sala despejada suelta cacao extra.
-    Travesura,
-    /// Malinalli: curas 1 al despejar cada sala.
-    Remedio,
-    /// Ácatl: lluvia de flechas en todas las salas.
-    Flechas,
-    /// Océlotl: más jaguares.
-    Jaguares,
-    /// Cuauhtli: más águilas.
-    Aguilas,
-    /// Cozcacuauhtli: los huesos rescatados valen 50 % más.
-    Carrona,
-    /// Ollin: el frenesí se llena el doble de rápido.
-    Movimiento,
-    /// Técpatl: navajas de pedernal en el suelo de todas las salas.
-    Pedernal,
-    /// Quiáhuitl: los enemigos llegan mojados (los rayos de Tláloc pegan más).
-    Aguacero,
-    /// Xóchitl: las bendiciones aparecen una rareza más alta.
-    Florido,
-}
-
-pub const DAY_MODS: [DayMod; 20] = [
-    DayMod::Escamas,
-    DayMod::Rafagas,
-    DayMod::Hogar,
-    DayMod::Escurridizo,
-    DayMod::Enroscado,
-    DayMod::Muerte,
-    DayMod::Veloz,
-    DayMod::Brinco,
-    DayMod::Crecida,
-    DayMod::Guia,
-    DayMod::Travesura,
-    DayMod::Remedio,
-    DayMod::Flechas,
-    DayMod::Jaguares,
-    DayMod::Aguilas,
-    DayMod::Carrona,
-    DayMod::Movimiento,
-    DayMod::Pedernal,
-    DayMod::Aguacero,
-    DayMod::Florido,
-];
-
-impl DayMod {
-    pub fn describe(self) -> &'static str {
-        match self {
-            DayMod::Escamas => "Los enemigos tienen 25 % más vida.",
-            DayMod::Rafagas => "Ráfagas de viento en todas las salas.",
-            DayMod::Hogar => "+1 vida máxima.",
-            DayMod::Escurridizo => "La esquiva se recarga 30 % más rápido.",
-            DayMod::Enroscado => "El combo aguanta 50 % más.",
-            DayMod::Muerte => "−1 vida máxima, pero los huesos valen el doble.",
-            DayMod::Veloz => "15 % más velocidad.",
-            DayMod::Brinco => "Un salto aéreo extra.",
-            DayMod::Crecida => "Agua en los fosos y arenas de todos los niveles.",
-            DayMod::Guia => "Xólotl te revive una vez más por nivel.",
-            DayMod::Travesura => "Cada sala despejada suelta cacao extra.",
-            DayMod::Remedio => "Curas 1 al despejar cada sala.",
-            DayMod::Flechas => "Lluvia de flechas en todas las salas.",
-            DayMod::Jaguares => "Más jaguares en las oleadas.",
-            DayMod::Aguilas => "Más águilas en las oleadas.",
-            DayMod::Carrona => "Los huesos rescatados valen 50 % más.",
-            DayMod::Movimiento => "El frenesí se llena el doble de rápido.",
-            DayMod::Pedernal => "Navajas de pedernal en el suelo de todas las salas.",
-            DayMod::Aguacero => "Los enemigos llegan mojados: los rayos de Tláloc pegan más.",
-            DayMod::Florido => "Las bendiciones aparecen una rareza más alta.",
-        }
-    }
-}
-
-/// Huesos que cuentan al final según el modificador del día (Miquiztli ×2, Cozcacuauhtli ×1.5).
-pub fn bones_with_day(bones: u32, day: Option<DayMod>) -> u32 {
-    match day {
-        Some(DayMod::Muerte) => bones * 2,
-        Some(DayMod::Carrona) => bones * 3 / 2,
-        _ => bones,
-    }
-}
-
-/// Línea para compartir el resultado del día.
-pub fn result_line(t: Tonalli, date: &str, victory: bool, depth: u8, secs: f32, combo: u32, official: bool) -> String {
-    let s = secs.max(0.0) as u32;
-    let res = if victory { "¡Victoria!".to_string() } else { format!("Nivel {depth}") };
-    let kind = if official { "oficial" } else { "práctica" };
-    format!("Quetzalcóatl · Tonalli {} ({date}) · {res} · {}:{:02} · combo {combo} · {kind}", t.name(), s / 60, s % 60)
-}
 
 // ---------------------------------------------------------------- los Cinco Soles
-
-/// Los soles de la leyenda: el 1.º es el normal (Nahui Ollin, el sol en que vivimos); cada sol siguiente
-/// suma su cataclismo a los anteriores.
-pub const SUNS: [(&str, &str); 5] = [
-    ("Nahui Ollin", "El Quinto Sol: el descenso normal."),
-    ("Nahui Océlotl", "Sol de Jaguar: los enemigos atacan más seguido."),
-    ("Nahui Ehécatl", "Sol de Viento: ráfagas de viento en todas las salas."),
-    ("Nahui Quiáhuitl", "Sol de Lluvia de fuego: caen meteoros."),
-    ("Nahui Atl", "Sol de Agua: inundaciones en todos los niveles."),
-];
-
-/// Modificadores acumulados del Sol `n` (1–5).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct SunMods {
-    pub aggressive: bool,
-    pub wind: bool,
-    pub meteors: bool,
-    pub floods: bool,
-}
-
-pub fn sun_mods(sun: u8) -> SunMods {
-    SunMods { aggressive: sun >= 2, wind: sun >= 3, meteors: sun >= 4, floods: sun >= 5 }
-}
-
-/// Sol más alto que se puede elegir: uno más que el más alto vencido.
-pub fn max_sun(beaten: u8) -> u8 {
-    beaten.saturating_add(1).clamp(1, 5)
-}
 
 #[cfg(test)]
 mod tests {
@@ -280,52 +138,7 @@ mod tests {
         assert_eq!(today_jdn(late), jdn(2026, 11, 30));
     }
 
-    #[test]
-    fn same_date_same_seed_and_modifier() {
-        let d = jdn(2026, 11, 30);
-        assert_eq!(daily_seed(d), daily_seed(d));
-        assert_ne!(daily_seed(d), daily_seed(d + 1));
-        assert_eq!(Tonalli::of(d).day_mod(), Tonalli::of(d + 260).day_mod());
-        // cada signo tiene su propio modificador
-        for (i, m) in DAY_MODS.iter().enumerate() {
-            assert!(DAY_MODS[i + 1..].iter().all(|o| o != m));
-            assert!(m.describe().len() > 10);
-        }
-    }
 
-    #[test]
-    fn result_line_is_shareable() {
-        let t = Tonalli::of(jdn(2026, 11, 30));
-        let l = result_line(t, "2026-11-30", false, 6, 754.0, 41, true);
-        assert_eq!(l, "Quetzalcóatl · Tonalli 13 Malinalli (2026-11-30) · Nivel 6 · 12:34 · combo 41 · oficial");
-        assert!(result_line(t, "2026-11-30", true, 9, 1500.0, 80, false).contains("¡Victoria!"));
-    }
 
-    #[test]
-    fn suns_unlock_in_order_and_stack() {
-        assert_eq!(max_sun(0), 1);
-        assert_eq!(max_sun(1), 2, "tras la primera victoria se abre el 2.º Sol");
-        assert_eq!(max_sun(4), 5);
-        assert_eq!(max_sun(5), 5);
-        assert_eq!(max_sun(255), 5, "un guardado dañado no desborda");
-        assert_eq!(sun_mods(1), SunMods::default());
-        let mut prev = sun_mods(1);
-        for s in 2..=5 {
-            let m = sun_mods(s);
-            // acumulativos: lo que tenía el sol anterior sigue activo
-            assert!(!prev.aggressive || m.aggressive);
-            assert!(!prev.wind || m.wind);
-            assert!(!prev.meteors || m.meteors);
-            assert_ne!(m, prev, "cada sol agrega algo");
-            prev = m;
-        }
-        assert_eq!(sun_mods(5), SunMods { aggressive: true, wind: true, meteors: true, floods: true });
-    }
 
-    #[test]
-    fn bones_follow_the_day() {
-        assert_eq!(bones_with_day(10, Some(DayMod::Muerte)), 20);
-        assert_eq!(bones_with_day(10, Some(DayMod::Carrona)), 15);
-        assert_eq!(bones_with_day(10, None), 10);
-    }
 }

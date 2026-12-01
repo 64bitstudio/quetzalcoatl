@@ -18,7 +18,7 @@ use super::zone::{Cell, Zone};
 use crate::art::{hash, hex, mix};
 use crate::canvas::{bayer, Canvas};
 use crate::scenery::fbm;
-use crate::terrain::{no_repeat, rock_at, Hang, Style, TileSrc};
+use crate::terrain::{no_repeat, rock_at, Style, TileSrc};
 
 /// Píxeles de arte por tile.
 pub const N: i32 = 32;
@@ -379,8 +379,8 @@ fn pick4(r: &[Color; 4], v: f32, x: i32, y: i32) -> Color {
     r[((v + bayer(x, y) * 0.18) * 4.0).floor().clamp(0.0, 3.0) as usize]
 }
 
-fn src_of(r: [Color; 4], style: Style, accent: Color) -> TileSrc {
-    TileSrc { tops: Vec::new(), special: Canvas::new(1, 1), ramp: r, style, hang: Hang::Roca, accent }
+fn src_of(r: [Color; 4], style: Style) -> TileSrc {
+    TileSrc { ramp: r, style }
 }
 
 /// Color del suelo en el píxel de mundo (wx, wy) de arte.
@@ -462,8 +462,8 @@ pub fn bake_canvas(z: &Zone, l: &Look, variants: &[Option<usize>], area: (i32, i
     let (w, h) = ((tw + 2) * N, (th + 2) * N);
     let mut floor = Canvas::new(w, h);
     let mut walls = Canvas::new(w, h);
-    let top_src = src_of(l.top, Style::Natural, l.accent);
-    let face_src = src_of(l.face, l.face_style, l.accent);
+    let top_src = src_of(l.top, Style::Natural);
+    let face_src = src_of(l.face, l.face_style);
     let inside = |tx: i32, ty: i32| tx >= 0 && ty >= 0 && tx < z.w as i32 && ty < z.h as i32;
     for ty in m0y..m0y + th + 2 {
         for tx in m0x..m0x + tw + 2 {

@@ -11,9 +11,6 @@ use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, Pipelin
 use crate::art::{VH, VW};
 use crate::canvas::{bayer, Canvas};
 
-/// Ambiente neutro: con él la escena se ve exactamente como sin mapa de luz.
-pub const NEUTRAL: f32 = 0.5;
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
     /// Centro en coordenadas de mundo.
@@ -34,27 +31,6 @@ pub fn falloff(d: f32, x: i32, y: i32) -> f32 {
     let t = (1.0 - d).clamp(0.0, 1.0);
     let smooth = t * t * (3.0 - 2.0 * t);
     ((smooth + bayer(x, y) * 0.12) * 5.0).floor().clamp(0.0, 5.0) / 5.0
-}
-
-/// Ambiente de cada escena: neutro salvo las Aguas oscuras (nivel 8), donde solo se ve lo que
-/// alumbra Quetzalcóatl (antes era la textura `darkness`).
-pub fn ambient(depth: u8, dark_level: bool) -> Color {
-    // fuera de la partida (prólogo, refugio) depth es 0: neutro
-    if dark_level {
-        return Color::new(0.035, 0.045, 0.07, 1.0);
-    }
-    // biomas rediseñados: un poco más oscuros y con tinte, para que sus luces resalten (tickets 019–021)
-    match depth {
-        1 => Color::new(0.44, 0.47, 0.5, 1.0),
-        2 => Color::new(0.47, 0.42, 0.4, 1.0),
-        3 => Color::new(0.38, 0.37, 0.46, 1.0),
-        4 => Color::new(0.44, 0.46, 0.56, 1.0),
-        5 => Color::new(0.5, 0.42, 0.44, 1.0),
-        6 => Color::new(0.42, 0.45, 0.5, 1.0),
-        7 => Color::new(0.5, 0.4, 0.4, 1.0),
-        9 => Color::new(0.42, 0.47, 0.45, 1.0),
-        _ => Color::new(NEUTRAL, NEUTRAL, NEUTRAL, 1.0),
-    }
 }
 
 /// Valor final de un píxel tras multiplicar la escena por la luz (el mismo cálculo que hace la GPU).
@@ -159,28 +135,23 @@ impl LightMap {
 mod tests {
     use super::*;
 
+
+
+    /// Ambiente neutro: 0.5 deja la escena como está.
+    const NEUTRAL: Color = Color { r: 0.5, g: 0.5, b: 0.5, a: 1.0 };
+
     #[test]
     fn neutral_ambient_leaves_the_scene_untouched() {
-        let amb = ambient(0, false);
         for c in [Color::new(0.2, 0.5, 0.9, 1.0), Color::new(1.0, 0.0, 0.3, 1.0)] {
-            let out = apply(c, amb);
+            let out = apply(c, NEUTRAL);
             assert!((out.r - c.r).abs() < 1e-5 && (out.g - c.g).abs() < 1e-5 && (out.b - c.b).abs() < 1e-5);
         }
-        // los biomas rediseñados oscurecen un poco, sin apagar
-        for d in 1..=9 {
-            let a = ambient(d, false);
-            assert!(a.r >= 0.35 && a.r <= NEUTRAL && a.b >= 0.35, "nivel {d} demasiado oscuro: {a:?}");
-        }
-        // las Aguas oscuras apagan casi todo
-        let dark = apply(Color::new(0.8, 0.8, 0.8, 1.0), ambient(8, true));
-        assert!(dark.r < 0.1 && dark.b < 0.15);
     }
 
     #[test]
     fn a_light_brightens_and_tints() {
-        let amb = ambient(0, false);
         let fire = Light::new(Vec2::ZERO, 40.0, Color::new(1.0, 0.5, 0.1, 1.0), 0.4);
-        let lit = Color::new(amb.r + fire.color.r, amb.g + fire.color.g, amb.b + fire.color.b, 1.0);
+        let lit = Color::new(NEUTRAL.r + fire.color.r, NEUTRAL.g + fire.color.g, NEUTRAL.b + fire.color.b, 1.0);
         let out = apply(Color::new(0.4, 0.4, 0.4, 1.0), lit);
         assert!(out.r > 0.4 && out.r > out.b, "el fuego aclara y calienta: {out:?}");
     }

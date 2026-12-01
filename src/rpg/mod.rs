@@ -389,7 +389,7 @@ pub async fn run() {
         }
         set_default_camera();
         clear_background(BLACK);
-        let s = crate::render::fit_scale(screen_width(), screen_height());
+        let s = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * s, RH as f32 * s);
         let ox = ((screen_width() - sw) / 2.0).floor();
         let oy = ((screen_height() - sh) / 2.0).floor();
@@ -459,7 +459,7 @@ async fn sheet(art: &hero_art::HeroSprites, which: &str, eq: &crate::items::Equi
         }
         set_default_camera();
         clear_background(BLACK);
-        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let sc = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
         draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
         frames += 1;
@@ -501,7 +501,7 @@ async fn foe_sheet(art: &Art, page: usize) {
         }
         set_default_camera();
         clear_background(BLACK);
-        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let sc = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
         draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
         frames += 1;
@@ -548,7 +548,7 @@ async fn ally_sheet(art: &Art) {
         }
         set_default_camera();
         clear_background(BLACK);
-        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let sc = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
         draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
         frames += 1;
@@ -614,7 +614,7 @@ async fn choose_slot(dir: &std::path::Path, backed_up: bool, last: Option<usize>
         }
         set_default_camera();
         clear_background(BLACK);
-        let sc = crate::render::fit_scale(screen_width(), screen_height());
+        let sc = crate::art::fit_scale(screen_width(), screen_height());
         let (sw, sh) = (RW as f32 * sc, RH as f32 * sc);
         draw_texture_ex(&rt.texture, ((screen_width() - sw) / 2.0).floor(), ((screen_height() - sh) / 2.0).floor(), WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
         if let Some(p) = &shot {

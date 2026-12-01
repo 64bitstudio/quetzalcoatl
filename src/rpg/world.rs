@@ -18,7 +18,6 @@ use crate::art::mix;
 use crate::light::Light;
 use crate::art::{hash, hex, VH, VW};
 use crate::font;
-use crate::game::auto;
 
 pub use super::zone::FEET;
 /// Velocidad al caminar (unidades por segundo).
@@ -58,16 +57,16 @@ pub struct Input {
 impl Input {
     pub fn keyboard() -> Input {
         Input {
-            left: is_key_down(KeyCode::Left) || is_key_down(KeyCode::A) || auto::down(auto::LEFT),
-            right: is_key_down(KeyCode::Right) || is_key_down(KeyCode::D) || auto::down(auto::RIGHT),
+            left: is_key_down(KeyCode::Left) || is_key_down(KeyCode::A),
+            right: is_key_down(KeyCode::Right) || is_key_down(KeyCode::D),
             up: is_key_down(KeyCode::Up) || is_key_down(KeyCode::W),
-            down: is_key_down(KeyCode::Down) || is_key_down(KeyCode::S) || auto::down(auto::DOWN),
+            down: is_key_down(KeyCode::Down) || is_key_down(KeyCode::S),
             talk: [KeyCode::E, KeyCode::Enter, KeyCode::KpEnter].iter().any(|k| is_key_pressed(*k)),
-            attack: is_key_pressed(KeyCode::Z) || is_key_pressed(KeyCode::J) || auto::pressed(auto::ATK),
-            attack_down: is_key_down(KeyCode::Z) || is_key_down(KeyCode::J) || auto::down(auto::ATK),
-            dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)) || auto::pressed(auto::DASH),
+            attack: is_key_pressed(KeyCode::Z) || is_key_pressed(KeyCode::J),
+            attack_down: is_key_down(KeyCode::Z) || is_key_down(KeyCode::J),
+            dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)),
             special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
-            frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
+            frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O),
             use_item: is_key_pressed(KeyCode::R),
             order: is_key_pressed(KeyCode::G),
             nav_up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
