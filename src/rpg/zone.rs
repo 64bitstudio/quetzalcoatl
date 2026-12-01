@@ -15,7 +15,8 @@
 //!
 //! Leyenda: `#` muro de roca, `K` muro de casa, `Y` templo, `.` suelo, `~` agua profunda, `o` abismo, `J` vasija,
 //! `P` pilar o estela, `T` árbol, `@` inicio de la zona, `A`–`H` salidas (suelo), `1`–`9` disparadores (suelo),
-//! y habitantes: `c` Cihuacóatl, `x` Xólotl, `e` Eco de Ehécatl, `m` los primeros humanos. Cualquier otro
+//! habitantes: `c` Cihuacóatl, `x` Xólotl, `e` Eco de Ehécatl, `m` los primeros humanos, y enemigos que aparecen
+//! sobre suelo: `U` muñeco de práctica (ver `foe::FoeKind::from_char`). Cualquier otro
 //! carácter es un error. Una letra de salida sin `salida` en la cabecera sirve solo como punto de llegada.
 
 use std::collections::BTreeMap;
@@ -66,10 +67,13 @@ pub struct Zone {
     pub exits: BTreeMap<u8, (String, u8)>,
     /// Disparador → texto del aviso.
     pub notices: BTreeMap<u8, String>,
+    /// Enemigos que aparecen al entrar: (letra, tile x, tile y).
+    pub spawns: Vec<(u8, usize, usize)>,
 }
 
 /// Todas las zonas del juego: (id, texto del archivo).
-pub const ZONAS: [(&str, &str); 3] = [
+pub const ZONAS: [(&str, &str); 4] = [
+    ("arena", include_str!("../../assets/mapas/arena.txt")),
     ("tamoanchan", include_str!("../../assets/mapas/tamoanchan.txt")),
     ("prueba", include_str!("../../assets/mapas/prueba.txt")),
     ("patio", include_str!("../../assets/mapas/patio.txt")),
@@ -125,6 +129,7 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
     }
     let mut cells = vec![Cell::Muro; w * h];
     let mut start = None;
+    let mut spawns = Vec::new();
     for (y, r) in rows.iter().enumerate() {
         for (x, ch) in r.chars().enumerate() {
             cells[y * w + x] = match ch {
@@ -144,11 +149,15 @@ pub fn parse(id: &str, src: &str) -> Result<Zone, String> {
                 }
                 'A'..='H' => Cell::Salida(ch as u8),
                 '1'..='9' => Cell::Disparador(ch as u8),
+                c if c.is_ascii() && super::foe::FoeKind::from_char(c as u8).is_some() => {
+                    spawns.push((c as u8, x, y));
+                    Cell::Suelo
+                }
                 other => return Err(format!("{id}: carácter desconocido `{other}` en ({x},{y})")),
             };
         }
     }
-    let z = Zone { id: id.to_string(), name, biome, w, h, cells, start, exits, notices };
+    let z = Zone { id: id.to_string(), name, biome, w, h, cells, start, exits, notices, spawns };
     // toda salida y todo aviso declarados existen en la cuadrícula, y viceversa
     for &l in z.exits.keys() {
         if z.tiles_of(Cell::Salida(l)).is_empty() {

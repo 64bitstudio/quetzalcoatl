@@ -6,6 +6,8 @@ use macroquad::prelude::*;
 use super::motion::{self, Facing, TS};
 use super::ground::Ground;
 use super::zone::{self, Cell, Fade, Zone};
+use super::fight;
+use super::foe::{Foe, FoeKind};
 use super::Art;
 use crate::dialogue::{self, Ctx, Dialog, Npc};
 use std::collections::BTreeSet;
@@ -33,6 +35,12 @@ pub struct Input {
     pub down: bool,
     /// Hablar / avanzar el diálogo (pulsación).
     pub talk: bool,
+    /// Atacar: pulsación y mantenida (carga).
+    pub attack: bool,
+    pub attack_down: bool,
+    pub dodge: bool,
+    pub special: bool,
+    pub frenzy: bool,
 }
 
 impl Input {
@@ -42,7 +50,12 @@ impl Input {
             right: is_key_down(KeyCode::Right) || is_key_down(KeyCode::D) || auto::down(auto::RIGHT),
             up: is_key_down(KeyCode::Up) || is_key_down(KeyCode::W),
             down: is_key_down(KeyCode::Down) || is_key_down(KeyCode::S) || auto::down(auto::DOWN),
-            talk: [KeyCode::E, KeyCode::Z, KeyCode::J, KeyCode::Enter, KeyCode::KpEnter].iter().any(|k| is_key_pressed(*k)) || auto::pressed(auto::ATK),
+            talk: [KeyCode::E, KeyCode::Enter, KeyCode::KpEnter].iter().any(|k| is_key_pressed(*k)),
+            attack: is_key_pressed(KeyCode::Z) || is_key_pressed(KeyCode::J) || auto::pressed(auto::ATK),
+            attack_down: is_key_down(KeyCode::Z) || is_key_down(KeyCode::J) || auto::down(auto::ATK),
+            dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)) || auto::pressed(auto::DASH),
+            special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
+            frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O) || auto::pressed(auto::FRENZY),
         }
     }
 
@@ -60,7 +73,7 @@ impl Input {
         let mut f = frame % total;
         for (len, (l, r, u, d)) in PLAN {
             if f < len {
-                return Input { left: l, right: r, up: u, down: d, talk: false };
+                return Input { left: l, right: r, up: u, down: d, ..Default::default() };
             }
             f -= len;
         }
@@ -75,11 +88,52 @@ pub struct Hero {
     pub hp: i32,
     pub max_hp: i32,
     pub falls: u32,
-    last_safe: Vec2,
-    fall_t: Option<f32>,
-    safe_t: f32,
-    walk_t: f32,
-    moving: bool,
+    pub(super) last_safe: Vec2,
+    pub(super) fall_t: Option<f32>,
+    /// Invulnerabilidad tras recibir daño o reaparecer (parpadea).
+    pub(super) safe_t: f32,
+    pub(super) walk_t: f32,
+    pub(super) moving: bool,
+    /// Combate (ticket 032).
+    pub action: fight::Action,
+    pub tonalli: f32,
+    /// Barra de frenesí (0..100) y tiempo que le queda activo.
+    pub frenzy: f32,
+    pub frenzy_t: f32,
+    pub(super) dodge_cd: f32,
+    /// Cada golpe nuevo tiene su número: un enemigo recibe una sola vez cada golpe.
+    pub(super) swing: u32,
+    pub(super) swing_key: (u8, usize),
+    pub fuerza: i32,
+    pub defensa: i32,
+    pub perfects: u32,
+}
+
+impl Hero {
+    pub fn new(pos: Vec2) -> Hero {
+        Hero {
+            pos,
+            facing: Facing::Abajo,
+            hp: 12,
+            max_hp: 12,
+            falls: 0,
+            last_safe: pos,
+            fall_t: None,
+            safe_t: 0.0,
+            walk_t: 0.0,
+            moving: false,
+            action: fight::Action::Libre,
+            tonalli: fight::TONALLI_MAX,
+            frenzy: 0.0,
+            frenzy_t: 0.0,
+            dodge_cd: 0.0,
+            swing: 0,
+            swing_key: (0, 0),
+            fuerza: 0,
+            defensa: 0,
+            perfects: 0,
+        }
+    }
 }
 
 pub struct World {
@@ -103,6 +157,32 @@ pub struct World {
     pub seen_dialogs: BTreeSet<String>,
     /// Conversación abierta: (habitante, diálogo, línea).
     pub talk: Option<(Npc, &'static Dialog, usize)>,
+    /// Enemigos y muñecos de la zona.
+    pub foes: Vec<Foe>,
+    pub ftexts: Vec<fight::FText>,
+    /// Pausa de impacto y cámara lenta (esquiva perfecta).
+    pub hitstop: f32,
+    pub slowmo: f32,
+    pub shake: f32,
+}
+
+/// Un cuadro del giro (ticket 032).
+fn draw_spin(s: &crate::canvas::Spr, base: Vec2, flip: bool) {
+    s.draw(base.x, base.y - 0.5, flip, 0.5, WHITE, false);
+}
+
+/// Velocidad del héroe según lo que hace y si puede girar.
+fn fight_motion(h: &Hero, dir: Vec2) -> (Vec2, bool) {
+    let speed = SPEED * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
+    match h.action {
+        fight::Action::Esquiva { dir: d, t } => (d * fight::DODGE_SPEED * (1.0 - t / fight::DODGE_DUR * 0.6), false),
+        fight::Action::Golpe { hit, t, .. } => {
+            // pequeño paso adelante al soltar el golpe
+            let lunge = if t < fight::HIT_ACTIVE[hit].1 { 40.0 } else { 0.0 };
+            (fight::facing_vec(h.facing) * lunge + dir * speed * fight::move_factor(h.action), false)
+        }
+        a => (dir * speed * fight::move_factor(a), fight::move_factor(a) > 0.0),
+    }
 }
 
 /// Habitante que representa cada letra del mapa.
@@ -134,7 +214,7 @@ impl World {
     pub fn at(id: &str) -> World {
         let zone = zone::load(id).unwrap_or_else(|e| panic!("{e}"));
         let start = zone.start.unwrap_or(zone::tile_center(1, 1));
-        let hero = Hero { pos: start, facing: Facing::Abajo, hp: 5, max_hp: 5, falls: 0, last_safe: start, fall_t: None, safe_t: 0.0, walk_t: 0.0, moving: false };
+        let hero = Hero::new(start);
         let ground = Ground::new(&zone);
         let mut w = World {
             zone,
@@ -150,7 +230,13 @@ impl World {
             ctx: Ctx::default(),
             seen_dialogs: BTreeSet::new(),
             talk: None,
+            foes: Vec::new(),
+            ftexts: Vec::new(),
+            hitstop: 0.0,
+            slowmo: 0.0,
+            shake: 0.0,
         };
+        w.spawn_foes();
         w.snap_camera();
         w
     }
@@ -175,7 +261,14 @@ impl World {
         self.hero.pos = p;
         self.hero.last_safe = p;
         self.exits_armed = false;
+        self.spawn_foes();
         self.snap_camera();
+    }
+
+    /// Crea los enemigos que marca el mapa de la zona.
+    pub fn spawn_foes(&mut self) {
+        self.foes = self.zone.spawns.iter().filter_map(|&(c, x, y)| FoeKind::from_char(c).map(|k| Foe::new(k, zone::tile_center(x, y)))).collect();
+        self.ftexts.clear();
     }
 
     pub fn hero_center(&self) -> Vec2 {
@@ -199,7 +292,7 @@ impl World {
         }
         // conversación abierta: el héroe no se mueve y la tecla de hablar avanza las líneas
         if let Some((npc, d, line)) = self.talk {
-            if input.talk {
+            if input.talk || input.attack {
                 if line + 1 < d.lines.len() {
                     self.talk = Some((npc, d, line + 1));
                 } else {
@@ -210,7 +303,8 @@ impl World {
             self.hero.moving = false;
             return;
         }
-        if input.talk && !self.fade.busy() && self.hero.fall_t.is_none() {
+        let wants_talk = input.talk || (input.attack && self.hero.action == fight::Action::Libre);
+        if wants_talk && !self.fade.busy() && self.hero.fall_t.is_none() {
             if let Some(npc) = self.npc_in_reach() {
                 let seen = |id: &str| self.seen_dialogs.contains(id);
                 if let Some((d, _)) = dialogue::pick(npc, &self.ctx, &seen) {
@@ -220,7 +314,23 @@ impl World {
                 }
             }
         }
+        // pausa de impacto: todo se congela un instante
+        if self.hitstop > 0.0 {
+            self.hitstop -= dt;
+            return;
+        }
+        let dt = if self.slowmo > 0.0 {
+            self.slowmo -= dt;
+            dt * 0.35
+        } else {
+            dt
+        };
+        self.shake = (self.shake - dt * 30.0).max(0.0);
         let busy = self.fade.busy();
+        if !busy && self.hero.fall_t.is_none() {
+            self.update_fight(dt, &input);
+        }
+        self.update_foes(dt);
         let h = &mut self.hero;
         h.safe_t = (h.safe_t - dt).max(0.0);
         if busy {
@@ -237,12 +347,15 @@ impl World {
             }
         } else {
             let dir = motion::input_dir(input.left, input.right, input.up, input.down);
-            h.facing = Facing::from_dir(dir, h.facing);
-            h.moving = dir != Vec2::ZERO;
+            let (vel, turn) = fight_motion(h, dir);
+            if turn {
+                h.facing = Facing::from_dir(dir, h.facing);
+            }
+            h.moving = vel != Vec2::ZERO && matches!(h.action, fight::Action::Libre | fight::Action::Carga { .. });
             if h.moving {
                 h.walk_t += dt;
             }
-            h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, dir * SPEED * dt).0;
+            h.pos = motion::move_and_slide(&self.zone, h.pos, FEET, vel * dt).0;
             if motion::firm_ground(&self.zone, h.pos, FEET) {
                 h.last_safe = h.pos;
             } else if motion::over_pit(&self.zone, h.pos, FEET) {
@@ -341,7 +454,8 @@ impl World {
             let y = (by - cy * 0.5).rem_euclid(VH + 60.0) - 30.0;
             draw_ellipse(x, y, 40.0 + (hk % 30) as f32, 10.0 + (hk % 7) as f32, 0.0, crate::art::with_alpha(mix(look.void, look.accent, 0.12), 0.35));
         }
-        let mut wc = Camera2D::from_display_rect(Rect::new(cx, cy, VW, VH));
+        let sh = if self.shake > 0.0 { vec2(((self.time * 91.0).sin() * self.shake).round() * 0.5, ((self.time * 67.0).cos() * self.shake).round() * 0.5) } else { Vec2::ZERO };
+        let mut wc = Camera2D::from_display_rect(Rect::new(cx + sh.x, cy + sh.y, VW, VH));
         wc.render_target = Some(rt.clone());
         set_camera(&wc);
         self.ground.draw(c, vec2(VW, VH));
@@ -363,6 +477,7 @@ impl World {
         }
         // entidades ordenadas por la y de sus pies (y-sort): pilares, vasijas y el héroe
         enum Ent {
+            Foe(usize),
             Pilar(f32, f32),
             Vasija(f32, f32),
             Arbol(f32, f32, u32),
@@ -383,6 +498,9 @@ impl World {
             }
         }
         ents.push((self.hero.pos.y + FEET.y, Ent::Heroe));
+        for (i, f) in self.foes.iter().enumerate() {
+            ents.push((f.pos.y + f.kind.size().y, Ent::Foe(i)));
+        }
         let ys: Vec<f32> = ents.iter().map(|e| e.0).collect();
         for i in motion::draw_order(&ys) {
             match ents[i].1 {
@@ -414,18 +532,17 @@ impl World {
                     }
                 }
                 Ent::Heroe => self.draw_hero(art),
+                Ent::Foe(i) => self.draw_foe(&self.foes[i], art),
             }
         }
+        self.draw_fight_fx();
     }
 
     /// HUD (cámara de pantalla activa): nombre de la zona, vida, avisos y fundido.
     pub fn draw_hud(&self) {
         draw_rectangle(4.0, 4.0, font::text_width(&self.zone.name, 1.0) + 8.0, 16.0, Color::new(0.05, 0.04, 0.06, 0.8));
         font::draw(&self.zone.name, 8.0, 8.0, 1.0, hex(0xf2e6c9));
-        for i in 0..self.hero.max_hp {
-            let c = if i < self.hero.hp { hex(0xe0473c) } else { hex(0x3a2b30) };
-            draw_rectangle(8.0 + i as f32 * 9.0, 24.0, 7.0, 6.0, c);
-        }
+        self.draw_fight_hud();
         if let Some((t, left)) = &self.notice {
             let a = left.min(0.5) * 2.0;
             let w = font::text_width(t, 1.0) + 16.0;
@@ -452,7 +569,7 @@ impl World {
         }
     }
 
-    fn draw_hero(&self, art: &Art) {
+    fn draw_hero<'a>(&self, art: &'a Art) {
         let h = &self.hero;
         if h.safe_t > 0.0 && ((h.safe_t * 12.0) as i32) % 2 == 0 {
             return;
@@ -465,16 +582,66 @@ impl World {
         };
         let base = h.pos + vec2(FEET.x / 2.0, FEET.y);
         let mut scale = 1.0;
+        let pick = |v: &'a Vec<crate::canvas::Spr>, k: f32| &v[((k * v.len() as f32) as usize).min(v.len() - 1)];
         let spr = if let Some(t) = h.fall_t {
             scale = (1.0 - t / FALL_TIME).max(0.05);
             &dir.fall
+        } else if let fight::Action::Golpe { hit, t, .. } = h.action {
+            pick(&dir.attack[hit], t / fight::HIT_DUR[hit])
+        } else if let fight::Action::Carga { .. } = h.action {
+            &dir.attack[2][0]
+        } else if let fight::Action::Giro { t } = h.action {
+            // el giro recorre las cuatro vistas
+            let k = (t / fight::SPIN_DUR * 8.0) as usize % 4;
+            let d = [&art.hero.frente, &art.hero.lado, &art.hero.espaldas, &art.hero.lado][k];
+            return draw_spin(d.attack[2].last().unwrap(), base, k == 3);
+        } else if let fight::Action::Especial { .. } = h.action {
+            dir.attack[2].last().unwrap()
+        } else if let fight::Action::Esquiva { t, dir: d } = h.action {
+            // estela de la esquiva
+            for k in 1..=2 {
+                dir.dodge.draw(base.x - d.x * k as f32 * 7.0, base.y - 0.5 - d.y * k as f32 * 7.0, flip, 0.5, Color::new(0.6, 1.0, 0.85, 0.25 * (1.0 - t / fight::DODGE_DUR)), false);
+            }
+            &dir.dodge
+        } else if let fight::Action::Herido { .. } = h.action {
+            &dir.hurt
         } else if h.moving {
             &dir.walk[(h.walk_t * 9.0) as usize % dir.walk.len()]
         } else {
             &dir.idle[(self.time * 3.0) as usize % dir.idle.len()]
         };
         draw_ellipse(base.x, base.y - 1.0, 6.0 * scale, 2.5 * scale, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
-        spr.draw(base.x, base.y - 0.5, flip, 0.5 * scale, WHITE, false);
+        let tint = if h.frenzy_t > 0.0 { Color::new(1.0, 0.82, 0.78, 1.0) } else { WHITE };
+        spr.draw(base.x, base.y - 0.5, flip, 0.5 * scale, tint, matches!(h.action, fight::Action::Herido { t } if t < 0.08));
+    }
+
+    fn draw_foe(&self, f: &Foe, art: &Art) {
+        let base = f.pos + vec2(f.kind.size().x / 2.0, f.kind.size().y);
+        draw_ellipse(base.x, base.y - 1.0, 7.0, 2.6, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+        match f.kind {
+            FoeKind::Muneco => {
+                if let Some(d) = f.down {
+                    // derribado: de lado, y se levanta
+                    let k = if d > 1.2 { (1.5 - d) / 0.3 } else { 1.0 };
+                    art.props.dummy.draw_rot(base.x, base.y - 0.5, k.clamp(0.0, 1.0) * 1.45, 0.5, WHITE);
+                } else {
+                    let wob = if f.flash > 0.0 || f.since_hit < 0.4 { (f.t * 40.0).sin() * 0.12 * (1.0 - f.since_hit / 0.4).max(0.0) } else { 0.0 };
+                    if wob != 0.0 {
+                        art.props.dummy.draw_rot(base.x, base.y - 0.5, wob, 0.5, WHITE);
+                    } else {
+                        art.props.dummy.draw(base.x, base.y - 0.5, false, 0.5, WHITE, f.flash > 0.0);
+                    }
+                }
+            }
+        }
+        // barra de vida si está herido
+        if f.alive() && f.hp < f.kind.max_hp() {
+            let w = 16.0;
+            let x = base.x - w / 2.0;
+            let y = base.y - 30.0;
+            draw_rectangle(x - 0.5, y - 0.5, w + 1.0, 2.5, Color::new(0.03, 0.02, 0.05, 0.85));
+            draw_rectangle(x, y, w * f.hp as f32 / f.kind.max_hp() as f32, 1.5, hex(0xe0473c));
+        }
     }
 }
 
@@ -509,7 +676,7 @@ mod tests {
             }
         }
         assert_eq!(w.hero.falls, 1);
-        assert_eq!(w.hero.hp, 4);
+        assert_eq!(w.hero.hp, w.hero.max_hp - motion::PIT_DAMAGE);
         assert!(motion::firm_ground(&w.zone, w.hero.pos, FEET), "reaparece en suelo firme");
     }
 

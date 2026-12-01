@@ -250,6 +250,18 @@ Se construye junto al juego de plataformas y lo reemplaza al llegar a paridad. P
   - **`rpg/npc_art.rs`:** los habitantes de frente: Cihuacóatl, el campesino de los primeros humanos, el eco de Ehécatl (Quetzalcóatl con atavíos de viento, translúcido) y Xólotl.
   - **Conversación:** con E, Z, J o Enter, frente a un habitante a ≤ 24 px, se abre el diálogo que da `dialogue::pick`, igual que en el refugio anterior. El héroe no se mueve mientras habla y un "!" marca a quien tiene un diálogo nuevo.
   - **Progreso:** el progreso que abre diálogos y los diálogos vistos se leen del guardado del juego de plataformas, solo lectura, hasta el guardado v2 (039).
+- **Combate cenital (ticket 032):**
+  - **`rpg/fight.rs`, lógica pura:**
+    - **Golpes:** combo de 3 en arco hacia donde mira el héroe; el tercero barre más ancho, es más lento y empuja más del doble.
+    - **Carga y giro:** mantener atacar después del primer golpe carga; al soltar con la carga lista sale un giro.
+    - **Esquiva:** 0.24 s de invulnerabilidad; los primeros 0.1 s son esquiva perfecta (cámara lenta y +20 de tonalli).
+    - **Especial:** onda de viento alrededor que cuesta 40 de tonalli; cada golpe acertado recarga 6.
+    - **Frenesí:** 8 s con ×1.5 de daño y ×1.2 de velocidad.
+    - **Daño:** `base × (1 + fuerza/20) × mult − defensa/2`, mínimo 1.
+    - **Estado:** máquina de acciones `Action` (libre, golpe, carga, giro, esquiva, especial, herido).
+  - **`rpg/combat.rs` (`impl World`):** entrada de combate, golpes contra los enemigos con su número de golpe (cada golpe daña una sola vez), pausa de impacto, temblor, números flotantes, daño al héroe con esquiva perfecta (`hurt_hero`) y el piloto de pelea (`auto_fight`, `QZ_AUTO=pelea`). También dibuja la estela de los golpes, el giro, la onda del especial, el aura de frenesí y las barras del HUD.
+  - **`rpg/foe.rs`:** enemigos con empuje y fricción. Por ahora solo el muñeco de práctica (`U` en el mapa), que se derriba y se levanta.
+  - **Zona `arena`:** el patio de armas con 3 muñecos.
 - **`rpg/world.rs`:** estado de la escena: zona actual, héroe provisional, cámara, fundido y avisos (cada disparador sale una vez por zona). Dibuja con y-sort, limitado a los bordes del mapa. El terreno 3/4 llega en el 029 y el héroe en 4 direcciones en el 030.
 
 ## Hacia dónde va
