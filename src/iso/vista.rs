@@ -153,6 +153,8 @@ pub struct Vista {
     fuegos: Vec<[f32; 3]>,
     /// Cámara y escala del último cuadro, y lo que se puede apuntar en él: para el *picking* del mouse (077).
     encuadre: Option<Encuadre>,
+    /// Lo que está bajo el cursor (079): se resalta y cambia el cursor.
+    pub bajo_cursor: Option<crate::rpg::orden::Objetivo>,
 }
 
 /// Cómo quedó la pantalla en el último cuadro.
@@ -240,7 +242,7 @@ impl Vista {
                 }
             }
         });
-        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None }
+        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None, bajo_cursor: None }
     }
 
     /// Cambia el mundo que se dibuja sin rehacer la vista (076): los personajes ya armados se conservan. Si es el
@@ -423,10 +425,31 @@ impl Vista {
         let (ox, oy) = ((screen_width() - sw) / 2.0, (screen_height() - sh) / 2.0);
         draw_texture_ex(&self.tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
         self.encuadre = Some(Encuadre { cam, ox, oy, k, blancos: self.blancos(w, cam, (ox, oy, k)) });
+        self.bajo_cursor = self.objetivo_en(crate::rpg::orden::posicion_raton());
         // los efectos del combate sobre el piso, a la altura del suelo del héroe
         let plano = PlanoCenital::new(cam, (ox, oy, k), self.fuente.suelo_en(hc[0], hc[1]));
         set_camera(&plano);
         fx(&plano);
+        // lo apuntado (079): un anillo bajo el pie según lo que es, y el objetivo del ataque en rojo
+        {
+            use crate::rpg::orden::{Intencion, Objetivo};
+            let anillo = |o: Objetivo, fijo: bool| {
+                if let Some(p) = w.posicion_de(o) {
+                    let col = match o {
+                        Objetivo::Enemigo(_) => Color::new(0.85, 0.22, 0.18, if fijo { 0.95 } else { 0.7 }),
+                        Objetivo::Rendido(_) => Color::new(0.91, 0.75, 0.36, 0.9),
+                        _ => Color::new(0.96, 0.91, 0.80, 0.8),
+                    };
+                    draw_circle_lines(p.x, p.y + 2.0, if fijo { 11.0 } else { 9.0 }, if fijo { 2.0 } else { 1.2 }, col);
+                }
+            };
+            if let Some(o) = self.bajo_cursor {
+                anillo(o, false);
+            }
+            if let Some(Intencion::Atacar(id)) = w.orden {
+                anillo(Objetivo::Enemigo(id), true);
+            }
+        }
         // a dónde va el héroe (078): un rombo dorado que late donde se hizo clic
         if let Some(crate::rpg::orden::Intencion::IrA(p)) = w.orden {
             let t = (w.time * 4.0).sin() * 0.5 + 0.5;
@@ -483,6 +506,11 @@ impl Vista {
         let (ix, iy) = ((p.x - e.ox) / e.k + e.cam.0 as f32, (p.y - e.oy) / e.k + e.cam.1 as f32);
         let v = super::desproyectar(ix, iy, &|x, y| self.fuente.suelo_en(x, y));
         Some(vec2(v[0] * 2.0, v[1] * 2.0))
+    }
+
+    /// Dónde se ve en pantalla un blanco del último cuadro (el centro de su rectángulo), si se ve (079).
+    pub fn pantalla_de(&self, o: crate::rpg::orden::Objetivo) -> Option<Vec2> {
+        self.encuadre.as_ref()?.blancos.iter().find(|b| b.que == o).map(|b| b.rect.center())
     }
 
     /// Lo que hay bajo un punto de la pantalla (el más cercano a la cámara), si hay algo (077).

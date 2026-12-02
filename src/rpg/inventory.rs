@@ -79,6 +79,9 @@ pub struct EquipDef {
     pub id: String,
     pub nombre: String,
     pub ranura: Ranura,
+    /// Ataque automático del arma (079): a qué distancia se detiene a golpear y cuántos golpes por segundo.
+    #[serde(default)]
+    pub ataque: Option<Ataque>,
     pub set: Option<SetDef>,
     pub bonos: Bonos,
     pub precio: u32,
@@ -132,6 +135,18 @@ pub fn catalogo() -> &'static Catalogo {
     static C: OnceLock<Catalogo> = OnceLock::new();
     C.get_or_init(|| ron::from_str(include_str!("../../assets/datos/objetos.ron")).expect("assets/datos/objetos.ron"))
 }
+
+/// El ataque automático de un arma (079, `docs/definiciones/combate-mouse-y-build.md` D5).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Ataque {
+    /// Distancia (píxeles del mundo, del centro del héroe al cuerpo del enemigo) a la que se detiene a golpear.
+    pub alcance: f32,
+    /// Golpes por segundo.
+    pub ritmo: f32,
+}
+
+/// Sin arma (o un arma sin ataque en los datos): a puño.
+pub const ATAQUE_SIN_ARMA: Ataque = Ataque { alcance: 18.0, ritmo: 1.0 };
 
 pub fn equip_def(id: &str) -> Option<&'static EquipDef> {
     catalogo().equipo.iter().find(|e| e.id == id)
@@ -190,6 +205,13 @@ pub struct Inventory {
     pub bag: Vec<Stack>,
     pub worn: [Option<String>; 5],
     pub mejoras: std::collections::BTreeMap<String, u8>,
+}
+
+impl Inventory {
+    /// El ataque automático del arma puesta (079).
+    pub fn ataque(&self) -> Ataque {
+        self.worn[Ranura::Arma.index()].as_deref().and_then(equip_def).and_then(|d| d.ataque).unwrap_or(ATAQUE_SIN_ARMA)
+    }
 }
 
 impl Default for Inventory {

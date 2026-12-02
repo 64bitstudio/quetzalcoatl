@@ -766,6 +766,18 @@ flowchart LR
 - **Marca:** un rombo dorado que late en el destino, dibujado en el plano de los efectos (`PlanoCenital`).
 - **Etiqueta de interacción:** muestra un ratón con el botón derecho marcado en lugar de la tecla E.
 
+## Ataque automático y objetivo (ticket 079)
+
+- **Ataque de cada arma** (`objetos.ron`, `inventory::Ataque`): `alcance`, la distancia a la que se detiene a golpear (el golpe llega a 26), y `ritmo`, en golpes por segundo. Sin arma: `ATAQUE_SIN_ARMA`.
+- **La orden `Atacar(id)`** (`World::atacar`):
+  - se acerca por la ruta hasta el alcance, mira al enemigo por su eje dominante y golpea cada `1/ritmo` segundos;
+  - el ritmo sigue contando aunque el empujón aleje un poco al enemigo;
+  - cada ataque es el siguiente golpe del combo: el tercero es pesado y rompe la guardia de los escudos;
+  - se detiene si el enemigo muere, se rinde o desaparece.
+- **Resaltado:** un anillo bajo lo que está bajo el cursor (`Vista::bajo_cursor`) y un anillo rojo bajo el objetivo fijado.
+- **Cursor propio** (`hud::cursor`): flecha de oro; roja con navajas sobre un enemigo, con cuerda sobre un rendido, con un punto sobre una persona o un altar.
+- **Para probar:** `QZ_RATON=x,y` fija el mouse; `QZ_CLIC=enemigo,cuadro` hace clic sobre el primer enemigo.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

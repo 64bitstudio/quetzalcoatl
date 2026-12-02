@@ -154,6 +154,32 @@ const CREAM: Color = Color::new(0.96, 0.91, 0.80, 1.0);
 const MUTED: Color = Color::new(0.75, 0.69, 0.59, 1.0);
 const JADE: Color = Color::new(0.25, 0.70, 0.55, 1.0);
 
+/// El cursor del juego (079): una punta de flecha de oro con borde de obsidiana; sobre un enemigo se vuelve roja con
+/// una navaja cruzada, sobre un rendido lleva una cuerda, sobre una persona o un altar un punto claro.
+pub fn cursor(p: Vec2, sobre: Option<crate::rpg::orden::Objetivo>) {
+    use crate::rpg::orden::Objetivo;
+    let u = (screen_height() / 1080.0).max(0.5) * 1.4;
+    let (relleno, marca) = match sobre {
+        Some(Objetivo::Enemigo(_)) => (Color::new(0.85, 0.22, 0.18, 1.0), 1),
+        Some(Objetivo::Rendido(_)) => (GOLD, 2),
+        Some(_) => (CREAM, 3),
+        None => (GOLD, 0),
+    };
+    let (a, b, c) = (p, p + vec2(0.0, 26.0 * u), p + vec2(18.0 * u, 18.0 * u));
+    draw_triangle(a + vec2(-2.0, -2.0) * u, b + vec2(-2.0, 3.0) * u, c + vec2(3.0, 2.0) * u, Color::new(0.06, 0.05, 0.07, 1.0));
+    draw_triangle(a, b, c, relleno);
+    let q = p + vec2(22.0, 26.0) * u;
+    match marca {
+        1 => {
+            draw_line(q.x - 6.0 * u, q.y - 6.0 * u, q.x + 6.0 * u, q.y + 6.0 * u, 3.0 * u, Color::new(0.06, 0.05, 0.07, 1.0));
+            draw_line(q.x + 6.0 * u, q.y - 6.0 * u, q.x - 6.0 * u, q.y + 6.0 * u, 3.0 * u, Color::new(0.06, 0.05, 0.07, 1.0));
+        }
+        2 => draw_circle_lines(q.x, q.y, 6.0 * u, 2.5 * u, GOLD),
+        3 => draw_circle(q.x, q.y, 4.0 * u, CREAM),
+        _ => {}
+    }
+}
+
 /// Estado de la interfaz entre cuadros: texturas de los mapas, letrero y avisos.
 pub struct Hud {
     minimapa: Option<Texture2D>,

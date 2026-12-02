@@ -2,15 +2,16 @@
 // Equipo: ranura (Arma, Cabeza, Capa, Pectoral, Sandalias), set visual de las tres ranuras que se ven en el
 // personaje (Quetzal, Viento, Fuego, Jade) y bonos a los atributos. Consumibles: efecto al usarlos.
 // precio: cacao en el tianguis (ticket 055).
+// ataque (armas, 079): alcance en píxeles al que se detiene a golpear (el golpe llega a 26) y golpes por segundo.
 (
     equipo: [
-        (id: "macuahuitl", nombre: "Macuahuitl", ranura: Arma, set: Some(Quetzal), bonos: (fuerza: 2), precio: 0,
+        (id: "macuahuitl", ataque: Some((alcance: 20.0, ritmo: 1.1)), nombre: "Macuahuitl", ranura: Arma, set: Some(Quetzal), bonos: (fuerza: 2), precio: 0,
          desc: "Garrote con filos de obsidiana. Equilibrado."),
-        (id: "baston-ehecatl", nombre: "Bastón de Ehécatl", ranura: Arma, set: Some(Viento), bonos: (fuerza: 1, agilidad: 4), precio: 120,
+        (id: "baston-ehecatl", ataque: Some((alcance: 20.0, ritmo: 1.4)), nombre: "Bastón de Ehécatl", ranura: Arma, set: Some(Viento), bonos: (fuerza: 1, agilidad: 4), precio: 120,
          desc: "Ligero como el aliento del dios: te mueves más rápido."),
-        (id: "xiuhcoatl", nombre: "Xiuhcóatl", ranura: Arma, set: Some(Fuego), bonos: (fuerza: 5), precio: 220,
+        (id: "xiuhcoatl", ataque: Some((alcance: 20.0, ritmo: 0.85)), nombre: "Xiuhcóatl", ranura: Arma, set: Some(Fuego), bonos: (fuerza: 5), precio: 220,
          desc: "La serpiente de fuego. Golpea fuerte."),
-        (id: "lanza-jade", nombre: "Lanza de jade", ranura: Arma, set: Some(Jade), bonos: (fuerza: 3, defensa: 1), precio: 180,
+        (id: "lanza-jade", ataque: Some((alcance: 24.0, ritmo: 1.0)), nombre: "Lanza de jade", ranura: Arma, set: Some(Jade), bonos: (fuerza: 3, defensa: 1), precio: 180,
          desc: "Punta de jade y astil largo."),
         (id: "penacho-quetzal", nombre: "Penacho de quetzal", ranura: Cabeza, set: Some(Quetzal), bonos: (vida: 2), precio: 0,
          desc: "Casco de serpiente con plumas de quetzal."),
