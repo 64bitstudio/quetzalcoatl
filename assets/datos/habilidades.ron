@@ -27,6 +27,22 @@
         (id: "estocada", nombre: "Estocada", tipo: Cono, alcance: 46.0, radio: 25.0, enfriamiento: 4.0, costo: 10.0, dano: 7, efectos: [], desc: "Una estocada larga y recta."),
         (id: "barrido", nombre: "Barrido", tipo: Cono, alcance: 36.0, radio: 120.0, enfriamiento: 6.0, costo: 12.0, dano: 5, efectos: [Empujar(200.0)], desc: "Barres con el astil y alejas a los que rodean."),
         (id: "lanzamiento", nombre: "Lanzamiento", tipo: Proyectil, alcance: 180.0, radio: 9.0, enfriamiento: 9.0, costo: 16.0, dano: 8, efectos: [Aturdir(0.6)], desc: "Arrojas la lanza y aturdes."),
+        // ---- tepoztopilli (081): lanza ancha con filos de obsidiana
+        (id: "corte-largo", nombre: "Corte largo", tipo: Cono, alcance: 44.0, radio: 50.0, enfriamiento: 4.0, costo: 10.0, dano: 7, efectos: [Empujar(150.0)], desc: "Un corte largo con la hoja de obsidiana."),
+        (id: "muro-de-lanzas", nombre: "Muro de lanzas", tipo: Cono, alcance: 40.0, radio: 140.0, enfriamiento: 8.0, costo: 15.0, dano: 4, efectos: [Aturdir(0.7)], desc: "Clavas el astil y frenas a los que vienen."),
+        (id: "carga", nombre: "Carga", tipo: Embestida, alcance: 80.0, radio: 16.0, enfriamiento: 9.0, costo: 12.0, dano: 6, efectos: [Empujar(220.0)], desc: "Cargas con la lanza por delante."),
+        // ---- átlatl (081): lanzadardos
+        (id: "dardo", nombre: "Dardo", tipo: Proyectil, alcance: 190.0, radio: 9.0, enfriamiento: 3.0, costo: 6.0, dano: 6, efectos: [], desc: "Un dardo largo y certero."),
+        (id: "lluvia-dardos", nombre: "Lluvia de dardos", tipo: Area, alcance: 170.0, radio: 30.0, enfriamiento: 10.0, costo: 18.0, dano: 5, efectos: [], desc: "Una lluvia de dardos en el punto."),
+        (id: "salto-atras", nombre: "Salto", tipo: Embestida, alcance: 70.0, radio: 0.0, enfriamiento: 7.0, costo: 6.0, dano: 0, efectos: [], desc: "Saltas hacia el cursor para tomar distancia."),
+        // ---- honda (081)
+        (id: "piedra", nombre: "Piedra", tipo: Proyectil, alcance: 160.0, radio: 9.0, enfriamiento: 3.5, costo: 6.0, dano: 4, efectos: [Aturdir(0.8)], desc: "Una piedra que aturde."),
+        (id: "granizo", nombre: "Granizo", tipo: Area, alcance: 150.0, radio: 34.0, enfriamiento: 11.0, costo: 18.0, dano: 3, efectos: [Mojar(3.0), Aturdir(0.5)], desc: "Piedras como granizo en el punto."),
+        (id: "paso-ligero", nombre: "Paso ligero", tipo: Embestida, alcance: 80.0, radio: 0.0, enfriamiento: 6.0, costo: 5.0, dano: 0, efectos: [], desc: "Corres hacia el cursor."),
+        // ---- arco, tlahuitolli (081)
+        (id: "flecha", nombre: "Flecha", tipo: Proyectil, alcance: 220.0, radio: 9.0, enfriamiento: 2.5, costo: 6.0, dano: 6, efectos: [], desc: "Una flecha lejana."),
+        (id: "flecha-fuego", nombre: "Flecha de fuego", tipo: Proyectil, alcance: 200.0, radio: 9.0, enfriamiento: 8.0, costo: 14.0, dano: 5, efectos: [Quemar(1, 4.0)], desc: "Una flecha encendida."),
+        (id: "abanico", nombre: "Abanico de flechas", tipo: Cono, alcance: 90.0, radio: 70.0, enfriamiento: 10.0, costo: 16.0, dano: 4, efectos: [], desc: "Varias flechas a la vez frente a ti."),
         // ---- pectorales (R)
         (id: "torbellino", nombre: "Torbellino", tipo: Area, alcance: 0.0, radio: 40.0, enfriamiento: 14.0, costo: 20.0, dano: 4, efectos: [Empujar(220.0)], desc: "El viento del ehecacozcatl aleja a todos."),
         (id: "piel-jade", nombre: "Piel de jade", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 20.0, costo: 15.0, dano: 0, efectos: [Curar(6)], desc: "El jade cierra tus heridas."),

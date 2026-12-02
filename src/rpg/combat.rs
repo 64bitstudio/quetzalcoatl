@@ -492,6 +492,9 @@ impl World {
                     return Dodge::Esquivado;
                 }
                 let (dmg, stagger) = self.gift_hurt(dmg);
+                // el chimalli y los mantos detienen parte del golpe (081)
+                let bloqueo = self.hero.inv.pasiva(|p| if let super::inventory::Pasiva::Bloqueo(v) = p { Some(v) } else { None }).min(75.0);
+                let dmg = if dmg > 0 && bloqueo > 0.0 { ((dmg as f32) * (1.0 - bloqueo / 100.0)).round().max(1.0) as i32 } else { dmg };
                 if dmg == 0 {
                     self.hero.safe_t = 0.5;
                     return Dodge::Esquivado;
@@ -907,15 +910,21 @@ mod tests {
         w.hero.recompute();
         w.hero.hp = w.hero.max_hp;
         let mut frames = 0;
+        // se cuentan los golpes recibidos: al subir de nivel la vida se llena, así que la vida final no lo dice
+        let (mut golpes, mut hp) = (0, w.hero.hp);
         while !w.foes.is_empty() && frames < 60 * 180 {
             let i = w.auto_fight(frames);
             w.update(1.0 / 60.0, i);
+            if w.hero.hp < hp {
+                golpes += 1;
+            }
+            hp = w.hero.hp;
             frames += 1;
         }
         assert_eq!(w.zone.id, "sala5", "no se salió de la sala");
         assert!(w.foes.is_empty(), "quedan {:?} tras {frames} cuadros", w.foes.iter().map(|f| f.kind).collect::<Vec<_>>());
         assert_eq!(w.kills, 5);
-        assert!(w.hero.hp < w.hero.max_hp, "los enemigos sí atacaron");
+        assert!(golpes > 0, "los enemigos sí atacaron");
     }
 
     #[test]

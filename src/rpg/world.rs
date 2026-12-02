@@ -536,7 +536,8 @@ fn draw_spin(s: &crate::canvas::Spr, base: Vec2, flip: bool) {
 /// Velocidad del héroe según lo que hace y si puede girar.
 fn fight_motion(h: &Hero, dir: Vec2) -> (Vec2, bool) {
     let gift_speed = 1.0 + h.gifts.build.stat_mods(1).speed_add;
-    let speed = SPEED * stats::agility_speed(h.agilidad) * gift_speed * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
+    let pasiva = 1.0 + h.inv.pasiva(|p| if let super::inventory::Pasiva::Velocidad(v) = p { Some(v) } else { None }) / 100.0;
+    let speed = SPEED * stats::agility_speed(h.agilidad) * gift_speed * pasiva * if h.frenzy_t > 0.0 { fight::FRENZY_SPEED } else { 1.0 };
     match h.action {
         fight::Action::Esquiva { dir: d, t } => {
             // Plumas de quetzal (antes Doble salto): la esquiva llega más lejos
@@ -1103,7 +1104,9 @@ impl World {
             tonalli: h.tonalli,
             cacao: h.cacao,
             bolsa: h.inv.bag.iter().map(|s| (s.id.clone(), s.count)).collect(),
-            puesto: h.inv.worn.clone(),
+            puesto: [h.inv.worn[0].clone(), h.inv.worn[1].clone(), h.inv.worn[2].clone(), h.inv.worn[3].clone(), h.inv.worn[4].clone()],
+            chimalli: h.inv.worn[5].clone(),
+            rapidos: h.inv.rapidos.clone(),
             mejoras: h.inv.mejoras.clone(),
             banderas: self.flags.clone(),
             dialogos_vistos: self.seen_dialogs.clone(),
@@ -1165,8 +1168,12 @@ impl World {
         h.inv.bag = p.bolsa.iter().map(|(id, n)| super::inventory::Stack { id: id.clone(), count: *n }).collect();
         h.inv.mejoras = p.mejoras.clone();
         if p.puesto.iter().any(|s| s.is_some()) {
-            h.inv.worn = p.puesto.clone();
+            for (i, pieza) in p.puesto.iter().enumerate() {
+                h.inv.worn[i] = pieza.clone();
+            }
+            h.inv.worn[super::inventory::Ranura::Chimalli.index()] = p.chimalli.clone();
         }
+        h.inv.rapidos = p.rapidos.clone();
         h.cacao = p.cacao;
         h.perfects = p.esquivas_perfectas;
         h.recompute();
@@ -1527,8 +1534,15 @@ impl World {
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
         self.golpe_listo = (self.golpe_listo - dt).max(0.0);
+        // las capas de viento enfrían más rápido (081)
+        let rapido = 1.0 + self.hero.inv.pasiva(|p| if let super::inventory::Pasiva::Enfriamiento(v) = p { Some(v) } else { None }) / 100.0;
         for e in &mut self.enfriamientos {
-            *e = (*e - dt).max(0.0);
+            *e = (*e - dt * rapido).max(0.0);
+        }
+        // y las que dan tonalli lo recuperan solas
+        let tonalli = self.hero.inv.pasiva(|p| if let super::inventory::Pasiva::Tonalli(v) = p { Some(v) } else { None });
+        if tonalli > 0.0 && self.scene.is_none() {
+            self.hero.tonalli = (self.hero.tonalli + tonalli * dt).min(self.hero.tonalli_max());
         }
         if let Some((_, _, t)) = self.fx_area.as_mut() {
             *t += dt;

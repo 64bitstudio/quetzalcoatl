@@ -13,13 +13,16 @@ use crate::items::{Equip, Set};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Ranura {
     Arma,
+    /// El tocado (en los datos y el código se sigue llamando `Cabeza`).
     Cabeza,
     Capa,
     Pectoral,
     Sandalias,
+    /// El escudo (081).
+    Chimalli,
 }
 
-pub const RANURAS: [Ranura; 5] = [Ranura::Arma, Ranura::Cabeza, Ranura::Capa, Ranura::Pectoral, Ranura::Sandalias];
+pub const RANURAS: [Ranura; 6] = [Ranura::Arma, Ranura::Cabeza, Ranura::Capa, Ranura::Pectoral, Ranura::Sandalias, Ranura::Chimalli];
 
 impl Ranura {
     pub fn index(self) -> usize {
@@ -28,10 +31,11 @@ impl Ranura {
     pub fn name(self) -> &'static str {
         match self {
             Ranura::Arma => "Arma",
-            Ranura::Cabeza => "Cabeza",
+            Ranura::Cabeza => "Tocado",
             Ranura::Capa => "Capa",
             Ranura::Pectoral => "Pectoral",
             Ranura::Sandalias => "Sandalias",
+            Ranura::Chimalli => "Chimalli",
         }
     }
 }
@@ -82,6 +86,9 @@ pub struct EquipDef {
     /// Ataque automático del arma (079): a qué distancia se detiene a golpear y cuántos golpes por segundo.
     #[serde(default)]
     pub ataque: Option<Ataque>,
+    /// Pasiva de la pieza (capa y chimalli, 081).
+    #[serde(default)]
+    pub pasiva: Option<Pasiva>,
     /// Habilidades Q, W y E (armas, 080).
     #[serde(default)]
     pub habilidades: Vec<String>,
@@ -106,6 +113,9 @@ pub enum Efecto {
 pub struct ConsumDef {
     pub id: String,
     pub nombre: String,
+    /// Comida (la tecla 2) o consumible (la tecla 1) (081).
+    #[serde(default)]
+    pub comida: bool,
     pub efecto: Efecto,
     pub precio: u32,
     pub desc: String,
@@ -149,10 +159,26 @@ pub struct Ataque {
     pub alcance: f32,
     /// Golpes por segundo.
     pub ritmo: f32,
+    /// Armas de tiro (átlatl, honda, arco; 081): el ataque es un proyectil, no el combo cuerpo a cuerpo.
+    #[serde(default)]
+    pub proyectil: bool,
 }
 
 /// Sin arma (o un arma sin ataque en los datos): a puño.
-pub const ATAQUE_SIN_ARMA: Ataque = Ataque { alcance: 18.0, ritmo: 1.0 };
+pub const ATAQUE_SIN_ARMA: Ataque = Ataque { alcance: 18.0, ritmo: 1.0, proyectil: false };
+
+/// Lo que da la capa o el chimalli mientras se lleva puesto (081).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub enum Pasiva {
+    /// Reduce ese porcentaje del daño recibido.
+    Bloqueo(f32),
+    /// Camina ese porcentaje más rápido.
+    Velocidad(f32),
+    /// Recupera ese tonalli por segundo.
+    Tonalli(f32),
+    /// Las habilidades enfrían ese porcentaje más rápido.
+    Enfriamiento(f32),
+}
 
 pub fn equip_def(id: &str) -> Option<&'static EquipDef> {
     catalogo().equipo.iter().find(|e| e.id == id)
@@ -191,6 +217,7 @@ pub fn upgrade_bonus(r: Ranura, level: u8) -> Attrs {
         Ranura::Capa => Attrs { defensa: n, ..Default::default() },
         Ranura::Pectoral => Attrs { tonalli: 5 * n, ..Default::default() },
         Ranura::Sandalias => Attrs { agilidad: n, ..Default::default() },
+        Ranura::Chimalli => Attrs { defensa: n, ..Default::default() },
     }
 }
 
@@ -209,11 +236,31 @@ pub struct Stack {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inventory {
     pub bag: Vec<Stack>,
-    pub worn: [Option<String>; 5],
+    pub worn: [Option<String>; 6],
+    /// Lo que usan 1 y 2 (081): el consumible y la comida elegidos (si no hay, el primero de la bolsa).
+    pub rapidos: [Option<String>; 2],
     pub mejoras: std::collections::BTreeMap<String, u8>,
 }
 
 impl Inventory {
+    /// Las pasivas de lo puesto (081).
+    pub fn pasivas(&self) -> Vec<Pasiva> {
+        self.worn.iter().flatten().filter_map(|id| equip_def(id).and_then(|d| d.pasiva)).collect()
+    }
+
+    /// La suma de una pasiva de lo puesto (por ejemplo, todo el bloqueo).
+    pub fn pasiva(&self, f: impl Fn(Pasiva) -> Option<f32>) -> f32 {
+        self.pasivas().into_iter().filter_map(f).sum()
+    }
+
+    /// Lo que usa la tecla 1 (`comida = false`) o 2 (`true`): lo elegido si sigue en la bolsa, o el primero de la
+    /// bolsa de ese tipo (081).
+    pub fn rapido(&self, comida: bool) -> Option<String> {
+        let k = comida as usize;
+        let es = |id: &str| consum_def(id).is_some_and(|d| d.comida == comida) && self.count(id) > 0;
+        self.rapidos[k].clone().filter(|id| es(id)).or_else(|| self.bag.iter().map(|s| s.id.clone()).find(|id| es(id)))
+    }
+
     /// El ataque automático del arma puesta (079).
     pub fn ataque(&self) -> Ataque {
         self.worn[Ranura::Arma.index()].as_deref().and_then(equip_def).and_then(|d| d.ataque).unwrap_or(ATAQUE_SIN_ARMA)
@@ -223,11 +270,11 @@ impl Inventory {
 impl Default for Inventory {
     /// Equipo inicial del guerrero serpiente: macuahuitl, penacho y capa de plumas; tres tamales.
     fn default() -> Self {
-        let mut worn: [Option<String>; 5] = Default::default();
+        let mut worn: [Option<String>; 6] = Default::default();
         worn[Ranura::Arma.index()] = Some("macuahuitl".into());
         worn[Ranura::Cabeza.index()] = Some("penacho-quetzal".into());
         worn[Ranura::Capa.index()] = Some("capa-plumas".into());
-        Inventory { bag: vec![Stack { id: "tamal".into(), count: 3 }], worn, mejoras: Default::default() }
+        Inventory { bag: vec![Stack { id: "tamal".into(), count: 3 }], worn, rapidos: Default::default(), mejoras: Default::default() }
     }
 }
 
@@ -335,6 +382,7 @@ impl Inventory {
     /// Quita la pieza de una ranura (las tres visibles siempre deben tener algo: no se pueden vaciar).
     pub fn unequip(&mut self, r: Ranura) -> bool {
         if matches!(r, Ranura::Arma | Ranura::Cabeza | Ranura::Capa) || self.bag.len() >= CAPACITY {
+            // (el chimalli, el pectoral y las sandalias sí se pueden quitar)
             return false;
         }
         match self.worn[r.index()].take() {

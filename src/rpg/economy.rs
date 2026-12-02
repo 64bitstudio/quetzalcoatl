@@ -84,7 +84,7 @@ pub fn material_for(r: Ranura) -> &'static str {
     match r {
         Ranura::Arma | Ranura::Pectoral => "obsidiana",
         Ranura::Cabeza | Ranura::Capa => "pluma",
-        Ranura::Sandalias => "jade",
+        Ranura::Sandalias | Ranura::Chimalli => "jade",
     }
 }
 

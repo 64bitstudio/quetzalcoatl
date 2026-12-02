@@ -72,6 +72,11 @@ pub struct Partida {
     pub cacao: u32,
     pub bolsa: Vec<(String, u32)>,
     pub puesto: [Option<String>; 5],
+    /// El chimalli puesto y lo que usan 1 y 2 (081; en el 084 se juntan con `puesto` en las casillas del v4).
+    #[serde(default)]
+    pub chimalli: Option<String>,
+    #[serde(default)]
+    pub rapidos: [Option<String>; 2],
     /// Nivel de mejora de cada pieza de equipo (ticket 055).
     pub mejoras: BTreeMap<String, u8>,
     /// Banderas de la historia (ticket 048).
@@ -126,6 +131,8 @@ impl Default for Partida {
             cacao: 0,
             bolsa: Vec::new(),
             puesto: Default::default(),
+            chimalli: None,
+            rapidos: Default::default(),
             mejoras: BTreeMap::new(),
             banderas: BTreeMap::new(),
             dialogos_vistos: BTreeSet::new(),

@@ -434,3 +434,119 @@ mod tests {
         assert_eq!(w.efectos_de(Tecla::W, w.hero.inv.habilidad(Tecla::W).unwrap()).len(), w.hero.inv.habilidad(Tecla::W).unwrap().efectos.len(), "solo la Q");
     }
 }
+
+#[cfg(test)]
+mod tests_equipo {
+    use super::*;
+    use crate::rpg::foe::{Foe, FoeKind};
+    use crate::rpg::inventory::{catalogo, Pasiva, Ranura};
+
+    #[test]
+    fn every_piece_gives_what_its_slot_promises() {
+        for d in &catalogo().equipo {
+            match d.ranura {
+                Ranura::Arma => {
+                    assert_eq!(d.habilidades.len(), 3, "{}: un arma da Q, W y E", d.id);
+                    assert!(d.ataque.is_some(), "{}: un arma tiene ataque", d.id);
+                }
+                Ranura::Cabeza | Ranura::Pectoral | Ranura::Sandalias => assert!(d.habilidad.is_some(), "{}: da su habilidad", d.id),
+                Ranura::Capa | Ranura::Chimalli => assert!(d.pasiva.is_some(), "{}: da su pasiva", d.id),
+            }
+        }
+        // hay de cada casilla nueva y armas de tiro
+        assert!(catalogo().equipo.iter().filter(|d| d.ranura == Ranura::Chimalli).count() >= 3);
+        assert!(catalogo().equipo.iter().filter(|d| d.ataque.is_some_and(|a| a.proyectil)).count() >= 3);
+        assert!(catalogo().consumibles.iter().any(|c| c.comida) && catalogo().consumibles.iter().any(|c| !c.comida));
+    }
+
+    fn poner(w: &mut World, id: &str) {
+        w.hero.inv.add(id, 1);
+        assert!(w.hero.inv.equip(id), "se pone {id}");
+    }
+
+    #[test]
+    fn the_chimalli_blocks_part_of_the_blow() {
+        let golpe = |chimalli: Option<&str>| {
+            let mut w = World::at("patio");
+            if let Some(c) = chimalli {
+                poner(&mut w, c);
+            }
+            let hp = w.hero.hp;
+            w.hurt_hero(8, w.hero_center() + vec2(10.0, 0.0));
+            hp - w.hero.hp
+        };
+        let (sin, con) = (golpe(None), golpe(Some("chimalli-jade")));
+        assert!(con < sin && con >= 1, "con chimalli de jade duele menos: {con} contra {sin}");
+    }
+
+    #[test]
+    fn capes_give_speed_faster_cooldowns_and_tonalli() {
+        let mut w = World::at("patio");
+        assert_eq!(w.hero.inv.pasivas(), vec![Pasiva::Velocidad(8.0)], "la capa de plumas inicial");
+        poner(&mut w, "capa-viento");
+        w.enfriamientos = [1.0; 6];
+        w.update(0.5, Default::default());
+        assert!(w.enfriamientos[0] < 0.5, "enfría más rápido: {}", w.enfriamientos[0]);
+        poner(&mut w, "capa-ignea");
+        w.hero.tonalli = 0.0;
+        for _ in 0..60 {
+            w.update(1.0 / 60.0, Default::default());
+        }
+        assert!(w.hero.tonalli >= 1.4, "recupera tonalli solo: {}", w.hero.tonalli);
+    }
+
+    #[test]
+    fn dodge_sandals_keep_the_perfect_dodge() {
+        let mut w = World::at("patio");
+        poner(&mut w, "cactli");
+        assert_eq!(w.hero.inv.habilidad(Tecla::F).map(|h| h.id.as_str()), Some("esquiva"));
+        let c = w.hero_center();
+        w.lanzar_habilidad(Tecla::F, c + vec2(40.0, 0.0)).unwrap();
+        assert!(matches!(w.hero.action, Action::Esquiva { .. }));
+        assert_eq!(w.hurt_hero(3, c + vec2(10.0, 0.0)), fight::Dodge::Perfecta, "justo a tiempo: perfecta");
+    }
+
+    #[test]
+    fn a_throwing_weapon_hits_from_afar_without_closing_in() {
+        let mut w = World::at("patio");
+        poner(&mut w, "atlatl");
+        let c = w.hero_center();
+        let mut m = Foe::new(FoeKind::Muneco, c + vec2(100.0, 0.0) - FoeKind::Muneco.size() / 2.0);
+        (m.hp, m.max_hp) = (500, 500);
+        let id = m.id;
+        w.foes = vec![m];
+        w.ordenar(super::super::orden::Intencion::Atacar(id));
+        let mut herido = false;
+        for _ in 0..180 {
+            w.mandar(1.0 / 60.0, Default::default());
+            herido |= w.foes[0].hp < w.foes[0].max_hp;
+        }
+        assert!(herido, "el dardo llegó");
+        assert!((w.foes[0].center() - w.hero_center()).length() > 60.0, "sin acercarse a golpear");
+    }
+
+    #[test]
+    fn keys_one_and_two_use_the_consumable_and_the_food() {
+        use super::super::orden::Intencion;
+        let mut w = World::at("patio");
+        w.hero.inv.add("cacao", 1);
+        w.hero.tonalli = 0.0;
+        w.mandar(1.0 / 60.0, super::super::orden::Mando::orden(Intencion::Usar(1)));
+        assert!(w.hero.tonalli > 30.0 && w.hero.inv.count("cacao") == 0, "1: el cacao");
+        let tamales = w.hero.inv.count("tamal");
+        w.hero.hp = 2;
+        w.mandar(1.0 / 60.0, super::super::orden::Mando::orden(Intencion::Usar(2)));
+        assert!(w.hero.hp > 2 && w.hero.inv.count("tamal") == tamales - 1, "2: el tamal");
+    }
+
+    #[test]
+    fn the_chimalli_and_the_quick_slots_survive_saving() {
+        let mut w = World::at("patio");
+        poner(&mut w, "chimalli-plumas");
+        w.hero.inv.add("copal", 2);
+        w.hero.inv.rapidos[0] = Some("copal".into());
+        let otra = World::from_partida(&w.to_partida());
+        assert_eq!(otra.hero.inv.worn[Ranura::Chimalli.index()].as_deref(), Some("chimalli-plumas"));
+        assert_eq!(otra.hero.inv.rapido(false).as_deref(), Some("copal"));
+    }
+}
