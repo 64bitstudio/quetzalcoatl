@@ -73,12 +73,12 @@ impl Input {
 
     pub fn keyboard() -> Input {
         Input {
-            // 077: QWER, D y F son habilidades y 1 el consumible (los traduce `orden` con el mouse); las flechas aún
-            // mueven hasta el 078 (solo mouse)
-            left: is_key_down(KeyCode::Left),
-            right: is_key_down(KeyCode::Right),
-            up: is_key_down(KeyCode::Up),
-            down: is_key_down(KeyCode::Down),
+            // solo mouse (078): se camina con clic derecho; QWER, D y F son habilidades y 1 y 2 consumibles (los
+            // traduce `orden::leer` con el mouse). El teclado ya no mueve.
+            left: false,
+            right: false,
+            up: false,
+            down: false,
             talk: [KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space].iter().any(|k| is_key_pressed(*k)),
             attack: false,
             attack_down: false,
@@ -3319,6 +3319,27 @@ mod tests {
         let f = cumplir(&mut w, Intencion::IrA(meta), 1200);
         assert!(w.orden.is_none(), "se cumplió ({f} cuadros)");
         assert!((w.hero_center() - meta).length() < 6.0, "llegó: {:?} vs {meta:?}", w.hero_center());
+    }
+
+    #[test]
+    fn a_click_on_water_walks_to_the_closest_reachable_shore() {
+        use super::super::orden::Intencion;
+        let mut w = World::abierto(21);
+        // un punto en el lago, al este del islote
+        let c = w.hero_center();
+        let (cx, cy) = ((c.x / TS) as i32, (c.y / TS) as i32);
+        let agua = (cx + 8..cx + 30).map(|x| (x, cy)).find(|&(x, y)| matches!(w.zone.at(x, y), Cell::Agua) && matches!(w.zone.at(x + 3, y), Cell::Agua)).expect("hay lago al este");
+        let meta = vec2(agua.0 as f32 * TS + 8.0, agua.1 as f32 * TS + 8.0);
+        let f = cumplir(&mut w, Intencion::IrA(meta), 1500);
+        assert!(w.orden.is_none(), "la orden termina aunque la meta sea agua ({f} cuadros)");
+        let h = w.hero_center();
+        let yo = ((h.x / TS) as i32, (h.y / TS) as i32);
+        assert!(!matches!(w.zone.at(yo.0, yo.1), Cell::Agua), "en tierra");
+        assert!((h - meta).length() < (c - meta).length(), "se acercó: {h:?}");
+        // quedó en la orilla: ninguna casilla pisable de alrededor está más de una casilla y media más cerca del punto
+        let d = |t: (i32, i32)| (((t.0 - agua.0).pow(2) + (t.1 - agua.1).pow(2)) as f32).sqrt();
+        let mejor = (yo.0 - 3..=yo.0 + 3).flat_map(|x| (yo.1 - 3..=yo.1 + 3).map(move |y| (x, y))).filter(|&t| super::super::path::walkable(&w.zone, t)).map(d).fold(f32::MAX, f32::min);
+        assert!(d(yo) - mejor <= 1.5, "en la orilla: {} contra {mejor}", d(yo));
     }
 
     #[test]

@@ -313,6 +313,8 @@ pub async fn run() {
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     // el mundo abierto se dibuja con el motor isométrico (ticket 067)
     let mut vista: Option<crate::iso::vista::Vista> = None;
+    // el clic derecho mantenido sobre el suelo sigue al cursor (078)
+    let mut siguiendo = false;
     let clic_simulado: Option<(f32, f32, u32)> = std::env::var("QZ_CLIC").ok().and_then(|v| {
         let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         (n.len() == 3).then(|| (n[0], n[1], n[2] as u32))
@@ -347,7 +349,7 @@ pub async fn run() {
         // el mouse y las teclas de habilidad dan órdenes en el isométrico (077)
         if orden_del_cuadro.is_none() && !(autopilot || fight_pilot) {
             if let Some(v) = vista.as_ref().filter(|_| w.isometrica()) {
-                orden_del_cuadro = orden::leer(|p| v.pantalla_a_mundo(p), |p| v.objetivo_en(p));
+                orden_del_cuadro = orden::traducir(&orden::Raton::leer(), |p| v.pantalla_a_mundo(p), |p| v.objetivo_en(p), &mut siguiendo);
             }
         }
         // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)
@@ -581,7 +583,7 @@ pub async fn run() {
                 if perf_n > 0 {
                     eprintln!("[debug] rendimiento: fps_medio={:.1} peor_cuadro={:.1}ms horneado_peor={:.1}ms", perf_n as f32 / perf_sum, perf_max * 1000.0, w.ground.worst_ms);
                 }
-                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?} tonalli={:.0} frenesi={:.0} enemigos_vivos={} preparando={}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen, w.hero.tonalli, w.hero.frenzy, w.foes.iter().filter(|f| f.alive()).count(), w.foes.iter().filter(|f| f.winding_up()).count());
+                eprintln!("[debug] cenital frames={} zona={} heroe=({:.1},{:.1}) mira={:?} vida={} caidas={} avisos={:?} tonalli={:.0} frenesi={:.0} enemigos_vivos={} preparando={} orden={:?}", frames, w.zone.id, w.hero.pos.x, w.hero.pos.y, w.hero.facing, w.hero.hp, w.hero.falls, w.seen, w.hero.tonalli, w.hero.frenzy, w.foes.iter().filter(|f| f.alive()).count(), w.foes.iter().filter(|f| f.winding_up()).count(), w.orden);
                 break;
             }
         }

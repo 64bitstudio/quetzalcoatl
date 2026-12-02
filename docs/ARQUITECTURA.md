@@ -758,6 +758,14 @@ flowchart LR
   - los blancos (enemigos, rendidos, habitantes, altares y bocas) son rectángulos sobre los pies, y gana el más cercano a la cámara.
 - **Entrada** (`orden::leer`): el clic derecho y las teclas Q W E R D F, 1 y 2 dan órdenes en el isométrico. `QZ_CLIC=x,y,cuadro` simula un clic derecho para probar.
 
+## Movimiento con clic derecho (ticket 078)
+
+- **Solo mouse:** `Input::keyboard` ya no da flechas al mundo; se camina con órdenes.
+- **Clic en agua o en muro:** si la ruta A* no existe, `lo_mas_cerca` busca en anchura (hasta 20 000 casillas) la casilla alcanzable más cercana a la meta y la ruta hasta ella. La orden termina al llegar a esa orilla.
+- **Seguir al cursor:** `orden::traducir` convierte el estado del mouse (`Raton`, leído aparte para poder probarlo) en órdenes. Si el clic fue en el suelo y se mantiene, cada cuadro da `IrA` hacia el cursor; un clic sobre un enemigo mantenido no lo cambia por caminar.
+- **Marca:** un rombo dorado que late en el destino, dibujado en el plano de los efectos (`PlanoCenital`).
+- **Etiqueta de interacción:** muestra un ratón con el botón derecho marcado en lugar de la tecla E.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
