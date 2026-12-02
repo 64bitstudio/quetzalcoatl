@@ -1,19 +1,16 @@
-//! Piloto de la era (ticket 074): juega las misiones del mundo abierto de punta a punta (en modo dios para las
-//! pruebas). Va hacia el actor del paso activo (`hacia` en `misiones.ron`), habla, elige la opción `piloto_opcion` de
-//! cada decisión, pelea con lo que se le acerca y captura a los rendidos.
+//! Pilotos de la historia (073, 074, 076): juegan el prólogo, la era y el tramo de punta a punta (en modo dios para
+//! las pruebas). Desde el ticket 077 dan **órdenes** (`orden::Intencion`), como el mouse: ir a, atacar, interactuar.
+//! Solo el diálogo y las escenas se llevan con teclas (avanzar y elegir opción).
 use macroquad::prelude::*;
 
 use super::motion::TS;
-use super::path::{self, Tile};
+use super::orden::{Intencion, Mando, Objetivo};
 use super::world::{Input, World};
-
-fn casilla(p: Vec2) -> Tile {
-    ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32)
-}
+use super::zone::Cell;
 
 impl World {
     /// Piloto del tramo completo (076): el prólogo del Mictlán y, al despertar en la cuenca, la era de la fundación.
-    pub fn auto_tramo(&self, frame: u32) -> Input {
+    pub fn auto_tramo(&self, frame: u32) -> Mando {
         if !self.flags.contains_key("prologo") && self.zone.id == "huesos" {
             self.auto_prologo(frame)
         } else {
@@ -27,106 +24,76 @@ impl World {
         format!("{} · {} · huesos={} capturas={}", self.zone.id, paso, self.flags.get("huesos").copied().unwrap_or(0), self.flags.get("capturas_mision").copied().unwrap_or(0))
     }
 
-    pub fn auto_era(&self, frame: u32) -> Input {
-        let mut i = Input::default();
+    /// Conversación o escena: avanza, y en las opciones lleva el cursor a la que diga `quiere` (de los textos).
+    fn piloto_dialogo(&self, frame: u32, quiere: impl Fn(&[String]) -> usize) -> Option<Mando> {
         let pulsa = frame.is_multiple_of(6);
-        if self.fade.busy() {
-            return i;
-        }
-        // conversación: avanza y, en las decisiones, toma la opción `piloto_opcion` (o la última si hay menos)
         if let Some(conv) = self.talk {
-            let n = self.with_facts(|f| if conv.choosing(f) { conv.options(f).len() } else { 0 });
-            let quiere = self.piloto_opcion.min(n.saturating_sub(1));
-            if n > 0 && conv.cursor != quiere {
+            let opts: Vec<String> = self.with_facts(|f| if conv.choosing(f) { conv.options(f).iter().map(|(_, o)| o.texto.clone()).collect() } else { vec![] });
+            let mut i = Input::default();
+            if !opts.is_empty() && conv.cursor != quiere(&opts).min(opts.len() - 1) {
                 i.nav_down = pulsa;
             } else {
                 i.talk = pulsa;
             }
-            return i;
+            return Some(Mando::teclas(i));
         }
         if self.scene.is_some() {
-            i.talk = pulsa;
-            return i;
+            return Some(Mando::teclas(Input { talk: pulsa, ..Default::default() }));
         }
-        if self.rendido_al_alcance().is_some() {
-            i.talk = pulsa;
-            return i;
-        }
+        None
+    }
+
+    /// El enemigo que se puede golpear más cercano dentro de `radio`.
+    fn enemigo_cerca(&self, radio: f32) -> Option<u32> {
         let c = self.hero_center();
-        if self.foes.iter().any(|f| f.hittable() && (f.center() - c).length() < 140.0) {
-            return self.auto_fight(frame);
+        self.foes.iter().filter(|f| f.hittable() && (f.center() - c).length() < radio).min_by(|a, b| (a.center() - c).length().total_cmp(&(b.center() - c).length())).map(|f| f.id)
+    }
+
+    /// Piloto del prólogo (073): cruza los pasos, pelea lo que le estorba, resuelve el caracol con astucia (gusanos y
+    /// abejas) y huye hasta el hoyo. Para la prueba de punta a punta y `QZ_AUTO=prologo`.
+    pub fn auto_prologo(&self, frame: u32) -> Mando {
+        if self.fade.busy() {
+            return Mando::default();
         }
-        if let Some(f) = self.foes.iter().filter(|f| f.rendido()).min_by(|a, b| (a.center() - c).length().total_cmp(&(b.center() - c).length())) {
-            return self.ir_a(casilla(f.center()));
+        let astucia = |o: &[String]| o.iter().position(|t| t.contains("abejas")).or_else(|| o.iter().position(|t| t.contains("gusanos"))).unwrap_or(0);
+        if let Some(m) = self.piloto_dialogo(frame, astucia) {
+            return m;
         }
-        // la misión activa: hacia quien diga su paso
-        let journal = super::quests::journal(&self.quests);
-        let Some(meta) = journal.iter().find_map(|e| e.objetivo.as_ref().and(e.hacia.clone())) else { return i };
-        let Some(letra) = super::script::actor(&meta).and_then(|a| a.letra).map(|l| l as u8) else { return i };
-        if self.npc_in_reach() == Some(letra) {
-            i.talk = pulsa;
-            return i;
+        if let Some(id) = self.enemigo_cerca(56.0) {
+            return Mando::orden(Intencion::Atacar(id));
         }
-        match self.npcs().into_iter().find(|(k, _)| *k == letra) {
-            // ya cerca: se arrima directo (el choque lo detiene junto a él)
-            Some((_, p)) if (p - c).length() < 2.5 * TS => {
-                let d = p - c;
-                i.left = d.x < -2.0;
-                i.right = d.x > 2.0;
-                i.up = d.y < -2.0;
-                i.down = d.y > 2.0;
-                i
-            }
-            Some((_, p)) => self.ir_a(casilla(p)),
-            None => i,
+        if !self.flags.get("huesos").is_some_and(|&v| v >= 1) {
+            return Mando::orden(Intencion::Interactuar(Objetivo::Habitante(b'd')));
+        }
+        match self.zone.tiles_of(Cell::Disparador(b'2')).first() {
+            Some(&(x, y)) => Mando::orden(Intencion::IrA(vec2(x as f32 * TS + 8.0, y as f32 * TS + 8.0))),
+            None => Mando::default(),
         }
     }
 
-    /// Camina hacia la casilla `meta` (o la pisable de al lado más cercana) por una ruta A* que se guarda y solo se
-    /// recalcula si cambia la meta o el héroe se sale de ella.
-    fn ir_a(&self, meta: Tile) -> Input {
-        let mut i = Input::default();
-        let c = self.hero_center();
-        let yo = casilla(c);
-        let pasa = |t: Tile| path::walkable(&self.zone, t);
-        let destino = if pasa(meta) {
-            meta
-        } else {
-            [(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
-                .iter()
-                .map(|(dx, dy)| (meta.0 + dx, meta.1 + dy))
-                .filter(|&t| pasa(t))
-                .min_by_key(|t| (t.0 - yo.0).pow(2) + (t.1 - yo.1).pow(2))
-                .unwrap_or(meta)
-        };
-        let mut ruta = self.ruta_piloto.borrow_mut();
-        let (ref mut dest, ref mut pasos, _) = *ruta;
-        // el punto más avanzado de la ruta que queda al lado del héroe; si no hay, se recalcula
-        let junto = |pasos: &[Tile]| pasos.iter().rposition(|t| (t.0 - yo.0).abs() <= 1 && (t.1 - yo.1).abs() <= 1);
-        if *dest != destino || junto(pasos).is_none() {
-            *dest = destino;
-            *pasos = path::astar(&pasa, yo, destino, 400_000).unwrap_or_default();
-            pasos.insert(0, yo);
+    /// Piloto de la era (074): va hacia el actor del paso activo (`hacia` en `misiones.ron`), habla, elige la opción
+    /// `piloto_opcion` de cada decisión, pelea con lo que se le acerca y captura a los rendidos.
+    pub fn auto_era(&self, frame: u32) -> Mando {
+        if self.fade.busy() {
+            return Mando::default();
         }
-        let siguiente = junto(pasos).map(|k| pasos[k]).unwrap_or(destino);
-        // un paso en diagonal se da por la casilla de al lado que esté libre (si no, la esquina lo detiene)
-        let (dx, dy) = ((siguiente.0 - yo.0).signum(), (siguiente.1 - yo.1).signum());
-        let siguiente = if dx != 0 && dy != 0 && (siguiente.0 - yo.0).abs() <= 1 && (siguiente.1 - yo.1).abs() <= 1 {
-            if pasa((yo.0 + dx, yo.1)) {
-                (yo.0 + dx, yo.1)
-            } else if pasa((yo.0, yo.1 + dy)) {
-                (yo.0, yo.1 + dy)
-            } else {
-                siguiente
-            }
-        } else {
-            siguiente
-        };
-        let d = vec2(siguiente.0 as f32 * TS + 8.0, siguiente.1 as f32 * TS + 8.0) - c;
-        i.left = d.x < -3.0;
-        i.right = d.x > 3.0;
-        i.up = d.y < -3.0;
-        i.down = d.y > 3.0;
-        i
+        let opcion = self.piloto_opcion;
+        if let Some(m) = self.piloto_dialogo(frame, |_| opcion) {
+            return m;
+        }
+        if let Some(id) = self.enemigo_cerca(140.0) {
+            return Mando::orden(Intencion::Atacar(id));
+        }
+        let c = self.hero_center();
+        if let Some(f) = self.foes.iter().filter(|f| f.rendido()).min_by(|a, b| (a.center() - c).length().total_cmp(&(b.center() - c).length())) {
+            return Mando::orden(Intencion::Interactuar(Objetivo::Rendido(f.id)));
+        }
+        // la misión activa: hacia quien diga su paso
+        let journal = super::quests::journal(&self.quests);
+        let Some(meta) = journal.iter().find_map(|e| e.objetivo.as_ref().and(e.hacia.clone())) else { return Mando::default() };
+        match super::script::actor(&meta).and_then(|a| a.letra) {
+            Some(l) => Mando::orden(Intencion::Interactuar(Objetivo::Habitante(l as u8))),
+            None => Mando::default(),
+        }
     }
 }

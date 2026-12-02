@@ -303,6 +303,8 @@ pub const DEATH_TIME: f32 = 0.6;
 
 #[derive(Clone, Debug)]
 pub struct Foe {
+    /// Identidad estable (077): las órdenes apuntan a un enemigo por su id, no por su índice en la lista.
+    pub id: u32,
     pub kind: FoeKind,
     /// Guerrero humano (071): se rinde en vez de morir.
     pub humano: bool,
@@ -364,7 +366,9 @@ fn tile_of(p: Vec2) -> Tile {
 
 impl Foe {
     pub fn new(kind: FoeKind, pos: Vec2) -> Foe {
+        static SIGUIENTE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
         Foe {
+            id: SIGUIENTE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             kind,
             pos,
             vel: Vec2::ZERO,

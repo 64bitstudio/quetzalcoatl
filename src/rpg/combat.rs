@@ -523,6 +523,13 @@ impl World {
             i.left = !i.right;
             return i;
         };
+        self.pelear_contra(target, frame)
+    }
+
+    /// Las teclas para pelear contra `target`: acercarse rodeando muros, mirarlo y encadenar golpes (también lo usa la
+    /// orden de atacar, 077).
+    pub fn pelear_contra(&self, target: &super::foe::Foe, frame: u32) -> Input {
+        let c = self.hero_center();
         let mut d = target.center() - c;
         let mut i = Input::default();
         let far = d.length() > 16.0;

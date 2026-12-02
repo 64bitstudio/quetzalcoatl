@@ -12,6 +12,7 @@ pub mod fight;
 pub mod foe;
 pub mod foe_art;
 pub mod party;
+pub mod orden;
 pub mod path;
 pub mod piloto;
 pub mod quests;
@@ -312,22 +313,43 @@ pub async fn run() {
     let (mut perf_sum, mut perf_n, mut perf_max) = (0.0f32, 0u32, 0.0f32);
     // el mundo abierto se dibuja con el motor isométrico (ticket 067)
     let mut vista: Option<crate::iso::vista::Vista> = None;
+    let clic_simulado: Option<(f32, f32, u32)> = std::env::var("QZ_CLIC").ok().and_then(|v| {
+        let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        (n.len() == 3).then(|| (n[0], n[1], n[2] as u32))
+    });
     let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
         let dt = if shot.is_some() { 1.0 / 60.0 } else { get_frame_time().min(1.0 / 30.0) };
-        let mut input = if tramo_pilot {
+        // los pilotos de la historia dan órdenes (077); los demás, teclas
+        let mando = if tramo_pilot {
             w.auto_tramo(frames)
         } else if era_pilot {
             w.auto_era(frames)
         } else if prologo_pilot {
             w.auto_prologo(frames)
         } else if fight_pilot {
-            w.auto_fight(frames)
+            orden::Mando::teclas(w.auto_fight(frames))
         } else if autopilot {
-            world::Input::auto(frames)
+            orden::Mando::teclas(world::Input::auto(frames))
         } else {
-            world::Input::keyboard()
+            orden::Mando::teclas(world::Input::keyboard())
         };
+        let (mut orden_del_cuadro, mut input) = (mando.orden, mando.input);
+        // QZ_CLIC=x,y,cuadro: un clic derecho simulado en ese punto de la pantalla (pruebas del picking, 077)
+        if let Some((cx, cy, _)) = clic_simulado.filter(|c| c.2 == frames) {
+            if let Some(v) = vista.as_ref() {
+                let p = vec2(cx, cy);
+                let (punto, que) = (v.pantalla_a_mundo(p), v.objetivo_en(p));
+                eprintln!("[clic] pantalla=({cx},{cy}) mundo={:?} casilla={:?} objetivo={que:?} heroe_casilla={:?}", punto, punto.map(|q| ((q.x / 16.0) as i32, (q.y / 16.0) as i32)), ((w.hero_center().x / 16.0) as i32, (w.hero_center().y / 16.0) as i32));
+                orden_del_cuadro = punto.map(|q| orden::intencion_de_clic(que, q));
+            }
+        }
+        // el mouse y las teclas de habilidad dan órdenes en el isométrico (077)
+        if orden_del_cuadro.is_none() && !(autopilot || fight_pilot) {
+            if let Some(v) = vista.as_ref().filter(|_| w.isometrica()) {
+                orden_del_cuadro = orden::leer(|p| v.pantalla_a_mundo(p), |p| v.objetivo_en(p));
+            }
+        }
         // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)
         if talk_at == Some(frames) {
             input.talk = true;
@@ -409,7 +431,7 @@ pub async fn run() {
             if is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::I) || is_key_pressed(KeyCode::Tab) {
                 menu.open_at(menu::Tab::Equipo);
             }
-            w.update(dt, input);
+            w.mandar(dt, orden::Mando { orden: orden_del_cuadro, input });
         }
         // música de la zona con fundido cruzado y los efectos del cuadro (ticket 056); M silencia
         if let Some(a) = audio.as_mut() {
