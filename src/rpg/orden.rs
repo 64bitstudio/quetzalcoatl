@@ -300,9 +300,13 @@ impl World {
                 let _ = self.lanzar_habilidad(t, p);
                 Input::default()
             }
-            Intencion::Usar(_) => {
+            Intencion::Usar(n) => {
                 self.orden = None;
-                Input { use_item: true, ..Default::default() }
+                // 1 el consumible, 2 la comida (081)
+                if let Some(id) = self.hero.inv.rapido(n == 2) {
+                    self.use_consumable(&id);
+                }
+                Input::default()
             }
             Intencion::Detener => {
                 self.orden = None;
@@ -339,6 +343,19 @@ impl World {
         } else {
             Facing::Arriba
         };
+        // armas de tiro (081): el ataque es un proyectil hacia el cuerpo del enemigo
+        if ataque.proyectil {
+            if self.golpe_listo <= 0.0 && self.hero.action == super::fight::Action::Libre {
+                self.golpe_listo = 1.0 / ataque.ritmo.max(0.1);
+                let f = self.foes.iter().find(|f| f.id == id).cloned().expect("el objetivo existe");
+                let (dano, _) = self.gift_damage(super::fight::HIT_DMG[0], &f);
+                let origen = c + vec2(0.0, -6.0);
+                let vel = 260.0;
+                self.hero.swing += 1;
+                self.hero_projs.push(super::gift_fx::HeroProj { pos: origen, vel: (cuerpo - origen).normalize_or_zero() * vel, dmg: dano, ttl: ataque.alcance * 1.4 / vel, burn: false, swing: self.hero.swing + 70_000, efectos: [None; 3] });
+            }
+            return Input::default();
+        }
         // cada ataque es el siguiente golpe del combo: el tercero es pesado y rompe la guardia del escudo
         if self.golpe_listo <= 0.0 && self.hero.action == super::fight::Action::Libre {
             self.golpe_listo = 1.0 / ataque.ritmo.max(0.1);

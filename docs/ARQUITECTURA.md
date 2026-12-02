@@ -790,6 +790,18 @@ flowchart LR
 - **Entrada** (P1): la tecla mantenida muestra el indicador en el suelo (línea, cono, círculo o anillo) en dorado, o en rojo si no se puede; al soltarla sale.
 - **Barra:** Q W E R D F 1 2, con recarga, bloqueo y una ficha al pasar el mouse. `QZ_APUNTA=Q` simula la tecla mantenida.
 
+## Armas y piezas con habilidades (ticket 081)
+
+- **Casillas de equipo:** son 6 (`Ranura`): arma, tocado (en el código sigue siendo `Cabeza`), capa, pectoral, sandalias y **chimalli**. El consumible y la comida son asignaciones aparte (`Inventory::rapidos`). Si no se eligen, `rapido` toma el primero de la bolsa de ese tipo (`ConsumDef::comida`). Teclas 1 y 2.
+- **Pasivas** (`Pasiva`, de las capas y los chimallis):
+  - `Bloqueo(%)` del daño recibido, hasta 75 %;
+  - `Velocidad(%)` al caminar;
+  - `Tonalli(por s)`;
+  - `Enfriamiento(%)` de las habilidades.
+- **Armas nuevas:** tepoztopilli (cuerpo a cuerpo largo) y tres de tiro: átlatl, honda y tlahuitolli. Las de tiro tienen `ataque.proyectil`: el ataque automático lanza un proyectil al ritmo del arma, sin acercarse a golpear. Cada una trae sus Q, W y E.
+- **Guardado:** el chimalli y las asignaciones van en campos opcionales (`Partida::chimalli`, `rapidos`), así que las partidas de antes cargan igual. El 084 los ordena en las casillas del v4.
+- **Validador:** cada arma trae 3 habilidades y ataque; cada tocado, pectoral y sandalias, su habilidad; cada capa y chimalli, su pasiva.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.
