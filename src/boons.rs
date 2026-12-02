@@ -9,7 +9,7 @@
 
 use crate::rng::Rng;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord, serde::Deserialize)]
 pub enum God {
     Ehecatl,
     Tlaloc,

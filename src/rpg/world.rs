@@ -400,6 +400,10 @@ pub struct World {
     pub orden: Option<super::orden::Intencion>,
     /// Segundos para el siguiente golpe del ataque automático (079).
     pub(super) golpe_listo: f32,
+    /// Segundos de enfriamiento de cada habilidad: Q W E R D F (080).
+    pub enfriamientos: [f32; 6],
+    /// Destello del área de la última habilidad: centro, radio y tiempo (080).
+    pub fx_area: Option<(Vec2, f32, f32)>,
     /// Ataques automáticos dados (el combo sigue de uno a otro).
     pub(super) golpes_auto: u32,
     /// Ruta de la orden en curso: destino y casillas (se recalcula si cambia el destino o el héroe se sale de ella).
@@ -674,6 +678,8 @@ impl World {
             orden: None,
             golpe_listo: 0.0,
             golpes_auto: 0,
+            enfriamientos: [0.0; 6],
+            fx_area: None,
             ruta: Default::default(),
             explorado: Default::default(),
             era: 1,
@@ -1521,6 +1527,15 @@ impl World {
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
         self.golpe_listo = (self.golpe_listo - dt).max(0.0);
+        for e in &mut self.enfriamientos {
+            *e = (*e - dt).max(0.0);
+        }
+        if let Some((_, _, t)) = self.fx_area.as_mut() {
+            *t += dt;
+        }
+        if self.fx_area.is_some_and(|a| a.2 > 0.35) {
+            self.fx_area = None;
+        }
         // el menú de viaje del altar detiene el mundo (070)
         if let Some(cur) = self.viaje {
             let d = self.destinos();
@@ -3434,7 +3449,8 @@ mod tests {
         use super::super::orden::{Intencion, Tecla};
         let mut w = World::abierto(21);
         let c = w.hero_center();
-        w.mandar(1.0 / 60.0, super::super::orden::Mando::orden(Intencion::Lanzar(Tecla::D, c + vec2(80.0, 0.0))));
+        // la ráfaga es la F innata (080: sin sandalias)
+        w.mandar(1.0 / 60.0, super::super::orden::Mando::orden(Intencion::Lanzar(Tecla::F, c + vec2(80.0, 0.0))));
         assert!(matches!(w.soplo, Soplo::Rafaga(..)), "la ráfaga sale: {:?}", w.soplo);
         assert_eq!(w.hero.facing, Facing::Derecha, "hacia el punto");
     }

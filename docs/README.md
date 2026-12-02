@@ -23,7 +23,7 @@ cargo run --release
 | Acción | Teclas |
 |---|---|
 | Caminar; sobre un enemigo, atacarlo; sobre un rendido, capturarlo; sobre una persona, altar o boca: hablar, orar o entrar | Clic derecho |
-| Habilidades hacia el cursor (provisional hasta el ticket 080: Q especial, W golpe, E esquiva, R frenesí, D ráfaga, F planeo) | Q W E R D F |
+| Habilidades del equipo hacia el cursor: mantener para ver el indicador, soltar para lanzar (el arma da Q W E, el pectoral R, el tocado D, las sandalias F; sin sandalias, F es la ráfaga) | Q W E R D F |
 | Usar el consumible / la comida | 1 / 2 |
 | Seguir al cursor | Mantener el clic derecho sobre el suelo |
 | Hablar, avanzar el diálogo | Enter / Espacio |
@@ -63,6 +63,7 @@ cargo clippy --all-targets -- -D warnings
 | Misiones | `assets/historia/misiones.ron` |
 | Reloj del mundo | `assets/datos/reloj.ron` |
 | Rangos por cautivos | `assets/datos/rangos.ron` |
+| Habilidades (y qué pieza da cuál: `objetos.ron`) | `assets/datos/habilidades.ron` |
 | Prólogo: el caracol | `assets/historia/prologo.ron`, `assets/mapas/huesos.txt` |
 | Era de la fundación | `assets/historia/fundacion.ron`, `misiones.ron`, `escenas.ron`, `habitantes.ron` |
 | Códice-glosario | `assets/historia/codice.ron` |

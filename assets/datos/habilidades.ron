@@ -1,0 +1,54 @@
+// Habilidades (ticket 080, `docs/definiciones/combate-mouse-y-build.md` HU-3 y D4). Las da el equipo: el arma Q, W y E;
+// el pectoral R; el tocado D; las sandalias F (el movimiento). Se lanzan hacia el cursor: mantener la tecla muestra el
+// indicador y soltarla la lanza.
+// tipo: Proyectil (vuela hasta `alcance`), Cono (frente al héroe, `alcance` de largo y `radio` grados de abertura),
+//       Area (círculo de `radio` en el punto, a lo más a `alcance`; con alcance 0, alrededor del héroe),
+//       Embestida (se lanza `alcance` hacia el punto y golpea lo que cruza), Objetivo (al enemigo bajo el cursor,
+//       hasta `alcance`), Propia (sobre el héroe).
+// alcance y radio en píxeles del mundo (16 por casilla); enfriamiento en segundos; costo en tonalli; dano base (se
+// suma la fuerza y los dones como en los golpes).
+// efectos: Aturdir(s), Empujar(fuerza), Quemar(daño por tic, s), Mojar(s), Curar(vida), Someter (humanos: rendido),
+//          Frenesi, Rafaga, Planeo, Esquiva (con la esquiva perfecta, P5).
+(
+    habilidades: [
+        // ---- macuahuitl
+        (id: "tajo", nombre: "Tajo de obsidiana", tipo: Cono, alcance: 34.0, radio: 70.0, enfriamiento: 4.0, costo: 10.0, dano: 6, efectos: [Empujar(160.0)], desc: "Un tajo ancho frente a ti."),
+        (id: "giro", nombre: "Giro", tipo: Area, alcance: 0.0, radio: 30.0, enfriamiento: 7.0, costo: 15.0, dano: 5, efectos: [Empujar(120.0)], desc: "Giras con el macuahuitl y golpeas todo alrededor."),
+        (id: "embestida", nombre: "Embestida", tipo: Embestida, alcance: 72.0, radio: 14.0, enfriamiento: 8.0, costo: 10.0, dano: 4, efectos: [Aturdir(0.8)], desc: "Te lanzas hacia el cursor y aturdes a quien cruzas."),
+        // ---- bastón de Ehécatl
+        (id: "soplo-cortante", nombre: "Soplo cortante", tipo: Proyectil, alcance: 150.0, radio: 9.0, enfriamiento: 3.0, costo: 8.0, dano: 5, efectos: [], desc: "Una navaja de viento hacia el cursor."),
+        (id: "remolino", nombre: "Remolino", tipo: Area, alcance: 120.0, radio: 34.0, enfriamiento: 9.0, costo: 18.0, dano: 3, efectos: [Aturdir(1.0)], desc: "Un remolino en el punto que aturde a quien atrapa."),
+        (id: "paso-del-viento", nombre: "Paso del viento", tipo: Embestida, alcance: 96.0, radio: 0.0, enfriamiento: 6.0, costo: 6.0, dano: 0, efectos: [], desc: "Te vuelves viento y cruzas hasta el cursor."),
+        // ---- Xiuhcóatl
+        (id: "mordida-fuego", nombre: "Mordida de fuego", tipo: Cono, alcance: 34.0, radio: 60.0, enfriamiento: 5.0, costo: 12.0, dano: 7, efectos: [Quemar(1, 3.0)], desc: "La serpiente muerde y deja ardiendo."),
+        (id: "serpiente-fuego", nombre: "Serpiente de fuego", tipo: Proyectil, alcance: 160.0, radio: 9.0, enfriamiento: 7.0, costo: 15.0, dano: 6, efectos: [Quemar(1, 3.0)], desc: "Lanzas la serpiente de fuego hacia el cursor."),
+        (id: "combustion", nombre: "Combustión", tipo: Area, alcance: 0.0, radio: 36.0, enfriamiento: 10.0, costo: 20.0, dano: 6, efectos: [Quemar(2, 3.0)], desc: "Estallas en llamas alrededor."),
+        // ---- lanza de jade
+        (id: "estocada", nombre: "Estocada", tipo: Cono, alcance: 46.0, radio: 25.0, enfriamiento: 4.0, costo: 10.0, dano: 7, efectos: [], desc: "Una estocada larga y recta."),
+        (id: "barrido", nombre: "Barrido", tipo: Cono, alcance: 36.0, radio: 120.0, enfriamiento: 6.0, costo: 12.0, dano: 5, efectos: [Empujar(200.0)], desc: "Barres con el astil y alejas a los que rodean."),
+        (id: "lanzamiento", nombre: "Lanzamiento", tipo: Proyectil, alcance: 180.0, radio: 9.0, enfriamiento: 9.0, costo: 16.0, dano: 8, efectos: [Aturdir(0.6)], desc: "Arrojas la lanza y aturdes."),
+        // ---- pectorales (R)
+        (id: "torbellino", nombre: "Torbellino", tipo: Area, alcance: 0.0, radio: 40.0, enfriamiento: 14.0, costo: 20.0, dano: 4, efectos: [Empujar(220.0)], desc: "El viento del ehecacozcatl aleja a todos."),
+        (id: "piel-jade", nombre: "Piel de jade", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 20.0, costo: 15.0, dano: 0, efectos: [Curar(6)], desc: "El jade cierra tus heridas."),
+        (id: "frenesi", nombre: "Frenesí", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 30.0, costo: 0.0, dano: 0, efectos: [Frenesi], desc: "Golpeas más rápido y más fuerte un rato."),
+        // ---- tocados (D)
+        (id: "canto-guerra", nombre: "Canto de guerra", tipo: Area, alcance: 0.0, radio: 44.0, enfriamiento: 16.0, costo: 15.0, dano: 0, efectos: [Aturdir(1.2)], desc: "Tu grito aturde a quien está cerca."),
+        (id: "soplo", nombre: "Soplo", tipo: Proyectil, alcance: 150.0, radio: 9.0, enfriamiento: 8.0, costo: 8.0, dano: 2, efectos: [Empujar(260.0)], desc: "Un soplo que empuja lejos."),
+        (id: "mirada-ignea", nombre: "Mirada ígnea", tipo: Objetivo, alcance: 140.0, radio: 0.0, enfriamiento: 10.0, costo: 12.0, dano: 5, efectos: [Quemar(1, 3.0)], desc: "Miras al enemigo bajo el cursor y arde."),
+        (id: "curacion", nombre: "Curación", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 22.0, costo: 20.0, dano: 0, efectos: [Curar(5)], desc: "Recuperas vida."),
+        // ---- sandalias (F) y el viento sin sandalias
+        (id: "esquiva", nombre: "Esquiva", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 1.2, costo: 0.0, dano: 0, efectos: [Esquiva], desc: "Esquivas hacia el cursor; justo a tiempo, el tiempo se frena."),
+        (id: "planeo", nombre: "Planeo", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 2.0, costo: 15.0, dano: 0, efectos: [Planeo], desc: "Planeas sobre el agua angosta y bajas riscos."),
+        (id: "rafaga", nombre: "Ráfaga", tipo: Propia, alcance: 0.0, radio: 0.0, enfriamiento: 1.0, costo: 8.0, dano: 0, efectos: [Rafaga], desc: "Un impulso de viento hacia el cursor."),
+    ],
+    // Sin pieza en la casilla: lo que Quetzalcóatl tiene por sí mismo (F: es el viento).
+    innatas: [(F, "rafaga")],
+    // Los dones de los dioses (P6) mejoran una habilidad mientras se está en la mazmorra donde se ganaron.
+    mejoras_divinas: [
+        (dios: Tlaloc, tecla: Q, efecto: Mojar(3.0), texto: "Tláloc: tu Q moja."),
+        (dios: Xiuhtecuhtli, tecla: Q, efecto: Quemar(1, 3.0), texto: "Xiuhtecuhtli: tu Q quema."),
+        (dios: Ehecatl, tecla: F, efecto: Aturdir(0.6), texto: "Ehécatl: tu F aturde a quien rozas."),
+        (dios: Coatlicue, tecla: R, efecto: Curar(2), texto: "Coatlicue: tu R además cura."),
+        (dios: Tezcatlipoca, tecla: W, efecto: Aturdir(0.8), texto: "Tezcatlipoca: tu W aturde."),
+    ],
+)

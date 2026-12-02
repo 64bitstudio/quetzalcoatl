@@ -574,7 +574,10 @@ pub async fn run_demo() {
             let dia = crate::calendar::Tonalli::of(JDN_1325).name();
             let pasos = [("Llega al islote del águila y el nopal", true), ("Habla con Tenoch frente al templo", false), ("Ofrenda al brasero de Huitzilopochtli 0/1", false)];
             let grupo = [("Xólotl", 0.9, Color::new(0.30, 0.28, 0.34, 1.0)), ("Sacerdote", 0.55, Color::new(0.10, 0.10, 0.12, 1.0))];
-            let habilidades = [("Z", "Ráfaga", 0.0), ("X", "Planeo", 0.0), ("C", "Remolino", 0.6), ("F", "Capturar", 0.0), ("R", "Atole", 0.0)];
+            let habilidades: Vec<hud::Boton> = [("Q", "Tajo", 0.0), ("W", "Giro", 0.0), ("E", "Embestida", 0.6), ("R", "Frenesí", 0.0), ("D", "Canto", 0.0), ("F", "Ráfaga", 0.0)]
+                .iter()
+                .map(|&(tecla, nombre, recarga)| hud::Boton { tecla, nombre: nombre.into(), recarga, bloqueada: false, ficha: String::new() })
+                .collect();
             ui.dibujar(&hud::Datos {
                 nombre: "Ehécatl-Quetzalcóatl",
                 vida: (78, 100),
