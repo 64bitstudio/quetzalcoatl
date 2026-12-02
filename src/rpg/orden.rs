@@ -68,24 +68,57 @@ impl Tecla {
     pub const TODAS: [(Tecla, KeyCode); 6] = [(Tecla::Q, KeyCode::Q), (Tecla::W, KeyCode::W), (Tecla::E, KeyCode::E), (Tecla::R, KeyCode::R), (Tecla::D, KeyCode::D), (Tecla::F, KeyCode::F)];
 }
 
-/// La capa de entrada (077): del mouse y el teclado a una orden. `pantalla_a_mundo` y `objetivo_en` son el *picking*
-/// de la vista. Clic derecho: atacar, interactuar o caminar; Q W E R D F: lanzar hacia el cursor; 1 y 2: usar.
-pub fn leer(pantalla_a_mundo: impl Fn(Vec2) -> Option<Vec2>, objetivo_en: impl Fn(Vec2) -> Option<Objetivo>) -> Option<Intencion> {
-    let raton = Vec2::from(mouse_position());
-    if is_mouse_button_pressed(MouseButton::Right) {
-        let punto = pantalla_a_mundo(raton)?;
-        return Some(intencion_de_clic(objetivo_en(raton), punto));
+/// El estado del mouse y las teclas de un cuadro, ya leído (para que la traducción se pueda probar sin ventana).
+#[derive(Clone, Debug, Default)]
+pub struct Raton {
+    pub pos: Vec2,
+    /// Clic derecho recién pulsado / mantenido.
+    pub clic: bool,
+    pub mantenido: bool,
+    /// Tecla de habilidad recién pulsada.
+    pub tecla: Option<Tecla>,
+    /// 1 o 2 recién pulsado.
+    pub usar: Option<u8>,
+}
+
+impl Raton {
+    /// Lee el mouse y las teclas de macroquad.
+    pub fn leer() -> Raton {
+        Raton {
+            pos: Vec2::from(mouse_position()),
+            clic: is_mouse_button_pressed(MouseButton::Right),
+            mantenido: is_mouse_button_down(MouseButton::Right),
+            tecla: Tecla::TODAS.iter().find(|(_, k)| is_key_pressed(*k)).map(|(t, _)| *t),
+            usar: if is_key_pressed(KeyCode::Key1) {
+                Some(1)
+            } else if is_key_pressed(KeyCode::Key2) {
+                Some(2)
+            } else {
+                None
+            },
+        }
     }
-    if let Some((t, _)) = Tecla::TODAS.iter().find(|(_, k)| is_key_pressed(*k)) {
-        return Some(Intencion::Lanzar(*t, pantalla_a_mundo(raton)?));
+}
+
+/// La capa de entrada (077, 078): del mouse y el teclado a una orden. `pantalla_a_mundo` y `objetivo_en` son el
+/// *picking* de la vista. Clic derecho: atacar, interactuar o caminar (mantenido sobre el suelo, sigue al cursor);
+/// Q W E R D F: lanzar hacia el cursor; 1 y 2: usar.
+pub fn traducir(r: &Raton, pantalla_a_mundo: impl Fn(Vec2) -> Option<Vec2>, objetivo_en: impl Fn(Vec2) -> Option<Objetivo>, siguiendo: &mut bool) -> Option<Intencion> {
+    if r.clic {
+        let punto = pantalla_a_mundo(r.pos)?;
+        let i = intencion_de_clic(objetivo_en(r.pos), punto);
+        *siguiendo = matches!(i, Intencion::IrA(_));
+        return Some(i);
     }
-    if is_key_pressed(KeyCode::Key1) {
-        return Some(Intencion::Usar(1));
+    if !r.mantenido {
+        *siguiendo = false;
+    } else if *siguiendo {
+        return pantalla_a_mundo(r.pos).map(Intencion::IrA);
     }
-    if is_key_pressed(KeyCode::Key2) {
-        return Some(Intencion::Usar(2));
+    if let Some(t) = r.tecla {
+        return Some(Intencion::Lanzar(t, pantalla_a_mundo(r.pos)?));
     }
-    None
+    r.usar.map(Intencion::Usar)
 }
 
 /// Lo que significa un clic derecho: atacar si hay un enemigo debajo, interactuar si hay otra cosa, caminar si no.
@@ -118,6 +151,39 @@ use super::world::World;
 
 fn casilla(p: Vec2) -> Tile {
     ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32)
+}
+
+/// La casilla alcanzable desde `yo` más cercana a `meta` (búsqueda en anchura de hasta `tope` casillas) y la ruta
+/// hasta ella, sin contar `yo`.
+fn lo_mas_cerca(pasa: &dyn Fn(Tile) -> bool, yo: Tile, meta: Tile, tope: usize) -> (Tile, Vec<Tile>) {
+    let dist = |t: Tile| (t.0 - meta.0).pow(2) + (t.1 - meta.1).pow(2);
+    let mut padre: std::collections::HashMap<Tile, Tile> = std::collections::HashMap::new();
+    let mut cola = std::collections::VecDeque::from([yo]);
+    padre.insert(yo, yo);
+    let mut mejor = yo;
+    while let Some(t) = cola.pop_front() {
+        if dist(t) < dist(mejor) {
+            mejor = t;
+        }
+        if padre.len() >= tope {
+            break;
+        }
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let n = (t.0 + dx, t.1 + dy);
+            if !padre.contains_key(&n) && pasa(n) {
+                padre.insert(n, t);
+                cola.push_back(n);
+            }
+        }
+    }
+    let mut ruta = vec![];
+    let mut t = mejor;
+    while t != yo {
+        ruta.push(t);
+        t = padre[&t];
+    }
+    ruta.reverse();
+    (mejor, ruta)
 }
 
 /// Flechas hacia `d`, con un margen para no temblar al llegar.
@@ -184,7 +250,12 @@ impl World {
                 if casilla(c) == casilla(p) {
                     return hacia(p - c, 2.0);
                 }
-                self.seguir(casilla(p))
+                let i = self.seguir(casilla(p));
+                // la meta no se alcanza (agua, muro): llegó a lo más cerca que se puede
+                if self.ruta.0 != casilla(p) && casilla(self.hero_center()) == self.ruta.0 && !(i.left || i.right || i.up || i.down) {
+                    self.orden = None;
+                }
+                i
             }
             Intencion::Atacar(id) => match self.foes.iter().find(|f| f.id == id && f.hittable()) {
                 Some(f) => self.pelear_contra(f, self.ruta.2),
@@ -265,8 +336,13 @@ impl World {
         // el punto más avanzado de la ruta que queda al lado del héroe; si no hay, se recalcula
         let junto = |pasos: &[Tile]| pasos.iter().rposition(|t| (t.0 - yo.0).abs() <= 1 && (t.1 - yo.1).abs() <= 1);
         if *dest != destino || junto(pasos).is_none() {
-            *dest = destino;
-            *pasos = path::astar(&pasa, yo, destino, 400_000).unwrap_or_default();
+            // si no hay ruta (agua, muro, isla), se va a la casilla alcanzable más cercana a la meta (078)
+            let (d, ruta) = match path::astar(&pasa, yo, destino, 400_000) {
+                Some(r) => (destino, r),
+                None => lo_mas_cerca(&pasa, yo, destino, 20_000),
+            };
+            *dest = d;
+            *pasos = ruta;
             pasos.insert(0, yo);
         }
         let siguiente = junto(pasos).map(|k| pasos[k]).unwrap_or(destino);
@@ -298,6 +374,29 @@ mod tests {
         assert_eq!(intencion_de_clic(Some(Objetivo::Rendido(3)), p), Intencion::Interactuar(Objetivo::Rendido(3)));
         assert_eq!(intencion_de_clic(Some(Objetivo::Habitante(b't')), p), Intencion::Interactuar(Objetivo::Habitante(b't')));
         assert_eq!(intencion_de_clic(None, p), Intencion::IrA(p));
+    }
+
+    #[test]
+    fn holding_the_click_on_the_ground_follows_the_cursor_but_not_on_a_target() {
+        let a_mundo = |p: Vec2| Some(p * 2.0);
+        let nada = |_: Vec2| None;
+        let mut sig = false;
+        let clic = Raton { pos: vec2(10.0, 10.0), clic: true, mantenido: true, ..Default::default() };
+        assert_eq!(traducir(&clic, a_mundo, nada, &mut sig), Some(Intencion::IrA(vec2(20.0, 20.0))));
+        // mantenido, el cursor se mueve: sigue
+        let mueve = Raton { pos: vec2(30.0, 5.0), mantenido: true, ..Default::default() };
+        assert_eq!(traducir(&mueve, a_mundo, nada, &mut sig), Some(Intencion::IrA(vec2(60.0, 10.0))));
+        // soltó: ya no
+        assert_eq!(traducir(&Raton { pos: vec2(40.0, 5.0), ..Default::default() }, a_mundo, nada, &mut sig), None);
+        // un clic sobre un enemigo mantenido no lo deja de atacar para caminar
+        let mut sig = false;
+        let enemigo = |_: Vec2| Some(Objetivo::Enemigo(4));
+        assert_eq!(traducir(&clic, a_mundo, enemigo, &mut sig), Some(Intencion::Atacar(4)));
+        assert_eq!(traducir(&mueve, a_mundo, enemigo, &mut sig), None);
+        // las teclas lanzan hacia el cursor y 1 usa
+        let q = Raton { pos: vec2(1.0, 2.0), tecla: Some(Tecla::Q), ..Default::default() };
+        assert_eq!(traducir(&q, a_mundo, nada, &mut false), Some(Intencion::Lanzar(Tecla::Q, vec2(2.0, 4.0))));
+        assert_eq!(traducir(&Raton { usar: Some(1), ..Default::default() }, a_mundo, nada, &mut false), Some(Intencion::Usar(1)));
     }
 
     #[test]

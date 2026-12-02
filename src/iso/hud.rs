@@ -486,8 +486,12 @@ impl Hud {
             draw_rectangle_lines(lx - tw / 2.0 - 14.0 * u, ly - 20.0 * u, tw + 28.0 * u, 40.0 * u, 2.0 * u, GOLD);
             font::draw_s(n, lx - tw / 2.0, ly - 12.0 * u, 26.0 * u / 8.0, GOLD);
             let bx = lx + tw / 2.0 + 34.0 * u;
-            draw_rectangle(bx - 16.0 * u, ly - 16.0 * u, 32.0 * u, 32.0 * u, CREAM);
-            font::draw("E", bx - 7.0 * u, ly - 12.0 * u, 26.0 * u / 8.0, BLACK);
+            // el ratón con el botón derecho marcado (078): la acción es con clic derecho
+            draw_rectangle(bx - 11.0 * u, ly - 17.0 * u, 22.0 * u, 34.0 * u, CREAM);
+            draw_rectangle(bx, ly - 17.0 * u, 11.0 * u, 13.0 * u, GOLD);
+            draw_line(bx, ly - 17.0 * u, bx, ly - 4.0 * u, 2.0 * u, BLACK);
+            draw_line(bx - 11.0 * u, ly - 4.0 * u, bx + 11.0 * u, ly - 4.0 * u, 2.0 * u, BLACK);
+            draw_rectangle_lines(bx - 11.0 * u, ly - 17.0 * u, 22.0 * u, 34.0 * u, 2.0 * u, BLACK);
             font::draw_s(accion, bx + 24.0 * u, ly - 12.0 * u, 24.0 * u / 8.0, CREAM);
         }
         // ---- mapa completo

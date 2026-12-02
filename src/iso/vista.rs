@@ -427,6 +427,14 @@ impl Vista {
         let plano = PlanoCenital::new(cam, (ox, oy, k), self.fuente.suelo_en(hc[0], hc[1]));
         set_camera(&plano);
         fx(&plano);
+        // a dónde va el héroe (078): un rombo dorado que late donde se hizo clic
+        if let Some(crate::rpg::orden::Intencion::IrA(p)) = w.orden {
+            let t = (w.time * 4.0).sin() * 0.5 + 0.5;
+            let r = 9.0 + 3.0 * t;
+            let oro = Color::new(0.91, 0.75, 0.36, 0.95);
+            draw_poly_lines(p.x, p.y, 4, r, 45.0, 2.0, oro);
+            draw_poly_lines(p.x, p.y, 4, r * 0.5, 45.0, 1.5, Color::new(0.96, 0.91, 0.80, 0.7 + 0.3 * t));
+        }
         set_default_camera();
         if w.scene.is_none() {
             self.interfaz(w, dt, cam, (ox, oy, k));

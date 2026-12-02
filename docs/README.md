@@ -25,7 +25,7 @@ cargo run --release
 | Caminar; sobre un enemigo, atacarlo; sobre un rendido, capturarlo; sobre una persona, altar o boca: hablar, orar o entrar | Clic derecho |
 | Habilidades hacia el cursor (provisional hasta el ticket 080: Q especial, W golpe, E esquiva, R frenesí, D ráfaga, F planeo) | Q W E R D F |
 | Usar el consumible / la comida | 1 / 2 |
-| Caminar con teclado (se quita en el ticket 078: solo mouse) | Flechas |
+| Seguir al cursor | Mantener el clic derecho sobre el suelo |
 | Hablar, avanzar el diálogo | Enter / Espacio |
 | Elegir una opción de diálogo | Arriba / abajo (o W / S) y Enter |
 | Orden al grupo (seguir, atacar, defender, mantener distancia) | G |
