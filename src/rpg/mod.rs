@@ -21,6 +21,7 @@ pub mod economy;
 pub mod endings;
 pub mod gift_fx;
 pub mod gifts;
+pub mod habilidades;
 pub mod ground;
 pub mod guardian;
 pub mod hero_art;
@@ -355,8 +356,14 @@ pub async fn run() {
         }
         // el mouse y las teclas de habilidad dan órdenes en el isométrico (077)
         if orden_del_cuadro.is_none() && !(autopilot || fight_pilot) {
+            let raton = orden::Raton::leer();
             if let Some(v) = vista.as_ref().filter(|_| w.isometrica()) {
-                orden_del_cuadro = orden::traducir(&orden::Raton::leer(), |p| v.pantalla_a_mundo(p), |p| v.objetivo_en(p), &mut siguiendo);
+                orden_del_cuadro = orden::traducir(&raton, |p| v.pantalla_a_mundo(p), |p| v.objetivo_en(p), &mut siguiendo);
+            }
+            if let Some(v) = vista.as_mut() {
+                // QZ_APUNTA=Q|W|E|R|D|F: esa tecla mantenida (capturas del indicador, 080)
+                let fija = std::env::var("QZ_APUNTA").ok().and_then(|t| orden::Tecla::TODAS.iter().find(|(k, _)| format!("{k:?}") == t).map(|(k, _)| *k));
+                v.apuntando = fija.or(raton.apuntando);
             }
         }
         // QZ_HABLAR=<cuadro>: pulsa "hablar" en ese cuadro (capturas de diálogos)

@@ -23,7 +23,12 @@ pub struct HeroProj {
     pub burn: bool,
     /// Golpe al que pertenece (cada proyectil daña una vez a cada enemigo).
     pub swing: u32,
+    /// Efectos de la habilidad que lo lanzó (080): aturdir, mojar, empujar...
+    pub efectos: [Option<super::habilidades::Efecto>; 3],
 }
+
+/// Un proyectil del héroe que alcanzó a un enemigo: índice, daño, si quema, golpe, efectos y velocidad.
+type ImpactoProyectil = (usize, i32, bool, u32, [Option<super::habilidades::Efecto>; 3], Vec2);
 
 /// Efecto visual de corta vida.
 #[derive(Clone, Copy, Debug)]
@@ -131,7 +136,7 @@ impl World {
         }
         if finisher && self.hero.gifts.codices.has(CodexId::Ehecatl) {
             let d = fight::facing_vec(self.hero.facing);
-            self.hero_projs.push(HeroProj { pos: self.hero_center() + vec2(0.0, -6.0), vel: d * 220.0, dmg: 3, ttl: 0.6, burn: false, swing: self.hero.swing + 10_000 });
+            self.hero_projs.push(HeroProj { pos: self.hero_center() + vec2(0.0, -6.0), vel: d * 220.0, dmg: 3, ttl: 0.6, burn: false, swing: self.hero.swing + 10_000, efectos: [None; 3] });
         }
         if spin {
             let slam = self.hero.gifts.build.on_slam();
@@ -247,7 +252,7 @@ impl World {
             let angles: &[f32] = if b.has(BoonId::SerpienteDoble) { &[-0.25, 0.25] } else { &[0.0] };
             for a in angles {
                 let v = vec2(d.x * a.cos() - d.y * a.sin(), d.x * a.sin() + d.y * a.cos()) * 170.0;
-                self.hero_projs.push(HeroProj { pos: c, vel: v, dmg: 3 + m.fire_flat, ttl: 0.9, burn: true, swing: self.hero.swing + 20_000 });
+                self.hero_projs.push(HeroProj { pos: c, vel: v, dmg: 3 + m.fire_flat, ttl: 0.9, burn: true, swing: self.hero.swing + 20_000, efectos: [None; 3] });
             }
         }
         if b.has(BoonId::Torbellino) {
@@ -336,7 +341,7 @@ impl World {
             }
         }
         // proyectiles del héroe
-        let mut hits: Vec<(usize, i32, bool, u32)> = Vec::new();
+        let mut hits: Vec<ImpactoProyectil> = Vec::new();
         for p in self.hero_projs.iter_mut() {
             p.pos += p.vel * dt;
             p.ttl -= dt;
@@ -347,13 +352,18 @@ impl World {
             }
             for (i, f) in self.foes.iter().enumerate() {
                 if f.hittable() && (f.body() - p.pos).length() < 9.0 && f.last_swing != p.swing {
-                    hits.push((i, p.dmg, p.burn, p.swing));
+                    hits.push((i, p.dmg, p.burn, p.swing, p.efectos, p.vel));
                 }
             }
         }
-        for (i, d, burn, swing) in hits {
+        for (i, d, burn, swing, efectos, vel) in hits {
             self.foes[i].last_swing = swing;
             self.foes[i].hurt_by_effect(d);
+            let efectos: Vec<super::habilidades::Efecto> = efectos.iter().flatten().copied().collect();
+            if let Some(f) = efectos.iter().find_map(|e| if let super::habilidades::Efecto::Empujar(f) = e { Some(*f) } else { None }) {
+                self.foes[i].vel = vel.normalize_or_zero() * f;
+            }
+            super::habilidades::aplicar(&mut self.foes[i], &efectos);
             if burn {
                 self.foes[i].ignite(3.0, 1 + self.hero.gifts.build.stat_mods(1).burn_mult_add);
             }

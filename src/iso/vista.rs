@@ -155,6 +155,8 @@ pub struct Vista {
     encuadre: Option<Encuadre>,
     /// Lo que está bajo el cursor (079): se resalta y cambia el cursor.
     pub bajo_cursor: Option<crate::rpg::orden::Objetivo>,
+    /// La habilidad cuya tecla se mantiene (080): se dibuja su indicador.
+    pub apuntando: Option<crate::rpg::orden::Tecla>,
 }
 
 /// Cómo quedó la pantalla en el último cuadro.
@@ -242,7 +244,7 @@ impl Vista {
                 }
             }
         });
-        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None, bajo_cursor: None }
+        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None, bajo_cursor: None, apuntando: None }
     }
 
     /// Cambia el mundo que se dibuja sin rehacer la vista (076): los personajes ya armados se conservan. Si es el
@@ -430,6 +432,60 @@ impl Vista {
         let plano = PlanoCenital::new(cam, (ox, oy, k), self.fuente.suelo_en(hc[0], hc[1]));
         set_camera(&plano);
         fx(&plano);
+        // la habilidad que se apunta (080, P1): su forma en el suelo hacia el cursor
+        if let (Some(t), Some(destino)) = (self.apuntando, self.pantalla_a_mundo(crate::rpg::orden::posicion_raton())) {
+            if let Some(h) = w.hero.inv.habilidad(t) {
+                use crate::rpg::habilidades::Tipo;
+                let c = w.hero_center();
+                let dir = (destino - c).normalize_or(vec2(1.0, 0.0));
+                let lista = w.enfriamientos[crate::rpg::habilidades::indice(t)] <= 0.0 && w.hero.tonalli >= h.costo;
+                let (borde, relleno) = if lista { (Color::new(0.91, 0.75, 0.36, 0.9), Color::new(0.91, 0.75, 0.36, 0.18)) } else { (Color::new(0.85, 0.22, 0.18, 0.9), Color::new(0.85, 0.22, 0.18, 0.15)) };
+                match h.tipo {
+                    Tipo::Proyectil | Tipo::Embestida => {
+                        let ancho = h.radio.max(6.0);
+                        let n = vec2(-dir.y, dir.x) * ancho;
+                        let fin = c + dir * h.alcance;
+                        draw_triangle(c + n, c - n, fin - n, relleno);
+                        draw_triangle(c + n, fin - n, fin + n, relleno);
+                        draw_line(c.x, c.y, fin.x, fin.y, 1.2, borde);
+                        draw_circle_lines(fin.x, fin.y, ancho, 1.2, borde);
+                    }
+                    Tipo::Cono => {
+                        let half = (h.radio / 2.0).to_radians();
+                        let base = dir.y.atan2(dir.x);
+                        let pasos = 10;
+                        for i in 0..pasos {
+                            let (a0, a1) = (base - half + 2.0 * half * i as f32 / pasos as f32, base - half + 2.0 * half * (i + 1) as f32 / pasos as f32);
+                            let (p0, p1) = (c + vec2(a0.cos(), a0.sin()) * h.alcance, c + vec2(a1.cos(), a1.sin()) * h.alcance);
+                            draw_triangle(c, p0, p1, relleno);
+                            draw_line(p0.x, p0.y, p1.x, p1.y, 1.2, borde);
+                        }
+                        for a in [base - half, base + half] {
+                            let p = c + vec2(a.cos(), a.sin()) * h.alcance;
+                            draw_line(c.x, c.y, p.x, p.y, 1.2, borde);
+                        }
+                    }
+                    Tipo::Area => {
+                        let centro = if h.alcance > 0.0 { c + (destino - c).clamp_length_max(h.alcance) } else { c };
+                        if h.alcance > 0.0 {
+                            draw_circle_lines(c.x, c.y, h.alcance, 1.0, Color::new(borde.r, borde.g, borde.b, 0.4));
+                        }
+                        draw_circle(centro.x, centro.y, h.radio, relleno);
+                        draw_circle_lines(centro.x, centro.y, h.radio, 1.4, borde);
+                    }
+                    Tipo::Objetivo => {
+                        draw_circle_lines(c.x, c.y, h.alcance, 1.0, Color::new(borde.r, borde.g, borde.b, 0.4));
+                        draw_circle_lines(destino.x, destino.y, 10.0, 1.6, borde);
+                    }
+                    Tipo::Propia => draw_circle_lines(c.x, c.y, 14.0, 1.6, borde),
+                }
+            }
+        }
+        // el destello del área de la última habilidad
+        if let Some((centro, r, t)) = w.fx_area {
+            let a = (1.0 - t / 0.35).clamp(0.0, 1.0);
+            draw_circle_lines(centro.x, centro.y, r * (0.6 + 0.4 * t / 0.35), 2.0, Color::new(0.96, 0.91, 0.80, a));
+        }
         // lo apuntado (079): un anillo bajo el pie según lo que es, y el objetivo del ataque en rojo
         {
             use crate::rpg::orden::{Intencion, Objetivo};
@@ -583,16 +639,31 @@ impl Vista {
                 // el altar del viento al alcance (070)
                 w.altar_in_reach().map(|(x, y)| ("Altar del viento", if w.altares.contains(&(x as i32, y as i32)) { "Orar o viajar" } else { "Orar" }, en_pantalla(vec2(x as f32 * ts + 8.0, y as f32 * ts + 8.0), 8.0)))
             });
-        let frenesi = 1.0 - (w.hero.frenzy / 100.0).clamp(0.0, 1.0);
-        use crate::rpg::world::{PLANEO_COOL, RAFAGA_COOL};
-        let habilidades = [
-            ("Z", "Ataque", 0.0),
-            ("X", "Especial", 0.0),
-            ("V", "Ráfaga", w.rafaga_cool / RAFAGA_COOL),
-            ("B", "Planeo", w.planeo_cool / PLANEO_COOL),
-            ("F", "Frenesí", frenesi),
-            ("R", "Curación", 0.0),
-        ];
+        // la barra (080): Q W E R D F según el equipo, y 1 y 2 para el consumible y la comida
+        use crate::rpg::habilidades::{indice, TECLAS};
+        let letras = ["Q", "W", "E", "R", "D", "F"];
+        let mut botones: Vec<hud::Boton> = TECLAS
+            .iter()
+            .map(|&t| {
+                let k = indice(t);
+                match w.hero.inv.habilidad(t) {
+                    Some(h) => {
+                        let mejoras: Vec<String> = crate::rpg::habilidades::mejoras_divinas().iter().filter(|m| w.efectos_de(t, h).len() > h.efectos.len() && w.efectos_de(t, h).contains(&m.efecto)).map(|m| m.texto.clone()).collect();
+                        hud::Boton {
+                            tecla: letras[k],
+                            nombre: h.nombre.clone(),
+                            recarga: if h.enfriamiento > 0.0 { w.enfriamientos[k] / h.enfriamiento } else { 0.0 },
+                            bloqueada: w.hero.tonalli < h.costo,
+                            ficha: format!("{}\n{}\nCosto {:.0} tonalli · {:.0} s{}", h.nombre, h.desc, h.costo, h.enfriamiento, mejoras.iter().map(|m| format!("\n{m}")).collect::<String>()),
+                        }
+                    }
+                    None => hud::Boton { tecla: letras[k], nombre: "—".into(), recarga: 0.0, bloqueada: true, ficha: "Ninguna pieza da habilidad en esta tecla.".into() },
+                }
+            })
+            .collect();
+        let curas = w.hero.inv.bag.iter().filter(|s| crate::rpg::inventory::consum_def(&s.id).is_some()).map(|s| s.count).sum::<u32>();
+        botones.push(hud::Boton { tecla: "1", nombre: "Consumible".into(), recarga: 0.0, bloqueada: curas == 0, ficha: format!("Usa un consumible de la bolsa ({curas}).") });
+        botones.push(hud::Boton { tecla: "2", nombre: "Comida".into(), recarga: 0.0, bloqueada: true, ficha: "La casilla de comida llega con el panel de inventario.".into() });
         let titulo = activa.map(|e| e.nombre.clone()).unwrap_or_default();
         let nombre = format!("Ehécatl-Quetzalcóatl · {}", crate::rpg::world::rango(w.cautivos()).nombre);
         self.hud.dibujar(&hud::Datos {
@@ -607,7 +678,7 @@ impl Vista {
                 (crate::calendar::Tonalli::of(jdn).name(), format!("{veintena} · {}", crate::calendar::anio_nombre(w.anio as i64)), w.hora())
             },
             mision: activa.map(|e| (titulo.as_str(), if e.nombre == "Los huesos preciosos" { "Prólogo" } else { "Era I" }, pasos.as_slice(), linea)),
-            habilidades: &habilidades,
+            habilidades: &botones,
             etiqueta,
             heroe: hc,
             marcas: &marcas,

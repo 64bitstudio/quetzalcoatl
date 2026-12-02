@@ -82,6 +82,12 @@ pub struct EquipDef {
     /// Ataque automático del arma (079): a qué distancia se detiene a golpear y cuántos golpes por segundo.
     #[serde(default)]
     pub ataque: Option<Ataque>,
+    /// Habilidades Q, W y E (armas, 080).
+    #[serde(default)]
+    pub habilidades: Vec<String>,
+    /// Habilidad de la pieza: R el pectoral, D el tocado, F las sandalias (080).
+    #[serde(default)]
+    pub habilidad: Option<String>,
     pub set: Option<SetDef>,
     pub bonos: Bonos,
     pub precio: u32,

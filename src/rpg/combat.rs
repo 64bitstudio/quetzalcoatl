@@ -237,7 +237,7 @@ impl World {
                 self.ally_swing += 1;
                 let d = (to - from).normalize_or(vec2(1.0, 0.0));
                 let dmg = ((dmg as f32) * mult).round() as i32;
-                self.hero_projs.push(super::gift_fx::HeroProj { pos: from + vec2(0.0, -6.0), vel: d * 200.0, dmg, ttl: 0.6, burn: false, swing: 60_000 + self.ally_swing });
+                self.hero_projs.push(super::gift_fx::HeroProj { pos: from + vec2(0.0, -6.0), vel: d * 200.0, dmg, ttl: 0.6, burn: false, swing: 60_000 + self.ally_swing, efectos: [None; 3] });
             }
             E::Aturde { c, r, secs } => {
                 for f in self.foes.iter_mut().filter(|f| f.hittable() && (f.center() - c).length() <= r) {

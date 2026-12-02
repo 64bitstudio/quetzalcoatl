@@ -778,6 +778,18 @@ flowchart LR
 - **Cursor propio** (`hud::cursor`): flecha de oro; roja con navajas sobre un enemigo, con cuerda sobre un rendido, con un punto sobre una persona o un altar.
 - **Para probar:** `QZ_RATON=x,y` fija el mouse; `QZ_CLIC=enemigo,cuadro` hace clic sobre el primer enemigo.
 
+## Habilidades en datos (ticket 080)
+
+- **Datos** (`assets/datos/habilidades.ron`, `rpg/habilidades.rs`): cada habilidad tiene tipo (proyectil, cono, área, embestida, objetivo o propia), alcance, radio, enfriamiento, costo en tonalli, daño y efectos (aturdir, empujar, quemar, mojar, curar, someter, frenesí, ráfaga, planeo o esquiva).
+- **Kit según el equipo** (`objetos.ron`): las armas dan Q, W y E (`habilidades`); el pectoral, el tocado y las sandalias dan R, D y F (`habilidad`). Sin pieza vale la innata (F: la ráfaga). Se consulta con `Inventory::habilidad(tecla)`.
+- **Lanzar** (`World::lanzar_habilidad`): revisa el enfriamiento y el tonalli, cobra, mira al cursor y aplica según el tipo.
+  - Los golpes de las habilidades son pesados (rompen guardias) y suman la fuerza y los dones (`gift_damage`).
+  - Los proyectiles (`HeroProj`) llevan sus efectos.
+  - Los humanos sin vida quedan rendidos (071).
+- **Dones de los dioses** (P6, `mejoras_divinas`): dentro de una mazmorra, tener un don de un dios suma su efecto a una tecla (Tláloc moja la Q, Xiuhtecuhtli la quema...).
+- **Entrada** (P1): la tecla mantenida muestra el indicador en el suelo (línea, cono, círculo o anillo) en dorado, o en rojo si no se puede; al soltarla sale.
+- **Barra:** Q W E R D F 1 2, con recarga, bloqueo y una ficha al pasar el mouse. `QZ_APUNTA=Q` simula la tecla mantenida.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

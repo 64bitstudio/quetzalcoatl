@@ -75,8 +75,10 @@ pub struct Raton {
     /// Clic derecho recién pulsado / mantenido.
     pub clic: bool,
     pub mantenido: bool,
-    /// Tecla de habilidad recién pulsada.
+    /// Tecla de habilidad recién soltada: ahí sale (P1).
     pub tecla: Option<Tecla>,
+    /// Tecla de habilidad mantenida: se ve el indicador.
+    pub apuntando: Option<Tecla>,
     /// 1 o 2 recién pulsado.
     pub usar: Option<u8>,
 }
@@ -99,7 +101,8 @@ impl Raton {
             pos: posicion_raton(),
             clic: is_mouse_button_pressed(MouseButton::Right),
             mantenido: is_mouse_button_down(MouseButton::Right),
-            tecla: Tecla::TODAS.iter().find(|(_, k)| is_key_pressed(*k)).map(|(t, _)| *t),
+            tecla: Tecla::TODAS.iter().find(|(_, k)| is_key_released(*k)).map(|(t, _)| *t),
+            apuntando: Tecla::TODAS.iter().find(|(_, k)| is_key_down(*k)).map(|(t, _)| *t),
             usar: if is_key_pressed(KeyCode::Key1) {
                 Some(1)
             } else if is_key_pressed(KeyCode::Key2) {
@@ -113,7 +116,7 @@ impl Raton {
 
 /// La capa de entrada (077, 078): del mouse y el teclado a una orden. `pantalla_a_mundo` y `objetivo_en` son el
 /// *picking* de la vista. Clic derecho: atacar, interactuar o caminar (mantenido sobre el suelo, sigue al cursor);
-/// Q W E R D F: lanzar hacia el cursor; 1 y 2: usar.
+/// Q W E R D F: al soltar, lanzar hacia el cursor (080, P1); 1 y 2: usar.
 pub fn traducir(r: &Raton, pantalla_a_mundo: impl Fn(Vec2) -> Option<Vec2>, objetivo_en: impl Fn(Vec2) -> Option<Objetivo>, siguiendo: &mut bool) -> Option<Intencion> {
     if r.clic {
         let punto = pantalla_a_mundo(r.pos)?;
@@ -293,21 +296,9 @@ impl World {
             }
             Intencion::Lanzar(t, p) => {
                 self.orden = None;
-                self.hero.facing = Facing::from_dir(p - c, self.hero.facing);
-                // hasta el ticket 080 las teclas se reparten entre las acciones de hoy
-                let mut i = hacia(p - c, 0.5);
-                match t {
-                    Tecla::Q => i.special = true,
-                    Tecla::W => {
-                        i.attack = true;
-                        i.attack_down = true;
-                    }
-                    Tecla::E => i.dodge = true,
-                    Tecla::R => i.frenzy = true,
-                    Tecla::D => i.rafaga = true,
-                    Tecla::F => i.planeo = true,
-                }
-                i
+                // la habilidad que da el equipo en esa tecla (080); si no sale, la barra lo muestra
+                let _ = self.lanzar_habilidad(t, p);
+                Input::default()
             }
             Intencion::Usar(_) => {
                 self.orden = None;

@@ -139,13 +139,23 @@ pub struct Datos<'a> {
     pub reloj: (String, String, f32),
     /// Título, era y objetivos (texto, hecho) de la misión activa, y la línea del rastreador.
     pub mision: Option<Mision<'a>>,
-    /// Tecla, nombre y recarga (0..1) de cada habilidad.
-    pub habilidades: &'a [(&'a str, &'a str, f32)],
+    /// Los botones de la barra de habilidades (080).
+    pub habilidades: &'a [Boton],
     /// Nombre sobre el personaje cercano, la acción ("Hablar", "Capturar") y su posición en pantalla.
     pub etiqueta: Option<(&'a str, &'a str, Vec2)>,
     pub heroe: (i32, i32),
     /// Marcas del minimapa: casilla y si es el objetivo.
     pub marcas: &'a [((i32, i32), bool)],
+}
+
+/// Un botón de la barra de habilidades (080): tecla, nombre, recarga (0..1), si no se puede (sin tonalli o sin
+/// habilidad) y la ficha que se ve al pasar el mouse.
+pub struct Boton {
+    pub tecla: &'static str,
+    pub nombre: String,
+    pub recarga: f32,
+    pub bloqueada: bool,
+    pub ficha: String,
 }
 
 const OBS: Color = Color::new(0.086, 0.078, 0.094, 0.85);
@@ -480,20 +490,40 @@ impl Hud {
         let x0 = sw / u / 2.0 - total / 2.0;
         let y0 = 1080.0 - 24.0 - bw - 30.0;
         panel(x0 - 16.0, y0 - 14.0, total + 32.0, bw + 54.0);
-        for (i, (tecla, nombre, recarga)) in d.habilidades.iter().enumerate() {
+        let raton = crate::rpg::orden::posicion_raton();
+        let mut ficha: Option<(&str, f32)> = None;
+        for (i, b) in d.habilidades.iter().enumerate() {
             let x = x0 + i as f32 * (bw + gap);
             draw_rectangle(x * u, y0 * u, bw * u, bw * u, Color::new(0.13, 0.12, 0.13, 1.0));
-            draw_rectangle_lines(x * u, y0 * u, bw * u, bw * u, 3.0 * u, GOLD);
-            let tw = font::text_width(nombre, 20.0 * u / 8.0);
-            font::draw_s(nombre, (x + bw / 2.0) * u - tw / 2.0, (y0 + bw + 6.0) * u, 20.0 * u / 8.0, CREAM);
-            let inicial: String = nombre.chars().take(1).collect();
+            draw_rectangle_lines(x * u, y0 * u, bw * u, bw * u, 3.0 * u, if b.bloqueada { MUTED } else { GOLD });
+            let tw = font::text_width(&b.nombre, 18.0 * u / 8.0);
+            let corto: String = if tw > (bw + gap) * u { b.nombre.split_whitespace().next().unwrap_or("").to_string() } else { b.nombre.clone() };
+            let tw = font::text_width(&corto, 18.0 * u / 8.0);
+            font::draw_s(&corto, (x + bw / 2.0) * u - tw / 2.0, (y0 + bw + 6.0) * u, 18.0 * u / 8.0, CREAM);
+            let inicial: String = b.nombre.chars().take(1).collect();
             let iw = font::text_width(&inicial, 48.0 * u / 8.0);
-            font::draw_s(&inicial, (x + bw / 2.0) * u - iw / 2.0, (y0 + bw / 2.0 - 22.0) * u, 48.0 * u / 8.0, JADE);
-            if *recarga > 0.0 {
-                draw_rectangle((x + 3.0) * u, (y0 + 3.0 + (bw - 6.0) * (1.0 - recarga)) * u, (bw - 6.0) * u, ((bw - 6.0) * recarga) * u, Color::new(0.0, 0.0, 0.0, 0.6));
+            font::draw_s(&inicial, (x + bw / 2.0) * u - iw / 2.0, (y0 + bw / 2.0 - 22.0) * u, 48.0 * u / 8.0, if b.bloqueada { MUTED } else { JADE });
+            if b.recarga > 0.0 {
+                draw_rectangle((x + 3.0) * u, (y0 + 3.0 + (bw - 6.0) * (1.0 - b.recarga)) * u, (bw - 6.0) * u, ((bw - 6.0) * b.recarga) * u, Color::new(0.0, 0.0, 0.0, 0.6));
+            }
+            if b.bloqueada && b.nombre != "—" {
+                draw_rectangle((x + 3.0) * u, (y0 + 3.0) * u, (bw - 6.0) * u, (bw - 6.0) * u, Color::new(0.35, 0.05, 0.05, 0.35));
             }
             draw_rectangle((x - 6.0) * u, (y0 - 8.0) * u, 28.0 * u, 28.0 * u, CREAM);
-            font::draw(tecla, (x + 1.0) * u, (y0 - 6.0) * u, 22.0 * u / 8.0, BLACK);
+            font::draw(b.tecla, (x + 1.0) * u, (y0 - 6.0) * u, 22.0 * u / 8.0, BLACK);
+            if Rect::new(x * u, y0 * u, bw * u, bw * u).contains(raton) {
+                ficha = Some((&b.ficha, x));
+            }
+        }
+        // la ficha de la habilidad bajo el mouse
+        if let Some((texto, x)) = ficha {
+            let lineas: Vec<String> = texto.split('\n').flat_map(|l| font::wrap(l, 30)).collect();
+            let alto = 20.0 + lineas.len() as f32 * 28.0;
+            let (fx, fy) = (x - 40.0, y0 - 30.0 - alto);
+            panel(fx, fy, 420.0, alto);
+            for (k, l) in lineas.iter().enumerate() {
+                t(l, fx + 14.0, fy + 12.0 + k as f32 * 28.0, 20.0, if k == 0 { GOLD } else { CREAM });
+            }
         }
         // ---- avisos del códice
         for (i, (a, tiempo)) in self.avisos.iter().rev().take(2).enumerate() {
