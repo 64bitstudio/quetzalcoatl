@@ -398,6 +398,10 @@ pub struct World {
     en_efectos_de_escena: bool,
     /// La orden en curso (077): ir a, atacar, interactuar... la ejecuta `conducir` cada cuadro.
     pub orden: Option<super::orden::Intencion>,
+    /// Segundos para el siguiente golpe del ataque automático (079).
+    pub(super) golpe_listo: f32,
+    /// Ataques automáticos dados (el combo sigue de uno a otro).
+    pub(super) golpes_auto: u32,
     /// Ruta de la orden en curso: destino y casillas (se recalcula si cambia el destino o el héroe se sale de ella).
     pub(super) ruta: RutaPiloto,
     /// Lo explorado del mundo abierto, una casilla por bit (se guarda, 068).
@@ -668,6 +672,8 @@ impl World {
             piloto_opcion: 0,
             codice_avisos: vec![],
             orden: None,
+            golpe_listo: 0.0,
+            golpes_auto: 0,
             ruta: Default::default(),
             explorado: Default::default(),
             era: 1,
@@ -1514,6 +1520,7 @@ impl World {
 
     /// Un cuadro del mundo. Después, compara el antes y el después para pedir los efectos de sonido (ticket 056).
     pub fn update(&mut self, dt: f32, input: Input) {
+        self.golpe_listo = (self.golpe_listo - dt).max(0.0);
         // el menú de viaje del altar detiene el mundo (070)
         if let Some(cur) = self.viaje {
             let d = self.destinos();
@@ -3368,6 +3375,58 @@ mod tests {
         let golpeado = |id: u32| w.foes.iter().find(|f| f.id == id).is_some_and(|f| f.hp < f.max_hp);
         assert!(golpeado(id), "atacó al que se le ordenó");
         assert!(!golpeado(w.foes[1].id), "no al que tenía más cerca");
+    }
+
+    #[test]
+    fn auto_attack_closes_to_weapon_range_and_hits_at_its_rhythm() {
+        use super::super::foe::{Foe, FoeKind};
+        use super::super::orden::Intencion;
+        let mut w = World::at("patio");
+        let c = w.hero_center();
+        let mut m = Foe::new(FoeKind::Muneco, c + vec2(90.0, 0.0));
+        (m.hp, m.max_hp) = (1000, 1000);
+        let id = m.id;
+        w.foes = vec![m];
+        w.ordenar(Intencion::Atacar(id));
+        let ataque = w.hero.inv.ataque();
+        let (mut golpes, mut en_alcance, mut hp) = (0, 0u32, w.foes[0].hp);
+        for _ in 0..60 * 8 {
+            w.mandar(1.0 / 60.0, Default::default());
+            let f = &w.foes[0];
+            if (f.body() - (w.hero_center() + vec2(0.0, -6.0))).length() <= ataque.alcance + 1.0 {
+                en_alcance += 1;
+            }
+            if f.hp < hp {
+                golpes += 1;
+            }
+            hp = f.hp;
+        }
+        let segundos = en_alcance as f32 / 60.0;
+        assert!(segundos > 5.0, "llegó al alcance y se quedó ({segundos:.1} s)");
+        // del primer golpe al final hay unos 7 s: al ritmo del arma
+        let esperados = 7.2 * ataque.ritmo;
+        assert!((golpes as f32 - esperados).abs() <= 1.5, "{golpes} golpes; el arma da {:.1}/s ({esperados:.1} esperados)", ataque.ritmo);
+        // no se pega al enemigo: se queda al alcance del arma
+        let dist = (w.foes[0].body() - (w.hero_center() + vec2(0.0, -6.0))).length();
+        assert!(dist > ataque.alcance - 8.0, "se detuvo a distancia ({dist:.1})");
+    }
+
+    #[test]
+    fn auto_attack_stops_when_the_warrior_surrenders_and_a_click_captures_him() {
+        use super::super::foe::{Foe, FoeKind};
+        use super::super::orden::{Intencion, Objetivo};
+        let mut w = World::at("patio");
+        w.dios = true;
+        let c = w.hero_center();
+        let mut g = Foe::humano(FoeKind::Escudo, c + vec2(40.0, 0.0));
+        g.hp = 3;
+        let id = g.id;
+        w.foes = vec![g];
+        let f = cumplir(&mut w, Intencion::Atacar(id), 60 * 20);
+        assert!(w.orden.is_none() && w.foes[0].rendido(), "se rindió y el ataque paró ({f} cuadros)");
+        let antes = w.cautivos();
+        cumplir(&mut w, Intencion::Interactuar(Objetivo::Rendido(id)), 600);
+        assert_eq!(w.cautivos(), antes + 1, "el clic sobre el rendido lo captura");
     }
 
     #[test]

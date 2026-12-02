@@ -315,9 +315,15 @@ pub async fn run() {
     let mut vista: Option<crate::iso::vista::Vista> = None;
     // el clic derecho mantenido sobre el suelo sigue al cursor (078)
     let mut siguiendo = false;
+    // QZ_CLIC=x,y,cuadro (o enemigo,cuadro: sobre el primer enemigo)
+    let clic_al_enemigo = std::env::var("QZ_CLIC").is_ok_and(|v| v.starts_with("enemigo"));
     let clic_simulado: Option<(f32, f32, u32)> = std::env::var("QZ_CLIC").ok().and_then(|v| {
         let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-        (n.len() == 3).then(|| (n[0], n[1], n[2] as u32))
+        match n.len() {
+            3 => Some((n[0], n[1], n[2] as u32)),
+            1 if clic_al_enemigo => Some((0.0, 0.0, n[0] as u32)),
+            _ => None,
+        }
     });
     let mut sala_celdas: Vec<zone::Cell> = vec![];
     loop {
@@ -340,9 +346,10 @@ pub async fn run() {
         // QZ_CLIC=x,y,cuadro: un clic derecho simulado en ese punto de la pantalla (pruebas del picking, 077)
         if let Some((cx, cy, _)) = clic_simulado.filter(|c| c.2 == frames) {
             if let Some(v) = vista.as_ref() {
-                let p = vec2(cx, cy);
+                let al_enemigo = w.foes.iter().find(|f| f.alive()).and_then(|f| v.pantalla_de(orden::Objetivo::Enemigo(f.id)));
+                let p = if clic_al_enemigo { al_enemigo.unwrap_or_default() } else { vec2(cx, cy) };
                 let (punto, que) = (v.pantalla_a_mundo(p), v.objetivo_en(p));
-                eprintln!("[clic] pantalla=({cx},{cy}) mundo={:?} casilla={:?} objetivo={que:?} heroe_casilla={:?}", punto, punto.map(|q| ((q.x / 16.0) as i32, (q.y / 16.0) as i32)), ((w.hero_center().x / 16.0) as i32, (w.hero_center().y / 16.0) as i32));
+                eprintln!("[clic] pantalla=({},{}) mundo={:?} casilla={:?} objetivo={que:?} heroe_casilla={:?}", p.x, p.y, punto, punto.map(|q| ((q.x / 16.0) as i32, (q.y / 16.0) as i32)), ((w.hero_center().x / 16.0) as i32, (w.hero_center().y / 16.0) as i32));
                 orden_del_cuadro = punto.map(|q| orden::intencion_de_clic(que, q));
             }
         }
@@ -566,6 +573,13 @@ pub async fn run() {
         let ox = ((screen_width() - sw) / 2.0).floor();
         let oy = ((screen_height() - sh) / 2.0).floor();
         draw_texture_ex(&rt.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        // el cursor del juego encima de todo (079)
+        if iso {
+            show_mouse(false);
+            crate::iso::hud::cursor(orden::posicion_raton(), vista.as_ref().and_then(|v| v.bajo_cursor));
+        } else {
+            show_mouse(true);
+        }
         let real_dt = get_frame_time();
         if frames > 30 {
             perf_sum += real_dt;

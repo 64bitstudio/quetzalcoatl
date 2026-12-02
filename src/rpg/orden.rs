@@ -81,11 +81,22 @@ pub struct Raton {
     pub usar: Option<u8>,
 }
 
+/// Dónde está el mouse. `QZ_RATON=x,y` lo fija (capturas del cursor, 079).
+pub fn posicion_raton() -> Vec2 {
+    static FIJA: std::sync::OnceLock<Option<Vec2>> = std::sync::OnceLock::new();
+    let fija = FIJA.get_or_init(|| {
+        let v = std::env::var("QZ_RATON").ok()?;
+        let (x, y) = v.split_once(',')?;
+        Some(vec2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+    });
+    fija.unwrap_or_else(|| Vec2::from(mouse_position()))
+}
+
 impl Raton {
     /// Lee el mouse y las teclas de macroquad.
     pub fn leer() -> Raton {
         Raton {
-            pos: Vec2::from(mouse_position()),
+            pos: posicion_raton(),
             clic: is_mouse_button_pressed(MouseButton::Right),
             mantenido: is_mouse_button_down(MouseButton::Right),
             tecla: Tecla::TODAS.iter().find(|(_, k)| is_key_pressed(*k)).map(|(t, _)| *t),
@@ -257,13 +268,7 @@ impl World {
                 }
                 i
             }
-            Intencion::Atacar(id) => match self.foes.iter().find(|f| f.id == id && f.hittable()) {
-                Some(f) => self.pelear_contra(f, self.ruta.2),
-                None => {
-                    self.orden = None;
-                    Input::default()
-                }
-            },
+            Intencion::Atacar(id) => self.atacar(id),
             Intencion::Interactuar(obj) => {
                 let listo = match obj {
                     Objetivo::Habitante(k) => self.npc_in_reach() == Some(k),
@@ -313,6 +318,43 @@ impl World {
                 Input::default()
             }
         }
+    }
+
+    /// El ataque automático (079): se acerca hasta el alcance del arma, lo mira y golpea al ritmo del arma. Los
+    /// ataques recorren el combo (dos golpes y uno pesado que rompe guardias). Se detiene si el enemigo muere, se rinde
+    /// o desaparece.
+    fn atacar(&mut self, id: u32) -> Input {
+        let Some(f) = self.foes.iter().find(|f| f.id == id && f.hittable()) else {
+            self.orden = None;
+            return Input::default();
+        };
+        let (cuerpo, pies) = (f.body(), f.center());
+        let c = self.hero_center();
+        let ataque = self.hero.inv.ataque();
+        let d = cuerpo - (c + vec2(0.0, -6.0));
+        if d.length() > ataque.alcance {
+            // el ritmo sigue contando aunque el golpe lo haya empujado un poco fuera del alcance
+            return if (pies - c).length() < 2.5 * TS { hacia(pies - c, 0.5) } else { self.seguir(casilla(pies)) };
+        }
+        // en alcance: quieto, de frente (por su eje dominante) y un golpe cada 1/ritmo segundos
+        self.hero.facing = if d.x.abs() > d.y.abs() {
+            if d.x > 0.0 {
+                Facing::Derecha
+            } else {
+                Facing::Izquierda
+            }
+        } else if d.y > 0.0 {
+            Facing::Abajo
+        } else {
+            Facing::Arriba
+        };
+        // cada ataque es el siguiente golpe del combo: el tercero es pesado y rompe la guardia del escudo
+        if self.golpe_listo <= 0.0 && self.hero.action == super::fight::Action::Libre {
+            self.golpe_listo = 1.0 / ataque.ritmo.max(0.1);
+            self.hero.action = super::fight::Action::Golpe { hit: (self.golpes_auto % 3) as usize, t: 0.0, queued: false };
+            self.golpes_auto += 1;
+        }
+        Input::default()
     }
 
     /// Camina hacia la casilla `meta` (o la pisable de al lado más cercana) por una ruta A* que se guarda y solo se
