@@ -155,6 +155,8 @@ pub struct Vista {
     encuadre: Option<Encuadre>,
     /// Lo que está bajo el cursor (079): se resalta y cambia el cursor.
     pub bajo_cursor: Option<crate::rpg::orden::Objetivo>,
+    /// El panel de inventario (082).
+    pub panel: super::inventario::Panel,
     /// La habilidad cuya tecla se mantiene (080): se dibuja su indicador.
     pub apuntando: Option<crate::rpg::orden::Tecla>,
 }
@@ -244,7 +246,7 @@ impl Vista {
                 }
             }
         });
-        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None, bajo_cursor: None, apuntando: None }
+        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None, bajo_cursor: None, apuntando: None, panel: super::inventario::Panel::new(std::env::var("QZ_PANEL").is_ok()) }
     }
 
     /// Cambia el mundo que se dibuja sin rehacer la vista (076): los personajes ya armados se conservan. Si es el
@@ -517,6 +519,8 @@ impl Vista {
         set_default_camera();
         if w.scene.is_none() {
             self.interfaz(w, dt, cam, (ox, oy, k));
+            let retrato = self.hud.retrato_tex().cloned();
+            self.panel.dibujar(w, retrato.as_ref());
         }
     }
 

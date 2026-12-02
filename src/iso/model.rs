@@ -1058,6 +1058,207 @@ pub fn direccion(dx: f32, dy: f32) -> i32 {
     ((a / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8)
 }
 
+// ---------------------------------------------------------------- iconos de objetos (ticket 082)
+
+/// El modelo de vóxeles de un objeto para su icono: acostado en el suelo, a lo largo de la caja.
+pub fn icono(id: &str) -> Model {
+    let mut m = Model::new();
+    // un palo de `x0` a `x1` sobre la diagonal del suelo
+    let palo = |m: &mut Model, x0: i32, x1: i32, c: u8| {
+        for x in x0..x1 {
+            let y = x;
+            m.fill(x, y, 0, x + 1, y + 2, 2, c);
+        }
+    };
+    let disco = |m: &mut Model, r: f32, z0: i32, z1: i32, f: &dyn Fn(f32, i32, i32) -> u8| {
+        for y in 0..DY {
+            for x in 0..DX {
+                let d = ((x as f32 + 0.5 - 9.0).powi(2) + (y as f32 + 0.5 - 9.0).powi(2)).sqrt();
+                if d <= r {
+                    let c = f(d / r, x, y);
+                    if c != 0 {
+                        m.fill(x, y, z0, x + 1, y + 1, z1, c);
+                    }
+                }
+            }
+        }
+    };
+    match id {
+        "macuahuitl" => {
+            palo(&mut m, 1, 17, WOOD);
+            for x in (6..17).step_by(2) {
+                m.fill(x + 1, x - 1, 0, x + 2, x, 2, OBSID);
+                m.fill(x - 1, x + 2, 0, x, x + 3, 2, OBSID);
+            }
+        }
+        "baston-ehecatl" => {
+            palo(&mut m, 2, 16, WOOD);
+            m.fill(14, 14, 0, 18, 18, 3, TURQ);
+            m.fill(15, 15, 3, 17, 17, 5, WHITE);
+        }
+        "xiuhcoatl" => {
+            for x in 1..17 {
+                let y = x + ((x as f32 * 0.9).sin() * 2.0) as i32;
+                m.fill(x, y, 0, x + 1, y + 2, 2, if x % 3 == 0 { RED } else { ORANGE });
+            }
+            m.fill(15, 15, 0, 18, 18, 3, RED);
+            m.set(16, 17, 3, EYE);
+        }
+        "lanza-jade" => {
+            palo(&mut m, 0, 14, WOOD);
+            m.fill(14, 13, 0, 18, 18, 2, JADE);
+        }
+        "tepoztopilli" => {
+            palo(&mut m, 0, 11, WOOD);
+            m.fill(11, 9, 0, 18, 18, 2, WOOD);
+            for k in 0..7 {
+                m.set(11 + k, 8 + k, 1, OBSID);
+                m.set(10 + k, 10 + k + 1, 1, OBSID);
+            }
+        }
+        "atlatl" => {
+            palo(&mut m, 4, 14, WOOD);
+            m.fill(4, 4, 0, 6, 6, 3, BASKET);
+            palo(&mut m, 2, 17, CREAM);
+            m.fill(16, 16, 0, 18, 18, 2, OBSID);
+        }
+        "honda" => {
+            for k in 0..12 {
+                m.fill(3 + k, 9 - (k - 6).abs() / 2, 0, 4 + k, 10 - (k - 6).abs() / 2, 1, ROPE);
+            }
+            m.fill(7, 9, 0, 11, 13, 2, SANDAL);
+            m.fill(8, 10, 2, 10, 12, 3, CREAM);
+        }
+        "arco" => {
+            for k in 0..15 {
+                let a = (k as f32 / 14.0 - 0.5) * 2.4;
+                let (x, y) = (9.0 + a.sin() * 8.0, 9.0 - a.cos() * 5.0 + 3.0);
+                m.fill(x as i32, y as i32, 0, x as i32 + 1, y as i32 + 1, 2, WOOD);
+            }
+            for x in 1..17 {
+                m.set(x, 12, 0, WHITE);
+            }
+            m.fill(7, 5, 0, 9, 6, 2, RED);
+        }
+        // tocados
+        "penacho-quetzal" => {
+            m.fill(5, 5, 0, 13, 13, 4, GOLD);
+            for (i, x) in (4..15).step_by(2).enumerate() {
+                m.fill(x, 4, 4, x + 1, 6, 10 + (i as i32 % 3) * 2, if i % 2 == 0 { QUETZAL } else { QUETZAL_D });
+            }
+        }
+        "tocado-ehecatl" => {
+            for z in 0..12 {
+                let r = 7.0 - z as f32 * 0.55;
+                disco(&mut m, r, z, z + 1, &|_, _, _| CREAM);
+            }
+            m.fill(9, 14, 2, 12, 18, 4, RED);
+        }
+        "yelmo-xiuhcoatl" => {
+            disco(&mut m, 7.0, 0, 6, &|d, _, _| if d > 0.8 { RED } else { ORANGE });
+            m.fill(8, 2, 6, 10, 16, 10, RED);
+            m.set(9, 15, 6, EYE);
+        }
+        "mascara-jade" => {
+            disco(&mut m, 7.5, 0, 2, &|_, _, _| JADE);
+            m.fill(5, 6, 2, 8, 8, 3, OBSID);
+            m.fill(10, 6, 2, 13, 8, 3, OBSID);
+            m.fill(7, 11, 2, 11, 12, 3, SHELL);
+        }
+        // capas: una manta doblada con su orilla
+        "capa-plumas" | "capa-viento" | "capa-ignea" | "manto-jade" => {
+            let (fondo, orilla) = match id {
+                "capa-plumas" => (QUETZAL, GOLD),
+                "capa-viento" => (WHITE, TURQ),
+                "capa-ignea" => (ORANGE, RED),
+                _ => (JADE, WHITE),
+            };
+            m.fill(2, 2, 0, 16, 16, 2, fondo);
+            m.fill(2, 2, 2, 16, 9, 3, fondo);
+            for k in (2..16).step_by(2) {
+                m.set(k, 15, 2, orilla);
+                m.set(15, k, 2, orilla);
+                m.set(k, 2, 3, orilla);
+            }
+        }
+        // pectorales
+        "ehecacozcatl" => disco(&mut m, 7.0, 0, 2, &|d, x, y| if d < 0.25 { 0 } else if ((x + y) / 2) % 3 == 0 { SHELL } else { WHITE }),
+        "collar-jade" => {
+            for k in 0..13 {
+                let a = std::f32::consts::PI * k as f32 / 12.0;
+                let (x, y) = (9.0 + a.cos() * 7.0, 6.0 + a.sin() * 8.0);
+                m.fill(x as i32, y as i32, 0, x as i32 + 2, y as i32 + 2, 2, JADE);
+            }
+            m.fill(7, 13, 0, 11, 17, 3, GOLD);
+        }
+        "pectoral-obsidiana" => disco(&mut m, 7.5, 0, 2, &|d, _, _| if d > 0.82 { GOLD } else { OBSID }),
+        // sandalias
+        "cactli" | "cactli-jade" => {
+            let correa = if id == "cactli" { BASKET } else { JADE };
+            for x0 in [3, 10] {
+                m.fill(x0, 2, 0, x0 + 5, 16, 1, SANDAL);
+                for y in [5, 10] {
+                    m.fill(x0, y, 1, x0 + 5, y + 1, 2, correa);
+                }
+            }
+        }
+        // chimallis: rodela con flecos
+        "chimalli-plumas" | "chimalli-jade" | "chimalli-obsidiana" => {
+            let (centro, aro) = match id {
+                "chimalli-plumas" => (WHITE, QUETZAL),
+                "chimalli-jade" => (JADE, GOLD),
+                _ => (OBSID, GOLD),
+            };
+            disco(&mut m, 8.0, 0, 2, &|d, x, _| if d > 0.85 { aro } else if d < 0.3 { RED } else if x % 4 < 2 { centro } else { aro });
+            for x in (4..15).step_by(3) {
+                m.fill(x, 16, 0, x + 1, 18, 1, QUETZAL);
+            }
+        }
+        // comida y consumibles
+        "tamal" => {
+            m.fill(4, 6, 0, 14, 12, 3, MAIZE);
+            m.fill(3, 7, 0, 15, 11, 2, CREAM);
+            m.fill(8, 5, 0, 10, 13, 4, BASKET);
+        }
+        "atole" | "cacao" | "copal" => {
+            disco(&mut m, 6.0, 0, 6, &|d, _, _| if d > 0.7 { POT } else { 0 });
+            disco(&mut m, 4.5, 0, 1, &|_, _, _| POT);
+            let dentro = match id {
+                "atole" => CREAM,
+                "cacao" => SANDAL,
+                _ => POT,
+            };
+            disco(&mut m, 4.5, 1, 5, &|_, _, _| dentro);
+            if id == "cacao" {
+                disco(&mut m, 3.0, 5, 6, &|_, _, _| CREAM);
+            }
+            if id == "copal" {
+                m.fill(8, 8, 5, 10, 10, 11, WHITE);
+                m.fill(9, 8, 11, 11, 10, 14, CREAM);
+            }
+        }
+        // materiales
+        "obsidiana" => {
+            m.fill(5, 6, 0, 12, 12, 3, OBSID);
+            m.fill(7, 7, 3, 10, 10, 6, OBSID);
+        }
+        "pluma" => {
+            palo(&mut m, 2, 16, WHITE);
+            for x in 5..16 {
+                m.fill(x, x - 2, 0, x + 1, x, 1, QUETZAL);
+            }
+        }
+        "jade" => disco(&mut m, 5.0, 0, 5, &|d, _, _| if d > 0.7 { JADE } else { TURQ }),
+        _ => disco(&mut m, 5.0, 0, 3, &|_, _, _| DUST),
+    }
+    m
+}
+
+/// El icono de un objeto: su modelo visto en isométrico, girado para que se lea de lado.
+pub fn sprite_icono(id: &str) -> Sprite {
+    bake_sprite(&girar(&icono(id), 1), 1.0, false)
+}
+
 /// Todos los sprites de un personaje: 8 direcciones por cada cuadro de cada animación.
 pub struct Personaje {
     sprites: Vec<Sprite>,
@@ -1098,6 +1299,22 @@ mod tests {
     use super::*;
 
     const TIPOS: [i32; 9] = [HERO, XOLOTL, 0, 100, 101, 5, 3, 6, 1];
+
+    #[test]
+    fn every_item_has_its_own_icon() {
+        let ids: Vec<String> = {
+            let c = crate::rpg::inventory::catalogo();
+            c.equipo.iter().map(|d| d.id.clone()).chain(c.consumibles.iter().map(|d| d.id.clone())).collect()
+        };
+        let generico = icono("?").m;
+        for id in &ids {
+            let m = icono(id).m;
+            assert!(m.iter().any(|&v| v != 0), "{id}: vacío");
+            assert_ne!(m, generico, "{id}: no tiene icono propio");
+            let s = sprite_icono(id);
+            assert!(s.key.iter().any(|k| k.is_finite()), "{id}: el icono se ve");
+        }
+    }
 
     #[test]
     fn every_mictlan_model_is_built_and_fits_its_box() {

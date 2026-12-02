@@ -13,6 +13,7 @@ pub mod bake;
 pub mod compose;
 pub mod demo;
 pub mod hud;
+pub mod inventario;
 pub mod lamina;
 pub mod vista;
 pub mod zona;

@@ -148,6 +148,51 @@ pub struct Datos<'a> {
     pub marcas: &'a [((i32, i32), bool)],
 }
 
+/// Un sprite de vóxeles como textura, recortado a lo que tiene dibujado (iconos, 082).
+pub fn textura_recortada(s: &super::model::Sprite) -> Texture2D {
+    let (mut x0, mut y0, mut x1, mut y1) = (s.w, s.h, 0, 0);
+    for y in 0..s.h {
+        for x in 0..s.w {
+            if s.key[(y * s.w + x) as usize].is_finite() {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return textura_de(s);
+    }
+    let mut img = Image::gen_image_color((x1 - x0) as u16, (y1 - y0) as u16, Color::new(0.0, 0.0, 0.0, 0.0));
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = (y * s.w + x) as usize;
+            if s.key[i].is_finite() {
+                let c = s.color[i];
+                img.set_pixel((x - x0) as u32, (y - y0) as u32, Color::from_rgba(c[0], c[1], c[2], 255));
+            }
+        }
+    }
+    let t = Texture2D::from_image(&img);
+    t.set_filter(FilterMode::Nearest);
+    t
+}
+
+/// Un sprite de vóxeles como textura (retratos e iconos).
+pub fn textura_de(s: &super::model::Sprite) -> Texture2D {
+    let mut img = Image::gen_image_color(s.w as u16, s.h as u16, Color::new(0.0, 0.0, 0.0, 0.0));
+    for y in 0..s.h {
+        for x in 0..s.w {
+            let i = (y * s.w + x) as usize;
+            if s.key[i].is_finite() {
+                let c = s.color[i];
+                img.set_pixel(x as u32, y as u32, Color::from_rgba(c[0], c[1], c[2], 255));
+            }
+        }
+    }
+    let t = Texture2D::from_image(&img);
+    t.set_filter(FilterMode::Nearest);
+    t
+}
+
 /// Un botón de la barra de habilidades (080): tecla, nombre, recarga (0..1), si no se puede (sin tonalli o sin
 /// habilidad) y la ficha que se ve al pasar el mouse.
 pub struct Boton {
@@ -158,11 +203,11 @@ pub struct Boton {
     pub ficha: String,
 }
 
-const OBS: Color = Color::new(0.086, 0.078, 0.094, 0.85);
-const GOLD: Color = Color::new(0.91, 0.75, 0.36, 1.0);
-const CREAM: Color = Color::new(0.96, 0.91, 0.80, 1.0);
-const MUTED: Color = Color::new(0.75, 0.69, 0.59, 1.0);
-const JADE: Color = Color::new(0.25, 0.70, 0.55, 1.0);
+pub const OBS: Color = Color::new(0.086, 0.078, 0.094, 0.85);
+pub const GOLD: Color = Color::new(0.91, 0.75, 0.36, 1.0);
+pub const CREAM: Color = Color::new(0.96, 0.91, 0.80, 1.0);
+pub const MUTED: Color = Color::new(0.75, 0.69, 0.59, 1.0);
+pub const JADE: Color = Color::new(0.25, 0.70, 0.55, 1.0);
 
 /// El cursor del juego (079): una punta de flecha de oro con borde de obsidiana; sobre un enemigo se vuelve roja con
 /// una navaja cruzada, sobre un rendido lleva una cuerda, sobre una persona o un altar un punto claro.
@@ -212,20 +257,12 @@ impl Hud {
     }
 
     pub fn retrato(&mut self, s: &super::model::Sprite) {
-        let (w, h) = (s.w as u16, s.h as u16);
-        let mut img = Image::gen_image_color(w, h, Color::new(0.0, 0.0, 0.0, 0.0));
-        for y in 0..s.h {
-            for x in 0..s.w {
-                let i = (y * s.w + x) as usize;
-                if s.key[i].is_finite() {
-                    let c = s.color[i];
-                    img.set_pixel(x as u32, y as u32, Color::from_rgba(c[0], c[1], c[2], 255));
-                }
-            }
-        }
-        let t = Texture2D::from_image(&img);
-        t.set_filter(FilterMode::Nearest);
-        self.retrato = Some(t);
+        self.retrato = Some(textura_de(s));
+    }
+
+    /// El retrato del héroe (también lo usa el panel de inventario, 082).
+    pub fn retrato_tex(&self) -> Option<&Texture2D> {
+        self.retrato.as_ref()
     }
 
     /// Avisa al llegar a un lugar nuevo (letrero de 3 s).
