@@ -742,6 +742,22 @@ flowchart LR
   - Los atuendos de los rangos y los guerreros se arman en un hilo aparte al crear la vista.
 - La medición y lo que queda por decidir están en `docs/mediciones/076-tramo.md`.
 
+## Intenciones y picking isométrico (ticket 077)
+
+- **Órdenes** (`rpg/orden.rs`, definición `docs/definiciones/combate-mouse-y-build.md` D1):
+  - el mundo recibe `Intencion`es: `IrA(punto)`, `Atacar(id)`, `Interactuar(Objetivo)`, `Lanzar(Tecla, punto)`, `Usar(n)` y `Detener`;
+  - `World::mandar(dt, Mando)` toma la orden del cuadro, si trae, y la orden en curso se vuelve movimiento y acciones con `conducir`.
+- **Cómo se cumple cada orden:**
+  - **ir a:** sigue la ruta A* guardada (`seguir`), con las diagonales por la casilla libre de al lado;
+  - **atacar:** persigue y golpea a ese enemigo por su `Foe::id` estable (`pelear_contra`);
+  - **interactuar:** se arrima y pulsa hablar al tener al alcance al habitante, el rendido, el altar o la boca;
+  - **lanzar:** mira hacia el punto y dispara la acción de la tecla. Hasta el 080 es provisional: Q especial, W golpe, E esquiva, R frenesí, D ráfaga, F planeo.
+- **Pilotos:** los del prólogo, la era y el tramo dan órdenes (`Mando`); el diálogo y las escenas siguen con teclas.
+- **Picking** (`iso::desproyectar`, `Vista::pantalla_a_mundo`, `Vista::objetivo_en`):
+  - se invierte la proyección suponiendo una altura y se corrige con la del suelo hasta que converge (99.1 % en su casilla, laderas incluidas);
+  - los blancos (enemigos, rendidos, habitantes, altares y bocas) son rectángulos sobre los pies, y gana el más cercano a la cámara.
+- **Entrada** (`orden::leer`): el clic derecho y las teclas Q W E R D F, 1 y 2 dan órdenes en el isométrico. `QZ_CLIC=x,y,cuadro` simula un clic derecho para probar.
+
 ## Estado y lo que sigue
 
 - **Tickets:** del 026 al 057 están cerrados. El 058 (balance y documentación) espera el playtest y la revisión del PO.

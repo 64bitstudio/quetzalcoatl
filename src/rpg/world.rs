@@ -29,7 +29,7 @@ const SAFE_TIME: f32 = 1.0;
 /// Tiempo en pantalla de un aviso.
 pub(super) const NOTICE_TIME: f32 = 3.0;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     pub left: bool,
     pub right: bool,
@@ -73,23 +73,25 @@ impl Input {
 
     pub fn keyboard() -> Input {
         Input {
-            left: is_key_down(KeyCode::Left) || is_key_down(KeyCode::A),
-            right: is_key_down(KeyCode::Right) || is_key_down(KeyCode::D),
-            up: is_key_down(KeyCode::Up) || is_key_down(KeyCode::W),
-            down: is_key_down(KeyCode::Down) || is_key_down(KeyCode::S),
-            talk: [KeyCode::E, KeyCode::Enter, KeyCode::KpEnter].iter().any(|k| is_key_pressed(*k)),
-            attack: is_key_pressed(KeyCode::Z) || is_key_pressed(KeyCode::J),
-            attack_down: is_key_down(KeyCode::Z) || is_key_down(KeyCode::J),
-            dodge: [KeyCode::C, KeyCode::L, KeyCode::LeftShift, KeyCode::Space].iter().any(|k| is_key_pressed(*k)),
-            special: is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::K),
-            rafaga: is_key_pressed(KeyCode::V),
-            planeo: is_key_pressed(KeyCode::B),
-            frenzy: is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::O),
-            use_item: is_key_pressed(KeyCode::R),
+            // 077: QWER, D y F son habilidades y 1 el consumible (los traduce `orden` con el mouse); las flechas aún
+            // mueven hasta el 078 (solo mouse)
+            left: is_key_down(KeyCode::Left),
+            right: is_key_down(KeyCode::Right),
+            up: is_key_down(KeyCode::Up),
+            down: is_key_down(KeyCode::Down),
+            talk: [KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space].iter().any(|k| is_key_pressed(*k)),
+            attack: false,
+            attack_down: false,
+            dodge: false,
+            special: false,
+            rafaga: false,
+            planeo: false,
+            frenzy: false,
+            use_item: false,
             order: is_key_pressed(KeyCode::G),
             nav_up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
             nav_down: is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S),
-            switch: is_key_pressed(KeyCode::Q),
+            switch: is_key_pressed(KeyCode::Tab),
         }
     }
 
@@ -337,7 +339,7 @@ fn colocar_habitantes(zone: &mut Zone) {
     }
 }
 
-/// La ruta del piloto de la era: destino, casillas y un contador libre (074).
+/// La ruta de una orden: destino, casillas y cuadros que lleva la orden (074, 077).
 pub(super) type RutaPiloto = ((i32, i32), Vec<(i32, i32)>, u32);
 
 /// Datos del reloj del mundo (`assets/datos/reloj.ron`, ticket 069).
@@ -394,8 +396,10 @@ pub struct World {
     pub piloto_opcion: usize,
     /// Se están aplicando los efectos de una escena: las escenas que pidan esperan su turno (074).
     en_efectos_de_escena: bool,
-    /// Ruta del piloto de la era: destino y casillas (se recalcula cada tanto, 074).
-    pub(super) ruta_piloto: std::cell::RefCell<RutaPiloto>,
+    /// La orden en curso (077): ir a, atacar, interactuar... la ejecuta `conducir` cada cuadro.
+    pub orden: Option<super::orden::Intencion>,
+    /// Ruta de la orden en curso: destino y casillas (se recalcula si cambia el destino o el héroe se sale de ella).
+    pub(super) ruta: RutaPiloto,
     /// Lo explorado del mundo abierto, una casilla por bit (se guarda, 068).
     pub explorado: crate::iso::hud::Explorado,
     /// Era (1 = la fundación) y año de la historia (068; los mueve el reloj y la era, 069 y 074).
@@ -663,7 +667,8 @@ impl World {
             en_efectos_de_escena: false,
             piloto_opcion: 0,
             codice_avisos: vec![],
-            ruta_piloto: Default::default(),
+            orden: None,
+            ruta: Default::default(),
             explorado: Default::default(),
             era: 1,
             anio: 1325,
@@ -822,56 +827,6 @@ impl World {
         self.ftexts.clear();
         self.projs.clear();
         self.spawn_traps();
-    }
-
-    /// Piloto del prólogo (073): cruza los pasos, pelea lo que le estorba, resuelve el caracol con astucia (gusanos y
-    /// abejas) y huye hasta el hoyo. Para la prueba de punta a punta y `QZ_AUTO=prologo`.
-    pub fn auto_prologo(&self, frame: u32) -> Input {
-        let mut i = Input::default();
-        let pulsa = frame.is_multiple_of(6);
-        if self.fade.busy() {
-            return i;
-        }
-        if let Some(conv) = self.talk {
-            if self.with_facts(|f| conv.choosing(f)) {
-                let opts: Vec<String> = self.with_facts(|f| conv.options(f).iter().map(|(_, o)| o.texto.clone()).collect());
-                let quiere = opts.iter().position(|t| t.contains("abejas")).or_else(|| opts.iter().position(|t| t.contains("gusanos"))).unwrap_or(0);
-                if conv.cursor != quiere {
-                    i.nav_down = pulsa;
-                } else {
-                    i.talk = pulsa;
-                }
-            } else {
-                i.talk = pulsa;
-            }
-            return i;
-        }
-        if self.scene.is_some() {
-            i.talk = pulsa;
-            return i;
-        }
-        let c = self.hero_center();
-        if self.foes.iter().any(|f| f.hittable() && (f.center() - c).length() < 56.0) {
-            return self.auto_fight(frame);
-        }
-        let con_huesos = self.flags.get("huesos").is_some_and(|&v| v >= 1);
-        if !con_huesos && self.npc_in_reach() == Some(b'd') {
-            i.talk = pulsa;
-            return i;
-        }
-        let meta = if con_huesos { self.zone.tiles_of(Cell::Disparador(b'2')).first().copied() } else { self.zone.tiles_of(Cell::Npc(b'd')).first().map(|&(x, y)| (x, y + 1)) };
-        let Some(meta) = meta else { return i };
-        let tile = |p: Vec2| ((p.x / TS).floor() as i32, (p.y / TS).floor() as i32);
-        let pass = |t: super::path::Tile| super::path::walkable(&self.zone, t);
-        let mut d = vec2(meta.0 as f32 * TS + 8.0, meta.1 as f32 * TS + 8.0) - c;
-        if let Some(next) = super::path::astar(&pass, tile(c), (meta.0 as i32, meta.1 as i32), 2000).and_then(|p| p.first().copied()) {
-            d = vec2(next.0 as f32 * TS + 8.0, next.1 as f32 * TS + 8.0) - c;
-        }
-        i.left = d.x < -3.0;
-        i.right = d.x > 3.0;
-        i.up = d.y < -3.0;
-        i.down = d.y > 3.0;
-        i
     }
 
     /// Las obras de la cuenca siguen a las banderas de la historia (074): si cambió alguna de las que piden o
@@ -3175,8 +3130,8 @@ mod tests {
         assert!(w.try_trigger(&Disparador::Inicio), "una aventura nueva empieza con el prólogo");
         let mut frames = 0u32;
         while frames < 60 * 60 * 8 {
-            let i = w.auto_prologo(frames);
-            w.update(1.0 / 60.0, i);
+            let m = w.auto_prologo(frames);
+            w.mandar(1.0 / 60.0, m);
             frames += 1;
             if w.zone.abierto.is_some() && w.seen_scenes.contains("inicio") && w.scene.is_none() {
                 break;
@@ -3204,8 +3159,8 @@ mod tests {
         let mut anios = vec![w.anio];
         let mut frames = 0u32;
         while frames < 60 * 60 * 40 && !w.flags.contains_key("fin_tramo") {
-            let i = w.auto_era(frames);
-            w.update(1.0 / 60.0, i);
+            let m = w.auto_era(frames);
+            w.mandar(1.0 / 60.0, m);
             if anios.last() != Some(&w.anio) {
                 anios.push(w.anio);
             }
@@ -3295,8 +3250,8 @@ mod tests {
         let mut frames = 0u32;
         let mut minima = (w.hero.hp, w.zone.id.clone());
         while frames < 60 * 60 * 60 && !(w.flags.contains_key("fin_tramo") && w.scene.is_none()) {
-            let i = w.auto_tramo(frames);
-            w.update(1.0 / 60.0, i);
+            let m = w.auto_tramo(frames);
+            w.mandar(1.0 / 60.0, m);
             if w.hero.hp < minima.0 {
                 minima = (w.hero.hp, format!("{} ({})", w.zone.id, w.progreso_tramo()));
             }
@@ -3341,6 +3296,67 @@ mod tests {
             assert_eq!((w.era, w.anio), (2, 1455), "semilla {semilla}");
             assert!(w.flags.get("prologo") == Some(&1) && w.flags.get("huesos") == Some(&1));
         }
+    }
+
+    /// Cuadros con mandos vacíos hasta que la orden se cumpla (o se acabe el tiempo).
+    fn cumplir(w: &mut World, i: super::super::orden::Intencion, tope: u32) -> u32 {
+        w.ordenar(i);
+        let mut f = 0;
+        while w.orden.is_some() && f < tope {
+            w.mandar(1.0 / 60.0, Default::default());
+            f += 1;
+        }
+        f
+    }
+
+    #[test]
+    fn the_go_to_order_walks_the_route_to_the_point() {
+        use super::super::orden::Intencion;
+        let mut w = World::abierto(21);
+        let c = w.hero_center();
+        let t = cerca_pisable(&w.zone, ((c.x / TS) as i32 - 6, (c.y / TS) as i32 - 3), None);
+        let meta = vec2(t.0 as f32 * TS + 8.0, t.1 as f32 * TS + 8.0);
+        let f = cumplir(&mut w, Intencion::IrA(meta), 1200);
+        assert!(w.orden.is_none(), "se cumplió ({f} cuadros)");
+        assert!((w.hero_center() - meta).length() < 6.0, "llegó: {:?} vs {meta:?}", w.hero_center());
+    }
+
+    #[test]
+    fn the_interact_order_walks_up_and_talks() {
+        use super::super::orden::{Intencion, Objetivo};
+        let mut w = World::abierto(21);
+        cumplir(&mut w, Intencion::Interactuar(Objetivo::Habitante(b't')), 1200);
+        let conv = w.talk.expect("habla con Tenoch");
+        assert_eq!(conv.speaker(), "tenoch");
+    }
+
+    #[test]
+    fn the_attack_order_follows_one_enemy_by_its_id() {
+        use super::super::foe::{Foe, FoeKind};
+        use super::super::orden::Intencion;
+        let mut w = World::at("patio");
+        let c = w.hero_center();
+        let lejos = Foe::new(FoeKind::Muneco, c + vec2(60.0, 0.0));
+        let cerca = Foe::new(FoeKind::Muneco, c + vec2(-30.0, 0.0));
+        let id = lejos.id;
+        w.foes = vec![lejos, cerca];
+        w.ordenar(Intencion::Atacar(id));
+        for _ in 0..240 {
+            w.mandar(1.0 / 60.0, Default::default());
+        }
+        let golpeado = |id: u32| w.foes.iter().find(|f| f.id == id).is_some_and(|f| f.hp < f.max_hp);
+        assert!(golpeado(id), "atacó al que se le ordenó");
+        assert!(!golpeado(w.foes[1].id), "no al que tenía más cerca");
+    }
+
+    #[test]
+    fn the_cast_order_throws_the_wind_toward_the_point() {
+        use super::super::orden::{Intencion, Tecla};
+        let mut w = World::abierto(21);
+        let c = w.hero_center();
+        w.mandar(1.0 / 60.0, super::super::orden::Mando::orden(Intencion::Lanzar(Tecla::D, c + vec2(80.0, 0.0))));
+        assert!(matches!(w.soplo, Soplo::Rafaga(..)), "la ráfaga sale: {:?}", w.soplo);
+        assert_eq!(w.hero.facing, Facing::Derecha, "hacia el punto");
     }
 
     #[test]

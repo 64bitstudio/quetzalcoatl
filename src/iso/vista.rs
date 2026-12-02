@@ -151,6 +151,17 @@ pub struct Vista {
     pub hud: hud::Hud,
     /// Braseros de los templos (vóxeles): alumbran de noche (069).
     fuegos: Vec<[f32; 3]>,
+    /// Cámara y escala del último cuadro, y lo que se puede apuntar en él: para el *picking* del mouse (077).
+    encuadre: Option<Encuadre>,
+}
+
+/// Cómo quedó la pantalla en el último cuadro.
+struct Encuadre {
+    cam: (i32, i32),
+    ox: f32,
+    oy: f32,
+    k: f32,
+    blancos: Vec<crate::rpg::orden::Blanco>,
 }
 
 /// Dónde arde el fuego de cada obra con brasero.
@@ -229,7 +240,7 @@ impl Vista {
                 }
             }
         });
-        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos }
+        Vista { preparando, fuente, baker: Baker::new(src), units: HashMap::new(), viejas: HashMap::new(), frame: compose::Frame::new(IW, IH), img, tex, pjs, pasos: HashMap::new(), hud, fuegos, encuadre: None }
     }
 
     /// Cambia el mundo que se dibuja sin rehacer la vista (076): los personajes ya armados se conservan. Si es el
@@ -411,6 +422,7 @@ impl Vista {
         let (sw, sh) = (IW as f32 * k, IH as f32 * k);
         let (ox, oy) = ((screen_width() - sw) / 2.0, (screen_height() - sh) / 2.0);
         draw_texture_ex(&self.tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
+        self.encuadre = Some(Encuadre { cam, ox, oy, k, blancos: self.blancos(w, cam, (ox, oy, k)) });
         // los efectos del combate sobre el piso, a la altura del suelo del héroe
         let plano = PlanoCenital::new(cam, (ox, oy, k), self.fuente.suelo_en(hc[0], hc[1]));
         set_camera(&plano);
@@ -419,6 +431,55 @@ impl Vista {
         if w.scene.is_none() {
             self.interfaz(w, dt, cam, (ox, oy, k));
         }
+    }
+
+    /// Lo que se puede apuntar con el mouse en este cuadro, con su rectángulo en pantalla (077): enemigos,
+    /// rendidos, habitantes y compañeros, altares y bocas.
+    fn blancos(&self, w: &World, cam: (i32, i32), (ox, oy, k): (f32, f32, f32)) -> Vec<crate::rpg::orden::Blanco> {
+        use crate::rpg::orden::{Blanco, Objetivo};
+        let ts = crate::rpg::motion::TS;
+        let fuente = &self.fuente;
+        // pies en píxeles del mundo → rectángulo en pantalla de `ancho` × `alto` píxeles internos sobre los pies
+        let caja = |p: Vec2, ancho: f32, alto: f32, que: Objetivo| {
+            let v = [p.x / 2.0, p.y / 2.0];
+            let (px, py) = project(v[0], v[1], fuente.suelo_en(v[0], v[1]));
+            let (sx, sy) = (ox + (px - cam.0 as f32) * k, oy + (py - cam.1 as f32) * k);
+            Blanco { rect: Rect::new(sx - ancho / 2.0 * k, sy - alto * k, ancho * k, (alto + 4.0) * k), hondo: v[0] + v[1], que }
+        };
+        let mut v = vec![];
+        for f in &w.foes {
+            if f.rendido() {
+                v.push(caja(f.center(), 16.0, 22.0, Objetivo::Rendido(f.id)));
+            } else if f.alive() && !f.hidden {
+                v.push(caja(f.center(), 16.0, 34.0, Objetivo::Enemigo(f.id)));
+            }
+        }
+        for (l, p) in w.npcs() {
+            v.push(caja(p, 16.0, 34.0, Objetivo::Habitante(l)));
+        }
+        let centro = |t: (usize, usize)| vec2(t.0 as f32 * ts + 8.0, t.1 as f32 * ts + 8.0);
+        for t in w.zone.tiles_of(crate::rpg::zone::Cell::Altar) {
+            v.push(caja(centro(t), 18.0, 14.0, Objetivo::Altar((t.0 as i32, t.1 as i32))));
+        }
+        if let Some(m) = self.mundo() {
+            for b in m.bocas() {
+                v.push(caja(centro((b.0 as usize, b.1 as usize)), 24.0, 24.0, Objetivo::Boca(b)));
+            }
+        }
+        v
+    }
+
+    /// El punto del mundo (píxeles cenitales) bajo un punto de la pantalla, según el último cuadro (077).
+    pub fn pantalla_a_mundo(&self, p: Vec2) -> Option<Vec2> {
+        let e = self.encuadre.as_ref()?;
+        let (ix, iy) = ((p.x - e.ox) / e.k + e.cam.0 as f32, (p.y - e.oy) / e.k + e.cam.1 as f32);
+        let v = super::desproyectar(ix, iy, &|x, y| self.fuente.suelo_en(x, y));
+        Some(vec2(v[0] * 2.0, v[1] * 2.0))
+    }
+
+    /// Lo que hay bajo un punto de la pantalla (el más cercano a la cámara), si hay algo (077).
+    pub fn objetivo_en(&self, p: Vec2) -> Option<crate::rpg::orden::Objetivo> {
+        crate::rpg::orden::elegir(&self.encuadre.as_ref()?.blancos, p)
     }
 
     fn interfaz(&mut self, w: &World, dt: f32, cam: (i32, i32), (ox, oy, k): (f32, f32, f32)) {

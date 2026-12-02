@@ -110,6 +110,25 @@ pub fn project(x: f32, y: f32, z: f32) -> (f32, f32) {
     (4.0 * (x - y), 2.0 * (x + y) - 4.0 * z)
 }
 
+/// Del píxel global `(sx, sy)` al punto del suelo que se ve ahí (077): se invierte la proyección suponiendo una
+/// altura, se lee la del suelo en ese punto y se repite hasta que no cambia. Devuelve vóxeles `(x, y)`.
+pub fn desproyectar(sx: f32, sy: f32, suelo: &dyn Fn(f32, f32) -> f32) -> [f32; 2] {
+    let a = sx / 4.0; // x − y
+    let mut z = suelo(0.0, 0.0).min(0.0);
+    let mut p = [0.0, 0.0];
+    for _ in 0..12 {
+        let b = (sy + 4.0 * z) / 2.0; // x + y
+        p = [(a + b) / 2.0, (b - a) / 2.0];
+        let nz = suelo(p[0], p[1]);
+        if (nz - z).abs() < 0.25 {
+            break;
+        }
+        // medio paso: en las laderas el punto fijo oscila si se salta de golpe
+        z = if (nz - z).abs() > 8.0 { nz } else { (z + nz) / 2.0 };
+    }
+    p
+}
+
 /// Rayo de cámara que pasa por el píxel global `(sx, sy)` (su centro), empezando en `z = z0`.
 pub fn ray_origin(sx: f32, sy: f32, z0: f32) -> [f32; 3] {
     let (u, v) = (sx / 4.0, sy / 2.0); // u = x − y, v = x + y − 2z
@@ -599,5 +618,36 @@ pub async fn run_demo() {
     );
     if ft_n > 0 {
         println!("[iso] cuadro medio {:.2} ms ({:.0} fps) · peor {:.1} ms · {slow} de {ft_n} cuadros sobre 20 ms", ft_sum / ft_n as f32 * 1000.0, ft_n as f32 / ft_sum, ft_max * 1000.0);
+    }
+}
+
+#[cfg(test)]
+mod tests_desproyectar {
+    use super::*;
+
+    #[test]
+    fn a_point_of_the_ground_comes_back_to_the_same_tile_even_on_slopes() {
+        let m = crate::mundo::Mundo::new(21);
+        let (mut bien, mut total, mut relieve) = (0, 0, 0);
+        // de las afueras de la cuenca a los cerros: un barrido con llano, orillas y laderas
+        for ty in (380..680).step_by(7) {
+            for tx in (380..680).step_by(7) {
+                let (x, y) = (tx as f32 * 8.0 + 3.5, ty as f32 * 8.0 + 3.5);
+                let z = m.suelo_en(x, y);
+                if (m.suelo_en(x + 8.0, y) - z).abs() >= 2.0 || (m.suelo_en(x, y + 8.0) - z).abs() >= 2.0 {
+                    relieve += 1;
+                }
+                let (sx, sy) = project(x, y, z);
+                let p = desproyectar(sx, sy, &|a, b| m.suelo_en(a, b));
+                total += 1;
+                if (p[0] / 8.0).floor() as i32 == tx && (p[1] / 8.0).floor() as i32 == ty {
+                    bien += 1;
+                }
+            }
+        }
+        assert!(relieve > 50, "el barrido tiene relieve ({relieve})");
+        let tasa = bien as f32 / total as f32;
+        eprintln!("[picking] {bien} de {total} con {relieve} en relieve");
+        assert!(tasa > 0.97, "vuelven a su casilla {bien} de {total}");
     }
 }
